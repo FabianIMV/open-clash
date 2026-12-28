@@ -83,7 +83,8 @@ function skirt(p: RigPainter, b: Bones, k: number, r: number, c: Ramp): void {
   p.end();
 }
 
-function dark(c: Ramp): Ramp {
+/** The far arm and leg, in the shade. */
+export function dark(c: Ramp): Ramp {
   const n = hex('#1b1035');
   return [mix(c[0], n, 0.35), mix(c[1], n, 0.32), mix(c[2], n, 0.38)];
 }
@@ -455,8 +456,7 @@ export const FRAME_H = 88;
 export const FOOT: Pt = [52, 80];
 
 /** Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger. */
-export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1): RigPainter {
-  const c = COLORS[id][look];
+export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look]): RigPainter {
   const kit = kitOf(id, c);
   const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom);
   const ground: Pt = [FOOT[0] * zoom, FOOT[1] * zoom];

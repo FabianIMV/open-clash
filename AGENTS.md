@@ -19,6 +19,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `rust/clash-engine/src/types.rs` | Fighters, stats, stages, projectiles, sparks, input bitflags |
 | `rust/clash-engine/src/moves.rs` | Frame data of every move |
 | `rust/clash-engine/src/sim.rs` | 60 Hz fighting loop: physics, pushbox, hits, cancels, guard, throws, parry, dash, supers, projectiles |
+| `rust/clash-engine/src/power.rs` | Awakening: spirit gauge, the transformation and what each fighter gains. A new level is a new row of `LEVELS`: the gauge then fills during the level before it and the same button goes up. After touching it run `cargo test --release balance -- --ignored --nocapture` (win rate of every fighter) and `an_awakened_fighter_has_no_endless_combo` |
 | `rust/clash-engine/src/ai.rs` | CPU player and training dummies |
 | `rust/clash-engine/src/json.rs` | Compact JSON snapshot serialization |
 | `rust/clash-engine/src/lib.rs` | `ce_*` WASM/FFI exports & `VERSION` |
@@ -28,6 +29,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/sprites/rig.ts`, `poses.ts`, `costumes.ts`, `heads.ts` | Fighter skeleton, its poses, and what each fighter wears |
 | `src/game/sprites/fightersArt.ts` | Sprite sheets, portraits, and which frame each action shows (`frameOf`) |
 | `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 7 arenas |
+| `src/game/sprites/awakening.ts`, `src/game/render/awakening.ts` | Colors and aura of each awakened fighter (the normal sheet with its colors swapped, `AwakenJob`), and how the transformation is drawn |
 | `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`) |
 | `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |

@@ -46,6 +46,7 @@ export const FX_FRAMES: Record<string, number> = {
   parry: 6,
   dust: 5,
   super: 6,
+  aura: 6,
 };
 
 function star(size: number, n: number, points: number, colors: RGBA[], turn: number): PixelCanvas {
@@ -66,7 +67,7 @@ function star(size: number, n: number, points: number, colors: RGBA[], turn: num
 export function buildFxAtlas(): AtlasData {
   const ab = new AtlasBuilder();
   // Whatever stands on the ground is anchored by its base
-  const standing = ['tide', 'pillar', 'lava', 'dust'];
+  const standing = ['tide', 'pillar', 'lava', 'dust', 'aura'];
   const each = (name: string, brush: (n: number) => PixelCanvas) => {
     for (let n = 0; n < FX_FRAMES[name]; n++) {
       const pc = brush(n);
@@ -248,5 +249,18 @@ export function buildFxAtlas(): AtlasData {
       return null;
     });
   });
+  // Flames around a whole fighter. White: the renderer gives them their color
+  each('aura', (n) =>
+    paint(60, 74, (x, y) => {
+      const v = (37 - y) / 74; // 0 floor, 1 top
+      const turn = (n / FX_FRAMES.aura) * TAU;
+      // Tongues that climb, longer near the middle
+      const tongue = Math.pow(Math.abs(Math.sin(x * 0.33 + Math.sin(turn + v * 5) * 0.8)), 1.5);
+      const body = 21 + Math.sin(v * 7 - turn) * 2.2 - Math.pow(v, 2.2) * 12 + Math.sin(v * 17 - turn * 2) * 1.3;
+      const top = 0.98 - Math.abs(x) * 0.011 - tongue * 0.3 - (0.5 + 0.5 * Math.sin(x * 0.9 + turn)) * 0.06;
+      const foot = v < 0.2 ? 20 * (1 - Math.sqrt(1 - Math.pow((0.2 - v) / 0.2, 2))) : 0; // round below
+      return v < top && Math.abs(x) < body - foot ? W : null;
+    })
+  );
   return ab.build(512);
 }

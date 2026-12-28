@@ -16,6 +16,7 @@ import {
   type SkRect,
 } from '@shopify/react-native-skia';
 import type { AtlasData } from '../sprites/atlas';
+import { AwakenJob } from '../sprites/awakening';
 import { FighterSheetJob, paintPortrait, paintPose, type Look } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
 import { paintStage } from '../sprites/stageArt';
@@ -97,7 +98,12 @@ const sheets = new Recent<Sheet>(5);
 const stages = new Recent<StageImages>(3);
 const pictures = new Recent<Picture2D>(40);
 const jobs = new Map<string, FighterSheetJob>();
+const awakened = new Recent<Sheet>(5);
+const awakenJobs = new Map<string, AwakenJob>();
 let fx: Sheet | null = null;
+
+/** Share of the work that is painting; the rest is swapping colors. */
+const PAINTING = 0.95;
 
 const keyOf = (id: FighterId, look: Look) => `${id}${look}`;
 
@@ -117,8 +123,9 @@ export function getStage(id: StageId): StageImages {
 }
 
 /** The sheet of a fighter, or null while it is still being painted. */
-export function getSheet(id: FighterId, look: Look): Sheet | null {
-  return sheets.get(keyOf(id, look)) ?? null;
+export function getSheet(id: FighterId, look: Look, awake = false): Sheet | null {
+  const key = keyOf(id, look);
+  return (awake ? awakened.get(key) : undefined) ?? sheets.get(key) ?? null;
 }
 
 /**
@@ -132,11 +139,22 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
   for (const [id, look] of cast) {
     const key = keyOf(id, look);
     if (sheets.get(key)) {
-      done++;
+      // Painted: now its awakened colors
+      const swap = awakenJobs.get(key);
+      if (!swap || awakened.get(key)) {
+        done++;
+        continue;
+      }
+      const data = Date.now() < end ? swap.step(Math.max(1, end - Date.now())) : null;
+      if (data) {
+        awakened.set(key, toSheet(data));
+        awakenJobs.delete(key);
+        done++;
+      } else done += PAINTING + (1 - PAINTING) * swap.progress;
       continue;
     }
     if (Date.now() >= end) {
-      done += jobs.get(key)?.progress ?? 0;
+      done += (jobs.get(key)?.progress ?? 0) * PAINTING;
       continue;
     }
     let job = jobs.get(key);
@@ -148,9 +166,10 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     if (data) {
       sheets.set(key, toSheet(data));
       jobs.delete(key);
-      done++;
+      awakenJobs.set(key, new AwakenJob(id, look, data));
+      done += PAINTING;
     } else {
-      done += job.progress;
+      done += job.progress * PAINTING;
     }
   }
   if (stages.get(stage) && fx) done++;
@@ -163,11 +182,11 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
 }
 
 /** Face of a fighter; `bust` leaves out the background. */
-export function getPortrait(id: FighterId, look: Look, bust = false): Picture2D {
-  const key = `portrait_${id}${look}${bust}`;
+export function getPortrait(id: FighterId, look: Look, bust = false, awake = false): Picture2D {
+  const key = `portrait_${id}${look}${bust}${awake}`;
   let p = pictures.get(key);
   if (!p) {
-    p = toPicture(paintPortrait(id, look, bust));
+    p = toPicture(paintPortrait(id, look, bust, awake));
     pictures.set(key, p);
   }
   return p;

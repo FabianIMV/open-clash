@@ -22,6 +22,7 @@ export const C = {
   red: '#ff5f6d',
   blue: '#4fb4ff',
   green: '#3ddc84',
+  pink: '#ff8fb8',
 };
 
 export const Txt: React.FC<{ size?: number; color?: string; style?: StyleProp<TextStyle>; lines?: number; children: React.ReactNode }> = ({

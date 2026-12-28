@@ -45,11 +45,11 @@ const VERSUS_FRAMES = 100;
 const MODE_CODES: Record<GameModeId, number> = { arcade: 0, versus: 1, survival: 2, training: 3 };
 const UMBRA = FIGHTERS.findIndex((f) => f.boss);
 
-const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst'];
+const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst', 'power_up'];
 const MEDIUM: SfxId[] = ['hit_heavy', 'parry', 'counter', 'thud', 'armor'];
 const LIGHT: SfxId[] = ['hit_light', 'block', 'tech'];
 
-const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false });
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
 
 function shuffled(list: number[]): number[] {
@@ -96,6 +96,7 @@ export const GameView: React.FC = () => {
   const [paused, setPaused] = useState(false);
   const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
+  const [powerReady, setPowerReady] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -104,6 +105,7 @@ export const GameView: React.FC = () => {
   const session = useRef<Session | null>(null);
   const run = useRef<Run>({ rivals: [], at: 0, score: 0, streak: 0 });
   const inputRef = useRef<InputState>(emptyInput());
+  const tapsRef = useRef<InputState>(emptyInput());
   const progressRef = useRef(progress);
   const settingsRef = useRef(settings);
   const screenRef = useRef(screen);
@@ -163,10 +165,12 @@ export const GameView: React.FC = () => {
       const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : '';
       open(p1, p2, stage, m, settingsRef.current.difficulty, m === 'arcade' ? r.at : m === 'survival' ? r.streak : 0, label, hp);
       inputRef.current = emptyInput();
+      tapsRef.current = emptyInput();
       versusAge.current = 0;
       setResult(null);
       setPaused(false);
       setSuperReady(false);
+      setPowerReady(false);
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -329,7 +333,8 @@ export const GameView: React.FC = () => {
     const cast = (s: Session) => s.view.fighters.map((f, i) => [f.kind, s.scene.looks[i]] as [typeof f.kind, 0 | 1]);
 
     const stepMatch = (s: Session, playing: boolean) => {
-      s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) : CPU_INPUT, CPU_INPUT);
+      s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) | packInput(tapsRef.current) : CPU_INPUT, CPU_INPUT);
+      tapsRef.current = emptyInput();
       s.scene.update(s.view);
       if (!playing) {
         if (s.view.phase === 'match_end') openDemo();
@@ -338,6 +343,8 @@ export const GameView: React.FC = () => {
       if (s.view.events.length > 0) react(s.view.events);
       const full = s.view.fighters[0].meter >= 100;
       setSuperReady((prev) => (prev === full ? prev : full));
+      const awakens = s.view.fighters[0].spirit >= 100;
+      setPowerReady((prev) => (prev === awakens ? prev : awakens));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
     };
 
@@ -451,7 +458,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} superReady={superReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

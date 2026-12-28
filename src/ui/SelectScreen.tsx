@@ -58,6 +58,7 @@ const Info: React.FC<{ f: FighterMeta }> = ({ f }) => (
     <Txt size={6.5} color="#d9bcff">{`X   ${tr(f.specialName)}`}</Txt>
     <Txt size={6.5} color="#d9bcff">{`▼X  ${tr(f.skillName)}`}</Txt>
     <Txt size={6.5} color={C.gold}>{`★   ${tr(f.superName)}`}</Txt>
+    <Txt size={6.5} color={C.pink}>{`Z   ${tr(f.powerName)}`}</Txt>
   </View>
 );
 

@@ -4,7 +4,7 @@
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
-//   - 10 chiptune tracks & 30 SFX WAV synthesis
+//   - 10 chiptune tracks & 32 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
@@ -18,11 +18,13 @@ import {
   FIGHTERS,
   NOTES,
   packInput,
+  POWER_BURST,
   STAGES,
   type InputState,
   type MatchView,
 } from '../src/game/types';
 import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, type Look } from '../src/game/sprites/fightersArt';
+import { AwakenJob } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
 import type { AtlasData } from '../src/game/sprites/atlas';
@@ -54,6 +56,7 @@ const EMPTY_INPUT: InputState = {
   special: false,
   dash: false,
   superMove: false,
+  power: false,
 };
 
 function inp(overrides: Partial<InputState> = {}): number {
@@ -238,6 +241,45 @@ console.log('\n2. Core Fighting Mechanics');
   clashEngine.destroy(t);
 }
 
+{
+  // Awakening: every fighter, with its button (training starts with the gauge full)
+  const wrong: string[] = [];
+  for (const f of FIGHTERS) {
+    const blow = (awake: boolean): number => {
+      const h = clashEngine.create(f.index, 1, 0, 3, 1);
+      let v = clashEngine.snapshot(h);
+      if (awake) {
+        v = clashEngine.step(h, inp({ power: true }), 0);
+        if (v.fighters[0].action !== 'power' || !v.events.includes('power_up')) wrong.push(`${f.name} does not awaken`);
+        let burst = 0;
+        for (let i = 0; i < 80; i++) {
+          v = clashEngine.step(h, 0, 0);
+          if (!burst && v.fighters[0].power === 1) burst = v.fighters[0].actionFrame;
+        }
+        const g = v.fighters[0];
+        if (burst !== POWER_BURST || g.power !== 1 || g.spirit !== 0 || !(g.powerTimer > 0 && g.powerTimer < g.powerTotal)) wrong.push(`${f.name}: burst ${burst}`);
+      }
+      for (let i = 0; i < 200 && v.fighters[1].x - v.fighters[0].x > 50; i++) v = clashEngine.step(h, inp({ right: true }), 0);
+      const hp = v.fighters[1].hp;
+      v = clashEngine.step(h, inp({ light: true }), 0);
+      let low = hp;
+      for (let i = 0; i < 12; i++) {
+        v = clashEngine.step(h, 0, 0);
+        low = Math.min(low, v.fighters[1].hp);
+      }
+      if (awake) {
+        for (let i = 0; i < 700 && v.fighters[0].power; i++) v = clashEngine.step(h, 0, 0);
+        if (v.fighters[0].power) wrong.push(`${f.name} never calms down`);
+      }
+      clashEngine.destroy(h);
+      return hp - low;
+    };
+    const [calm, awake] = [blow(false), blow(true)];
+    if (!(calm > 0 && awake > calm)) wrong.push(`${f.name}: ${calm} -> ${awake}`);
+  }
+  check(`All ${FIGHTERS.length} fighters awaken with Z, hit harder and calm down`, wrong.length === 0, wrong.join(', '));
+}
+
 // 3. Sprites, effects & arenas
 console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
 {
@@ -257,6 +299,28 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
     `All ${FIGHTERS.length} fighters × 2 looks × ${FRAME_NAMES.length} frames paint (slowest ${worst.toFixed(0)} ms)`,
     [...sheets.values()].every((s) => FRAME_NAMES.every((n) => s.frames.has(n)) && s.height <= 2048)
   );
+
+  let slowest = 0;
+  const plain: string[] = [];
+  for (const f of FIGHTERS) {
+    for (const look of [0, 1] as Look[]) {
+      const sheet = sheets.get(`${f.id}${look}`)!;
+      const job = new AwakenJob(f.id, look, sheet);
+      const t0 = performance.now();
+      let awake: AtlasData | null = null;
+      while (!awake) awake = job.step(1);
+      slowest = Math.max(slowest, performance.now() - t0);
+      let changed = 0;
+      let solidPx = 0;
+      for (let i = 0; i < sheet.pixels.length; i += 4) {
+        if (sheet.pixels[i + 3] === 0) continue;
+        solidPx++;
+        if (sheet.pixels[i] !== awake.pixels[i] || sheet.pixels[i + 1] !== awake.pixels[i + 1] || sheet.pixels[i + 2] !== awake.pixels[i + 2]) changed++;
+      }
+      if (changed < solidPx * 0.08) plain.push(`${f.id}${look} ${Math.round((changed / solidPx) * 100)}%`);
+    }
+  }
+  check(`Everybody looks different once awakened (slowest ${slowest.toFixed(0)} ms)`, plain.length === 0, plain.join(', '));
 
   // Whatever happens in a match, there is a frame for it
   const missing = new Set<string>();
@@ -278,7 +342,7 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
       clashEngine.destroy(h);
     }
   }
-  check(`14 CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15, [...missing].join(', '));
+  check(`14 CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && actions.has('power'), [...missing].join(', '));
   check('The engine only asks for sounds that exist', [...events].every((e) => (ALL_SFX as string[]).includes(e)), [...events].join(', '));
 
   const solid = (px: Uint8Array) => px.some((v, i) => i % 4 === 3 && v > 0);
@@ -334,8 +398,8 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 
 // Every text the player can read: rosters, engine banners, and each tr('...')
 // or `name`/`label` that the menus and the HUD pass on
-const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES]);
-for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.quote, f.ending]) texts.add(s);
+const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.quote, f.ending]) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
@@ -350,7 +414,7 @@ for (const notText of ['survival', 'versus', 'arcade', 'training']) texts.delete
 setLang('es');
 const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);
 const dynOk =
-  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2';
+  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2' && tr('LV 1') === 'NV 1';
 setLang('en');
 check(`All ${texts.size} texts translated to ES`, missingEs.length === 0, missingEs.join(' | '));
 check('Texts with numbers are translated', dynOk);

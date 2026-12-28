@@ -1,0 +1,143 @@
+// ============================================================================
+// Awakening: with the spirit gauge full, a fighter transforms for a while.
+// Every level is a row of `LEVELS`: to add level 2, add its row. The gauge
+// then keeps filling during level 1 and the same button goes one level up.
+// What only one fighter does while awakened is asked with `awakened_as`.
+// ============================================================================
+
+use crate::types::*;
+
+pub struct PowerLevel {
+    /// How long it lasts. It runs only while the fight does.
+    pub frames: u16,
+    /// Percent of the normal damage.
+    pub damage: i32,
+    /// Times the normal walking and dashing speed.
+    pub speed: f32,
+}
+
+pub const LEVELS: [PowerLevel; 1] = [PowerLevel { frames: 600, damage: 125, speed: 1.14 }];
+pub const MAX_POWER: u8 = LEVELS.len() as u8;
+
+/// A full spirit gauge.
+pub const SPIRIT_MAX: i32 = 1000;
+/// Length of the transformation, and the frame its shockwave goes off.
+pub const POWER_FRAMES: u16 = 42;
+pub const POWER_BURST: u16 = 20;
+const SHOCKWAVE: f32 = 150.0;
+
+/// Cora, awakened: times the normal reach.
+pub const CORA_REACH: f32 = 1.3;
+/// Umbra, awakened: percent of the damage he gets back as health.
+const UMBRA_DRAIN: i32 = 10;
+/// Bram, awakened: half of a heavy blow burns through a block.
+const BRAM_BURN: i32 = 2;
+
+impl Fighter {
+    fn level(&self) -> Option<&'static PowerLevel> {
+        LEVELS.get((self.power as usize).checked_sub(1)?)
+    }
+
+    pub fn awakened_as(&self, kind: FighterKind) -> bool {
+        self.power > 0 && self.kind == kind
+    }
+
+    pub fn power_dmg(&self, dmg: i32) -> i32 {
+        dmg * self.level().map_or(100, |l| l.damage) / 100
+    }
+
+    pub fn power_speed(&self) -> f32 {
+        self.level().map_or(1.0, |l| l.speed)
+    }
+
+    /// Frames the current level lasts from start to end.
+    pub fn power_total(&self) -> u16 {
+        self.level().map_or(0, |l| l.frames)
+    }
+
+    /// Part of a heavy blow that goes through a block, as a divisor.
+    pub fn chip_of(&self) -> i32 {
+        if self.awakened_as(FighterKind::Bram) {
+            BRAM_BURN
+        } else {
+            9
+        }
+    }
+
+    pub fn add_spirit(&mut self, delta: i32) {
+        // At the last level there is nothing to fill it for
+        if self.power < MAX_POWER {
+            self.spirit = (self.spirit + delta).clamp(0, SPIRIT_MAX);
+        }
+    }
+
+    pub fn power_ready(&self) -> bool {
+        self.spirit >= SPIRIT_MAX && self.power < MAX_POWER
+    }
+}
+
+impl MatchWorld {
+    /// Both gauges move with every clean hit; taking it fills the most.
+    pub(crate) fn spirit_from_hit(&mut self, atk_idx: usize, def_idx: usize, dmg: i32) {
+        self.fighters[atk_idx].add_spirit(dmg * 8 / 10);
+        self.fighters[def_idx].add_spirit(dmg * 12 / 10);
+        let atk = &mut self.fighters[atk_idx];
+        if atk.awakened_as(FighterKind::Umbra) && atk.hp > 0 {
+            atk.hp = (atk.hp + dmg * UMBRA_DRAIN / 100).min(atk.max_hp);
+        }
+    }
+
+    pub(crate) fn start_power(&mut self, idx: usize) -> bool {
+        let f = &mut self.fighters[idx];
+        if f.buf[B_POWER] == 0 || !f.power_ready() || !f.on_ground() {
+            return false;
+        }
+        f.buf = [0; BUTTONS];
+        f.set_action(Action::Power, POWER_FRAMES);
+        f.vx = 0.0;
+        f.invuln = POWER_FRAMES + 4;
+        self.emit("power_up");
+        true
+    }
+
+    pub(crate) fn advance_power(&mut self, idx: usize, af: u16) {
+        if af != POWER_BURST {
+            return;
+        }
+        let f = &mut self.fighters[idx];
+        f.power += 1;
+        f.spirit = 0;
+        f.power_timer = f.power_total();
+        let (x, y) = (f.x, f.y);
+        self.spark(5, x, y - 42.0, 24);
+        self.spark(4, x, y - 6.0, 14);
+        self.hitstop = 9;
+        self.shake = 13;
+        // The shockwave does not hurt: it makes room
+        let v = &mut self.fighters[1 - idx];
+        if (v.x - x).abs() > SHOCKWAVE || !v.hittable() {
+            return;
+        }
+        let away = if v.x >= x { 1.0 } else { -1.0 };
+        if v.on_ground() {
+            v.set_action(Action::Hitstun, 0);
+            v.stun = 12;
+            v.combo_hits = 0;
+        }
+        v.parry_window = 0;
+        v.vx = away * 10.0;
+    }
+
+    /// Runs on live frames only: freezes and round changes do not spend it.
+    pub(crate) fn tick_power(&mut self, idx: usize) {
+        let f = &mut self.fighters[idx];
+        if f.power == 0 {
+            return;
+        }
+        f.power_timer = f.power_timer.saturating_sub(1);
+        if f.power_timer == 0 {
+            f.power = 0;
+            self.emit("power_down");
+        }
+    }
+}
