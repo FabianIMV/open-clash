@@ -311,5 +311,26 @@ export function synthesizeSfxWav(id: SfxId): Uint8Array {
         ],
         0.28
       );
+    case 'power_up':
+      // The riser lasts until the burst (20 frames), then it opens up
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.34, freqStart: 500, freqEnd: 4200, gain: 0.14 },
+          { wave: 'triangle', startSec: 0, durSec: 0.34, freqStart: 70, freqEnd: 300, gain: 0.3 },
+          { wave: 'pulse25', startSec: 0, durSec: 0.34, freqStart: 160, freqEnd: 900, gain: 0.12 },
+          { wave: 'noise', startSec: 0.34, durSec: 0.42, freqStart: 5200, freqEnd: 300, gain: 0.26 },
+          { wave: 'triangle', startSec: 0.34, durSec: 0.4, freqStart: 180, freqEnd: 42, gain: 0.4 },
+          ...[60, 67, 72, 79].map((n, i) => ({ wave: 'pulse25' as WaveKind, startSec: 0.36 + i * 0.05, durSec: 0.5 - i * 0.05, freqStart: midiFreq(n), gain: 0.1 })),
+        ],
+        0.95
+      );
+    case 'power_down':
+      return renderToneEvents(
+        [
+          { wave: 'pulse25', startSec: 0, durSec: 0.32, freqStart: 700, freqEnd: 120, gain: 0.16 },
+          { wave: 'noise', startSec: 0, durSec: 0.28, freqStart: 2400, freqEnd: 300, gain: 0.1 },
+        ],
+        0.34
+      );
   }
 }

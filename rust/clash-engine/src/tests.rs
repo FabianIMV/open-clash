@@ -1,4 +1,5 @@
 use crate::moves::{hit_at, last_active, total, Level};
+use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
 use crate::types::*;
 
 const ALL: [FighterKind; 7] = [
@@ -377,6 +378,182 @@ fn a_better_cpu_wins_more() {
         wins += (w.winner == 1) as u32;
     }
     assert!(wins >= 18, "level 6 won {wins} of 24 against level 0");
+}
+
+// ------------------------------------------------------------- awakening
+
+/// Like `close`, with the first fighter already awakened.
+fn awakened(p1: FighterKind, p2: FighterKind, gap: f32) -> MatchWorld {
+    let mut w = close(p1, p2, gap);
+    w.fighters[0].power = 1;
+    w.fighters[0].power_timer = LEVELS[0].frames;
+    w
+}
+
+#[test]
+fn the_awakening_needs_a_full_gauge_and_wears_off() {
+    for f in ALL {
+        let mut w = close(f, FighterKind::Bram, 90.0);
+        w.fighters[0].spirit = SPIRIT_MAX - 1;
+        tap(&mut w, IN_POWER, 0, 3);
+        assert_ne!(w.fighters[0].action, Action::Power, "{f:?}: not full yet");
+
+        w.fighters[0].spirit = SPIRIT_MAX;
+        let hp = [w.fighters[0].hp, w.fighters[1].hp];
+        // The rival attacks all along, and cannot stop it
+        let seen = run(&mut w, 1, IN_POWER, IN_LIGHT);
+        assert_eq!(w.fighters[0].action, Action::Power);
+        assert!(seen.contains(&"power_up"));
+        let gap = w.fighters[1].x - w.fighters[0].x;
+        for k in 0..(POWER_FRAMES + 12) as u32 {
+            w.step(Some(0), Some(if k % 9 == 0 { IN_LIGHT } else { 0 }));
+        }
+        assert_eq!((w.fighters[0].power, w.fighters[0].spirit), (1, 0), "{f:?}");
+        assert_eq!([w.fighters[0].hp, w.fighters[1].hp], hp, "the shockwave does not hurt");
+        assert!(w.fighters[1].x - w.fighters[0].x > gap + 20.0, "it makes room");
+        assert!(w.fighters[0].can_act() && w.to_json().contains("\"power\":1"));
+
+        // At the last level the gauge rests, and the button does nothing
+        w.fighters[0].add_spirit(SPIRIT_MAX);
+        assert_eq!(w.fighters[0].spirit, 0);
+        let seen = run(&mut w, LEVELS[0].frames as u32, 0, 0);
+        assert!(seen.contains(&"power_down"));
+        assert_eq!(w.fighters[0].power, 0);
+    }
+}
+
+#[test]
+fn the_gauge_fills_by_fighting_more_for_whoever_suffers() {
+    let mut w = close(FighterKind::Kairo, FighterKind::Bram, 50.0);
+    tap(&mut w, IN_HEAVY, 0, 30);
+    let [a, b] = [w.fighters[0].spirit, w.fighters[1].spirit];
+    assert!(a > 0 && b > a, "{a} {b}");
+}
+
+#[test]
+fn awakened_blows_hurt_more_and_it_carries_over_to_the_next_round() {
+    for f in ALL {
+        let dealt = |mut w: MatchWorld, input: u32| {
+            let hp = w.fighters[1].hp;
+            tap(&mut w, input, 0, 45);
+            hp - w.fighters[1].hp
+        };
+        for input in [IN_LIGHT, IN_HEAVY, IN_HEAVY | IN_RIGHT] {
+            let normal = dealt(close(f, FighterKind::Bram, 48.0), input);
+            let strong = dealt(awakened(f, FighterKind::Bram, 48.0), input);
+            assert_eq!(strong, normal * LEVELS[0].damage / 100, "{f:?}");
+        }
+    }
+    let mut w = awakened(FighterKind::Kairo, FighterKind::Vesper, 50.0);
+    w.fighters[1].hp = 10;
+    tap(&mut w, IN_LIGHT, 0, 20);
+    let left = w.fighters[0].power_timer;
+    assert_eq!(w.phase, MatchPhase::RoundEnd);
+    while w.phase != MatchPhase::Fight {
+        w.step(Some(0), Some(0));
+    }
+    assert_eq!((w.round, w.fighters[0].power, w.fighters[0].power_timer), (2, 1, left));
+}
+
+#[test]
+fn everybody_awakens_in_their_own_way() {
+    // Kairo jumps again in the air, once
+    let top = |mut w: MatchWorld| {
+        let mut y = GROUND_Y;
+        for k in 0..90 {
+            w.step(Some(if k % 14 < 2 { IN_UP } else { 0 }), Some(0));
+            if w.fighters[0].on_ground() && k > 5 {
+                break;
+            }
+            y = y.min(w.fighters[0].y);
+        }
+        GROUND_Y - y
+    };
+    let once = top(close(FighterKind::Kairo, FighterKind::Bram, 240.0));
+    let twice = top(awakened(FighterKind::Kairo, FighterKind::Bram, 240.0));
+    assert!(twice > once + 50.0 && twice < once * 2.0, "{once} {twice}");
+
+    // Bram burns through a block, but never knocks out with it
+    let burnt = |mut w: MatchWorld, left: i32| {
+        w.fighters[1].hp = left;
+        w.step(Some(IN_HEAVY), Some(IN_RIGHT));
+        let seen = run(&mut w, 18, 0, IN_RIGHT);
+        assert!(seen.contains(&"block"));
+        left - w.fighters[1].hp
+    };
+    assert!(burnt(close(FighterKind::Bram, FighterKind::Kairo, 50.0), 900) < 15);
+    assert!(burnt(awakened(FighterKind::Bram, FighterKind::Kairo, 50.0), 900) > 60);
+    assert_eq!(burnt(awakened(FighterKind::Bram, FighterKind::Kairo, 50.0), 20), 19);
+
+    // Vesper throws two blades, Rumbo two boomerangs, Solis one big sun
+    let shots = |f: FighterKind| {
+        let mut w = awakened(f, FighterKind::Bram, 500.0);
+        let (mut most, mut wide) = (0, 0.0f32);
+        for k in 0..60 {
+            w.step(Some(if k % 4 == 0 { IN_SPECIAL } else { 0 }), Some(0));
+            most = most.max(w.projectiles.len());
+            wide = w.projectiles.iter().fold(wide, |a, p| a.max(p.w));
+        }
+        (most, wide)
+    };
+    assert_eq!(shots(FighterKind::Vesper).0, 2);
+    assert_eq!(shots(FighterKind::Rumbo).0, 2);
+    assert_eq!(shots(FighterKind::Solis), (1, 42.0));
+    let mut w = awakened(FighterKind::Solis, FighterKind::Bram, 240.0);
+    tap(&mut w, IN_SPECIAL, 0, 60);
+    assert_eq!(w.fighters[1].combo_hits, 2, "it burns twice");
+
+    // Cora reaches where she did not
+    let far = FighterKind::Cora.spec().heavy_range + 54.0;
+    for (mut w, hits) in [(close(FighterKind::Cora, FighterKind::Bram, far), false), (awakened(FighterKind::Cora, FighterKind::Bram, far), true)] {
+        let hp = w.fighters[1].hp;
+        w.fighters[0].vx = 0.0;
+        tap(&mut w, IN_HEAVY, 0, 20);
+        assert_eq!(w.fighters[1].hp < hp, hits);
+    }
+
+    // Umbra gets some health back
+    let mut w = awakened(FighterKind::Umbra, FighterKind::Bram, 50.0);
+    w.fighters[0].hp = 500;
+    tap(&mut w, IN_HEAVY, 0, 20);
+    assert!((510..530).contains(&w.fighters[0].hp));
+}
+
+/// No awakened fighter can lock a rival that wants to block, mashing anything.
+#[test]
+fn an_awakened_fighter_has_no_endless_combo() {
+    for f in ALL {
+        for (n, input) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_RIGHT | IN_SPECIAL].into_iter().enumerate() {
+            for gap in [50.0, 120.0, 220.0] {
+                for beat in [2, 5, 9, 14] {
+                    let mut w = awakened(f, FighterKind::Bram, gap);
+                    let mut worst = 0;
+                    for k in 0..LEVELS[0].frames as u32 {
+                        let hold = input & !IN_BUTTONS;
+                        w.step(Some(if k % beat == 0 { input } else { hold }), Some(IN_RIGHT));
+                        worst = worst.max(w.fighters[1].combo_hits);
+                        if w.phase != MatchPhase::Fight {
+                            break;
+                        }
+                    }
+                    assert!(worst <= 8, "{f:?} move {n} gap {gap} beat {beat}: {worst} hits");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_cpu_awakens_too() {
+    let mut used = 0;
+    for (i, a) in ALL.into_iter().enumerate() {
+        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 7], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
+        while w.phase != MatchPhase::MatchEnd {
+            w.step(None, None);
+            used += w.fighters.iter().filter(|f| f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 9).count();
+        }
+    }
+    assert!((7..=35).contains(&used), "{used} awakenings in 7 matches");
 }
 
 /// `cargo test --release balance -- --ignored --nocapture`: every pair of

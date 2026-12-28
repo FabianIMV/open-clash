@@ -46,6 +46,9 @@ const BASE: Book = {
   skill_d: {},
 
   charge: { hip: [0, 4], lean: 0, footN: [-11, 0], footF: [10, 0], handN: [-8, 7], handF: [9, 7], face: 'shout', wind: [4, -14], tilt: -8 },
+  // Awakening: gathers the light, and lets it out
+  power_a: { hip: [0, 7], lean: 20, tilt: 16, footN: [-10, 0], footF: [10, 0], handN: [4, 7], handF: [9, 6], wind: [3, -10] },
+  power_b: { hip: [0, -3], lean: -8, tilt: -14, footN: [-9, 2], footF: [10, 3], handN: [-13, 3], handF: [13, 2], face: 'shout', wind: [2, -16] },
   super_a: {},
   super_b: {},
   super_c: {},
@@ -230,6 +233,7 @@ const BETWEEN: Array<[FrameName, string, string, number]> = [
   ['special_e', 'special_d', 'stand', 0.5],
   ['skill_e', 'skill_d', 'stand', 0.5],
   ['super_e', 'super_d', 'stand', 0.5],
+  ['power_c', 'power_b', 'stand', 0.5],
   ['throw_d', 'throw_c', 'stand', 0.55],
   ['getup_b', 'getup_a', 'stand', 0.55],
   ['hit_c', 'hit_a', 'stand', 0.5],

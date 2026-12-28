@@ -89,6 +89,10 @@ impl MatchWorld {
             j.kint("hp", f.hp as i64);
             j.kint("maxHp", f.max_hp as i64);
             j.kint("meter", f.meter as i64);
+            j.kint("spirit", (f.spirit / 10) as i64);
+            j.kint("power", f.power as i64);
+            j.kint("powerTimer", f.power_timer as i64);
+            j.kint("powerTotal", f.power_total() as i64);
             j.kstr("action", f.action.as_str());
             j.kint("actionFrame", f.action_frame as i64);
             j.kint("actionTotal", f.action_total as i64);

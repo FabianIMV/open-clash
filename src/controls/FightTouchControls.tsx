@@ -14,14 +14,17 @@ import { C, Txt } from '../ui/kit';
 
 interface Props {
   inputRef: React.MutableRefObject<InputState>;
+  /** Buttons touched since the engine last looked: a quick tap can begin and end between two frames. */
+  tapsRef: React.MutableRefObject<InputState>;
   superReady: boolean;
+  powerReady: boolean;
   width: number;
   height: number;
   insets: EdgeInsets;
   onPause: () => void;
 }
 
-type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove';
+type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power';
 
 interface Button {
   key: Key;
@@ -35,7 +38,7 @@ interface Button {
 
 const DEAD = 11;
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, width, height, insets, onPause }) => {
+export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, width, height, insets, onPause }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
@@ -114,6 +117,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, widt
       { key: 'special', letter: 'X', name: 'SPECIAL', color: '#8443d6', x: x - g * 1.04, y: y - g, r },
       { key: 'dash', letter: 'Y', name: 'PARRY', color: '#1f9d63', x, y: y - g * 1.34, r },
       { key: 'superMove', letter: '★', name: 'SUPER', color: '#e0a012', x: x - g * 2.02, y: y - g * 0.42, r: r * 0.92 },
+      { key: 'power', letter: 'Z', name: 'AWAKEN', color: '#d6336c', x: x - g * 2.02, y: y - g * 1.42, r: r * 0.92 },
     ];
   }, [width, height, insets.right, insets.bottom, k]);
 
@@ -140,6 +144,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, widt
   const press = (e: GestureResponderEvent) => {
     for (const t of e.nativeEvent.changedTouches) {
       const key = nearest(t.pageX, t.pageY);
+      if (key && held.current.get(String(t.identifier)) !== key) tapsRef.current[key] = true;
       if (key) held.current.set(String(t.identifier), key);
       else held.current.delete(String(t.identifier));
     }
@@ -194,7 +199,8 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, widt
 
       {buttons.map((b) => {
         const on = down.includes(b.key);
-        const off = b.key === 'superMove' && !superReady;
+        const ready = (b.key === 'superMove' && superReady) || (b.key === 'power' && powerReady);
+        const off = (b.key === 'superMove' || b.key === 'power') && !ready;
         return (
           <View
             key={b.key}
@@ -202,7 +208,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, widt
             style={[
               styles.btn,
               { left: b.x - b.r, top: b.y - b.r + (on ? 3 : 0), width: b.r * 2, height: b.r * 2, borderRadius: b.r, backgroundColor: b.color, opacity: off ? 0.28 : on ? 1 : 0.74 },
-              b.key === 'superMove' && superReady && styles.ready,
+              ready && styles.ready,
             ]}
           >
             <Txt size={14 * k}>{b.letter}</Txt>

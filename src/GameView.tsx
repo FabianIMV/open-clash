@@ -3,7 +3,7 @@
 // title, the selection, the versus screen, the match and its results.
 // ============================================================================
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Canvas, Picture, createPicture, useFont } from '@shopify/react-native-skia';
 import { PressStart2P_400Regular, useFonts } from '@expo-google-fonts/press-start-2p';
@@ -45,11 +45,11 @@ const VERSUS_FRAMES = 100;
 const MODE_CODES: Record<GameModeId, number> = { arcade: 0, versus: 1, survival: 2, training: 3 };
 const UMBRA = FIGHTERS.findIndex((f) => f.boss);
 
-const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst'];
+const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst', 'power_up'];
 const MEDIUM: SfxId[] = ['hit_heavy', 'parry', 'counter', 'thud', 'armor'];
 const LIGHT: SfxId[] = ['hit_light', 'block', 'tech'];
 
-const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false });
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
 
 function shuffled(list: number[]): number[] {
@@ -96,6 +96,7 @@ export const GameView: React.FC = () => {
   const [paused, setPaused] = useState(false);
   const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
+  const [powerReady, setPowerReady] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -104,6 +105,7 @@ export const GameView: React.FC = () => {
   const session = useRef<Session | null>(null);
   const run = useRef<Run>({ rivals: [], at: 0, score: 0, streak: 0 });
   const inputRef = useRef<InputState>(emptyInput());
+  const tapsRef = useRef<InputState>(emptyInput());
   const progressRef = useRef(progress);
   const settingsRef = useRef(settings);
   const screenRef = useRef(screen);
@@ -115,7 +117,8 @@ export const GameView: React.FC = () => {
   screenRef.current = screen;
   pausedRef.current = paused;
   pickRivalRef.current = pickRival;
-  const picture = useSharedValue(createPicture(() => {}));
+  const [blank] = useState(() => createPicture(() => {}));
+  const picture = useSharedValue(blank);
 
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
@@ -162,10 +165,12 @@ export const GameView: React.FC = () => {
       const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : '';
       open(p1, p2, stage, m, settingsRef.current.difficulty, m === 'arcade' ? r.at : m === 'survival' ? r.streak : 0, label, hp);
       inputRef.current = emptyInput();
+      tapsRef.current = emptyInput();
       versusAge.current = 0;
       setResult(null);
       setPaused(false);
       setSuperReady(false);
+      setPowerReady(false);
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -324,10 +329,12 @@ export const GameView: React.FC = () => {
     let shown: Screen | null = null;
     let select: { key: string; scene: MatchScene } | null = null;
 
+    const size = { width, height };
     const cast = (s: Session) => s.view.fighters.map((f, i) => [f.kind, s.scene.looks[i]] as [typeof f.kind, 0 | 1]);
 
     const stepMatch = (s: Session, playing: boolean) => {
-      s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) : CPU_INPUT, CPU_INPUT);
+      s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) | packInput(tapsRef.current) : CPU_INPUT, CPU_INPUT);
+      tapsRef.current = emptyInput();
       s.scene.update(s.view);
       if (!playing) {
         if (s.view.phase === 'match_end') openDemo();
@@ -336,6 +343,8 @@ export const GameView: React.FC = () => {
       if (s.view.events.length > 0) react(s.view.events);
       const full = s.view.fighters[0].meter >= 100;
       setSuperReady((prev) => (prev === full ? prev : full));
+      const awakens = s.view.fighters[0].spirit >= 100;
+      setPowerReady((prev) => (prev === awakens ? prev : awakens));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
     };
 
@@ -367,7 +376,7 @@ export const GameView: React.FC = () => {
         scene.zoom = 1.3;
         scene.zoomX = 540;
         prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
-        picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null));
+        picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null), size);
         return;
       }
       if (!s) return;
@@ -379,7 +388,7 @@ export const GameView: React.FC = () => {
         s.ready = done >= 1;
         if (s.ready && age >= VERSUS_FRAMES) setScreen('fight');
         const shownProgress = Math.min(done, age / VERSUS_FRAMES);
-        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress));
+        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress), size);
         return;
       }
 
@@ -397,7 +406,7 @@ export const GameView: React.FC = () => {
         : null;
       picture.value = createPicture((c) => {
         drawMatch(c, cur.view, cur.scene, width, playing ? height : height - TITLE_STRIP_H, pixelFont, info);
-      });
+      }, size);
     };
 
     raf = requestAnimationFrame(tick);
@@ -421,19 +430,14 @@ export const GameView: React.FC = () => {
     setScreen('select');
   };
 
-  const canvas = useMemo(
-    () => (
-      <Canvas style={StyleSheet.absoluteFill}>
-        <Picture picture={picture} />
-      </Canvas>
-    ),
-    [picture]
-  );
-
   const s = session.current;
   return (
     <View style={styles.root}>
-      {canvas}
+      {/* Never memoize this Canvas: when iOS detaches its view, Skia throws the
+          recording away, and only a new render of the Canvas brings it back */}
+      <Canvas style={StyleSheet.absoluteFill}>
+        <Picture picture={picture} />
+      </Canvas>
 
       {screen === 'title' && (
         <TitleScreen progress={progress} settings={settings} insets={insets} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} />
@@ -454,7 +458,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} superReady={superReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

@@ -4,6 +4,7 @@
 
 import type { FighterId, FighterView } from '../types';
 import { AtlasBuilder, type AtlasData } from './atlas';
+import { awakenedColors } from './awakening';
 import { COLORS, FOOT, FRAME_H, FRAME_W, paintFighter } from './costumes';
 import { hex, mix, PixelCanvas } from './pixels';
 import { FRAME_NAMES, IDLE_FRAMES, poseOf, WALK_FRAMES, type FrameName } from './poses';
@@ -45,10 +46,10 @@ export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: num
 export const PORTRAIT = 72;
 
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
-export function paintPortrait(id: FighterId, look: Look, bust = false): PixelCanvas {
+export function paintPortrait(id: FighterId, look: Look, bust = false, awake = false): PixelCanvas {
   const z = 4;
   const out = new PixelCanvas(PORTRAIT, PORTRAIT);
-  const c = COLORS[id][look];
+  const c = awake ? awakenedColors(id, look) : COLORS[id][look];
   const night = hex('#0b0f24');
   const a = mix(hex(c.primary), night, 0.25);
   const b = mix(hex(c.primary), night, 0.78);
@@ -65,7 +66,8 @@ export function paintPortrait(id: FighterId, look: Look, bust = false): PixelCan
     // Shoulders square, weapon out of the way
     { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
     0,
-    z
+    z,
+    c
   ).out;
   // Find the top of the head, and frame from there
   const cx = (FOOT[0] + 2) * z;
@@ -101,6 +103,7 @@ const MOVES: Record<string, Beat[]> = {
   air_heavy: [[6, 'air_heavy_a'], [16, 'air_heavy_c'], [99, 'air_heavy_d']],
   dash: [[99, 'dash']],
   throw: [[7, 'throw_a'], [17, 'throw_b'], [24, 'throw_c'], [99, 'throw_d']],
+  power: [[19, 'power_a'], [34, 'power_b'], [99, 'power_c']],
   getup: [[8, 'getup_a'], [99, 'getup_b']],
 };
 

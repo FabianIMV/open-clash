@@ -70,7 +70,9 @@ export type SfxId =
   | 'drill'
   | 'burst'
   | 'thud'
-  | 'counter';
+  | 'counter'
+  | 'power_up'
+  | 'power_down';
 
 export const ALL_SFX: SfxId[] = [
   'menu_move',
@@ -103,6 +105,8 @@ export const ALL_SFX: SfxId[] = [
   'burst',
   'thud',
   'counter',
+  'power_up',
+  'power_down',
 ];
 
 export interface FighterMeta {
@@ -116,6 +120,9 @@ export interface FighterMeta {
   /** Down + X */
   skillName: string;
   superName: string;
+  /** The awakening, and what only this fighter does with it. */
+  powerName: string;
+  powerPerk: string;
   homeStage: number;
   accent: string;
   power: number; // 1..5
@@ -140,6 +147,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'The wind does not push. It waits for you to lean.',
     ending: 'With the last gear silent, Kairo opened the pagoda doors and let the wind go wherever it wanted.',
     superName: 'Tempest Cyclone',
+    powerName: 'Storm Heart',
+    powerPerk: 'Jumps again in the air',
     homeStage: 0,
     accent: '#38bdf8',
     power: 3,
@@ -157,6 +166,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Good steel. A little more heat and you will hold.',
     ending: 'Bram melted the crown of Umbra and forged seven bells, one for each world.',
     superName: 'Volcano Quake',
+    powerName: 'White Steel',
+    powerPerk: 'Heavy blows burn through blocks',
     homeStage: 1,
     accent: '#f97316',
     power: 5,
@@ -174,6 +185,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'You were fighting where I used to be.',
     ending: 'Vesper left her name in lights over the whole city. By morning, nobody could find her.',
     superName: 'Phantom Blitz',
+    powerName: 'Neon Overload',
+    powerPerk: 'Throws two blades',
     homeStage: 2,
     accent: '#e879f9',
     power: 3,
@@ -191,6 +204,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'The sea has a longer reach than you.',
     ending: 'Cora brought the harbor clock back from the deep. The tide has been on time ever since.',
     superName: 'Tidal Surge',
+    powerName: 'High Tide',
+    powerPerk: 'Reaches much farther',
     homeStage: 3,
     accent: '#2dd4bf',
     power: 4,
@@ -208,6 +223,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'An excellent experiment. Shall we repeat it?',
     ending: 'Solis charted a new star with the light he took back, and gave it no name at all.',
     superName: 'Eclipse Nova',
+    powerName: 'High Noon',
+    powerPerk: 'A bigger sun that burns twice',
     homeStage: 4,
     accent: '#facc15',
     power: 4,
@@ -225,6 +242,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Your time ran out long before the bell.',
     ending: 'Umbra stopped the great clock with one hand. For the first time, it was he who chose the hour.',
     superName: 'Void Rend',
+    powerName: 'Thirteenth Hour',
+    powerPerk: 'Every hit gives him life',
     homeStage: 5,
     accent: '#a78bfa',
     power: 5,
@@ -243,6 +262,8 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Great match! Which way to the next world?',
     ending: 'Rumbo went home to Root Village with a new story, and a new door to look behind.',
     superName: 'Prism Rush',
+    powerName: 'Prism Heart',
+    powerPerk: 'Juggles two boomerangs',
     homeStage: 6,
     accent: '#ff7051',
     power: 3,
@@ -337,6 +358,7 @@ export interface InputState {
   special: boolean;
   dash: boolean;
   superMove: boolean;
+  power: boolean;
 }
 
 export function packInput(i: InputState): number {
@@ -349,7 +371,8 @@ export function packInput(i: InputState): number {
     (i.heavy ? 1 << 5 : 0) |
     (i.special ? 1 << 6 : 0) |
     (i.dash ? 1 << 7 : 0) |
-    (i.superMove ? 1 << 8 : 0)
+    (i.superMove ? 1 << 8 : 0) |
+    (i.power ? 1 << 9 : 0)
   );
 }
 
@@ -363,6 +386,13 @@ export interface FighterView {
   hp: number;
   maxHp: number;
   meter: number;
+  /** Gauge of the awakening, 0 to 100. */
+  spirit: number;
+  /** Awakening level: 0 none. */
+  power: number;
+  /** Frames left of it, and how many it lasts. */
+  powerTimer: number;
+  powerTotal: number;
   action: string;
   actionFrame: number;
   actionTotal: number;
@@ -388,6 +418,9 @@ export interface FighterView {
   /** Set by the renderer: chained light attacks change hands. */
   lightHand?: boolean;
 }
+
+/** Frame of the 'power' action when the light bursts (as in the Rust engine). */
+export const POWER_BURST = 20;
 
 /** What `note` says (see `note` in the Rust engine). */
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;

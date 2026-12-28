@@ -260,6 +260,9 @@ impl MatchWorld {
         let sure = 30 + lv as u32 * 8; // Uses the right tool this often
         b.wait = (pause / 2 + r2 % pause.max(1)) as u16;
         b.hold = 0;
+        if my.power_ready() && (dist > 160.0 || foe.reeling()) && r2 < 16 + lv as u32 * 8 {
+            return IN_POWER;
+        }
         let hold = |b: &mut Brain, bits: u32, frames: u16| {
             b.hold = bits;
             b.hold_timer = frames;

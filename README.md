@@ -1,4 +1,4 @@
-# Open Clash (`v2.0.0`)
+# Open Clash (`v2.1.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -8,6 +8,7 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 |---|---|
 | ![Title screen](docs/title.png) | ![Fighter selection](docs/select.png) |
 | ![A match in Root Village](docs/fight.png) | ![Super move](docs/super.png) |
+| ![Umbra awakens](docs/awakening.png) | ![Vesper and Cora, both awakened](docs/awakened.png) |
 
 ## Roster & Worlds
 
@@ -41,13 +42,29 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 - **`★ SUPER`**: with the bar full, a cinematic freeze-frame and your fighter's Super move.
 - Hitting a rival in the middle of an attack is a **counter**: more damage and more stun.
 
+## Awakening (`Z`)
+
+The thin bar under the Super meter is the **spirit gauge**. It fills by fighting, and fastest for whoever is taking the hits. With it full, `Z` transforms your fighter for **10 seconds**: +25% damage, +14% speed, a new look and an aura. The burst cannot be interrupted and shoves the rival away without hurting. What is left when a round ends carries over to the next one, and the CPU awakens too.
+
+| Fighter | Form | Only while awakened |
+|---|---|---|
+| KAIRO | Storm Heart | Jumps a second time in the air |
+| BRAM | White Steel | Half the damage of his heavy blows burns through a block (it never knocks out) |
+| VESPER | Neon Overload | Pulse Blade throws two blades |
+| CORA | High Tide | Every blow of the lance reaches 30% farther |
+| SOLIS | High Noon | Solar Orb is much bigger and burns twice |
+| UMBRA | Thirteenth Hour | Gets back 10% of the damage he deals as health |
+| RUMBO | Prism Heart | Can have two boomerangs in the air |
+
+This is level 1. The levels are rows of `LEVELS` in `rust/clash-engine/src/power.rs`.
+
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 71 frames per fighter and look while the versus screen is up; effects and seven arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 74 frames per fighter and look while the versus screen is up; effects and seven arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
-  - `src/audio/`: 10 original 4-channel chiptune tracks + 30 synthesized combat SFX.
+  - `src/audio/`: 10 original 4-channel chiptune tracks + 32 synthesized combat SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI

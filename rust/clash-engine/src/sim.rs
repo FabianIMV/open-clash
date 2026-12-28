@@ -5,6 +5,7 @@
 // ============================================================================
 
 use crate::moves::{hit_at, total, Hit, Level};
+use crate::power::{CORA_REACH, SPIRIT_MAX};
 use crate::types::*;
 
 const THROW_REACH: f32 = 66.0;
@@ -72,6 +73,7 @@ impl MatchWorld {
         };
         if training {
             w.fighters[0].meter = 100;
+            w.fighters[0].spirit = SPIRIT_MAX;
         }
         w
     }
@@ -90,13 +92,13 @@ impl MatchWorld {
         (self.next_rand() >> 8) % 100
     }
 
-    fn emit(&mut self, sfx: &'static str) {
+    pub(crate) fn emit(&mut self, sfx: &'static str) {
         if self.events.len() < 16 && !self.events.contains(&sfx) {
             self.events.push(sfx);
         }
     }
 
-    fn spark(&mut self, kind: u8, x: f32, y: f32, life: u8) {
+    pub(crate) fn spark(&mut self, kind: u8, x: f32, y: f32, life: u8) {
         if self.sparks.len() < 24 {
             self.sparks.push(Spark { kind, x, y, life, max_life: life });
         }
@@ -106,6 +108,7 @@ impl MatchWorld {
         for i in 0..2 {
             let old = &self.fighters[i];
             let (kind, wins, meter, input) = (old.kind, old.wins, old.meter, old.prev_input);
+            let (spirit, power, power_timer) = (old.spirit, old.power, old.power_timer);
             let mut f = if i == 0 {
                 Fighter::new(kind, START_P1, 1)
             } else {
@@ -113,6 +116,9 @@ impl MatchWorld {
             };
             f.wins = wins;
             f.meter = meter;
+            f.spirit = spirit;
+            f.power = power;
+            f.power_timer = power_timer;
             f.prev_input = input;
             self.fighters[i] = f;
             self.brains[i] = Brain { wait: 14, ..Brain::default() };
@@ -348,6 +354,7 @@ impl MatchWorld {
         }
         if self.frame % 6 == 0 {
             self.fighters[0].add_meter(1);
+            self.fighters[0].add_spirit(SPIRIT_MAX / 50);
         }
     }
 
@@ -364,6 +371,7 @@ impl MatchWorld {
             (B_SPECIAL, IN_SPECIAL),
             (B_DASH, IN_DASH),
             (B_SUPER, IN_SUPER),
+            (B_POWER, IN_POWER),
             (B_UP, IN_UP),
         ] {
             if pressed & bit != 0 {
@@ -396,6 +404,7 @@ impl MatchWorld {
     }
 
     fn tick_state(&mut self, idx: usize, input: u32) {
+        self.tick_power(idx);
         {
             let f = &mut self.fighters[idx];
             f.invuln = f.invuln.saturating_sub(1);
@@ -453,7 +462,8 @@ impl MatchWorld {
             | Action::Special
             | Action::Skill
             | Action::Super
-            | Action::Throw => {
+            | Action::Throw
+            | Action::Power => {
                 self.advance_move(idx, input);
                 return;
             }
@@ -461,7 +471,7 @@ impl MatchWorld {
             Action::Idle | Action::Walk | Action::Crouch | Action::Jump => {}
         }
 
-        if self.start_attack(idx, input) || self.start_dash_or_parry(idx, input) {
+        if self.start_power(idx) || self.start_attack(idx, input) || self.start_dash_or_parry(idx, input) {
             return;
         }
         self.walk(idx, input);
@@ -574,7 +584,7 @@ impl MatchWorld {
             f.set_action(Action::Dash, if back { 15 } else { 13 });
             f.invuln = if back { 9 } else { 5 };
             f.dash_cool = 24;
-            f.vx = dir as f32 * spec.dash_speed * if back { 0.82 } else { 1.0 };
+            f.vx = dir as f32 * spec.dash_speed * f.power_speed() * if back { 0.82 } else { 1.0 };
             self.spark(4, x, y - 6.0, 12);
             self.emit("dash");
         }
@@ -585,20 +595,32 @@ impl MatchWorld {
         let spec = self.fighters[idx].kind.spec();
         let move_dir = (input & IN_RIGHT != 0) as i8 - (input & IN_LEFT != 0) as i8;
         let f = &mut self.fighters[idx];
+        let speed = spec.walk_speed * f.power_speed();
         f.action_frame = f.action_frame.wrapping_add(1);
         if !f.on_ground() {
             // Subtle air control
-            let top = spec.walk_speed * 1.15;
+            let top = speed * 1.15;
             f.vx = (f.vx + move_dir as f32 * 0.18).clamp(-top, top);
             f.action = Action::Jump;
+            if f.buf[B_UP] > 0 && !f.air_jump && f.awakened_as(FighterKind::Kairo) {
+                // Storm Heart: the wind carries him up once more
+                f.buf[B_UP] = 0;
+                f.air_jump = true;
+                f.vy = spec.jump_vy * 0.86;
+                f.vx = move_dir as f32 * speed;
+                let (x, y) = (f.x, f.y);
+                self.spark(5, x, y - 6.0, 12);
+                self.emit("jump");
+            }
             return;
         }
         f.air_used = false;
+        f.air_jump = false;
         if f.buf[B_UP] > 0 {
             f.buf[B_UP] = 0;
             f.set_action(Action::Jump, 0);
             f.vy = spec.jump_vy;
-            f.vx = move_dir as f32 * spec.walk_speed * 0.95;
+            f.vx = move_dir as f32 * speed * 0.95;
             self.emit("jump");
             return;
         }
@@ -607,7 +629,7 @@ impl MatchWorld {
             Action::Crouch
         } else if move_dir != 0 {
             let back = move_dir != f.facing;
-            f.vx = move_dir as f32 * spec.walk_speed * if back { 0.8 } else { 1.0 };
+            f.vx = move_dir as f32 * speed * if back { 0.8 } else { 1.0 };
             Action::Walk
         } else {
             f.vx *= 0.55;
@@ -639,8 +661,11 @@ impl MatchWorld {
 
     /// Only one of your own flying projectiles at a time.
     fn shot_ready(&self, idx: usize) -> bool {
-        !self.fighters[idx].kind.spec().special_projectile
-            || !self.projectiles.iter().any(|p| p.owner as usize == idx && p.travels() && !p.is_super)
+        let f = &self.fighters[idx];
+        // Prism Heart: Rumbo juggles two boomerangs
+        let max = if f.awakened_as(FighterKind::Rumbo) { 2 } else { 1 };
+        !f.kind.spec().special_projectile
+            || self.projectiles.iter().filter(|p| p.owner as usize == idx && p.travels() && !p.is_super).count() < max
     }
 
     fn skill_ready(&self, idx: usize) -> bool {
@@ -687,7 +712,7 @@ impl MatchWorld {
         let f = &mut self.fighters[idx];
         f.set_action(Action::Super, total(f.kind, Action::Super));
         f.meter = 0;
-        f.buf = [0; 6];
+        f.buf = [0; BUTTONS];
         f.vx = 0.0;
         // Rumbo's Prism Star makes him untouchable while it shines
         f.invuln = if f.kind == FighterKind::Rumbo { 38 } else { 16 };
@@ -705,12 +730,15 @@ impl MatchWorld {
         let action = self.fighters[idx].action;
         match action {
             Action::Special => {
-                if af == 11 && self.fighters[idx].kind.spec().special_projectile {
+                // Neon Overload: Vesper throws a second blade
+                let again = af == 18 && self.fighters[idx].awakened_as(FighterKind::Vesper);
+                if (af == 11 || again) && self.fighters[idx].kind.spec().special_projectile {
                     self.spawn_special(idx);
                 }
             }
             Action::Skill => self.advance_skill(idx, af),
             Action::Super => self.advance_super(idx, af),
+            Action::Power => self.advance_power(idx, af),
             Action::Throw => {
                 self.advance_throw(idx, af);
                 if self.fighters[idx].action != Action::Throw {
@@ -948,7 +976,8 @@ impl MatchWorld {
             v.x += (to - v.x) * 0.35;
             v.facing = -(face as i8);
         } else if af == THROW_RELEASE {
-            let dmg = 70 + self.fighters[idx].kind.spec().heavy_dmg / 2;
+            let me = &self.fighters[idx];
+            let dmg = me.power_dmg(70 + me.kind.spec().heavy_dmg / 2);
             let v = &mut self.fighters[other];
             v.x = (x + dir * 44.0).clamp(ARENA_LEFT, ARENA_RIGHT);
             v.hp = (v.hp - dmg).max(0);
@@ -964,6 +993,7 @@ impl MatchWorld {
             v.add_meter(8);
             let (vx, vy) = (v.x, v.y);
             self.fighters[idx].add_meter(10);
+            self.spirit_from_hit(idx, other, dmg);
             if idx == 0 {
                 self.score += dmg as u32;
             }
@@ -983,7 +1013,7 @@ impl MatchWorld {
             f.combo_hits = 0;
             f.vx = away * 7.0;
             f.invuln = 10;
-            f.buf = [0; 6];
+            f.buf = [0; BUTTONS];
             f.say(note::TECH);
         }
         let x = (self.fighters[a].x + self.fighters[b].x) * 0.5;
@@ -1013,6 +1043,13 @@ impl MatchWorld {
             FighterKind::Rumbo => (shot::BOOMERANG, 12.0, 24.0, 16.0, 120, 2),
             _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
         };
+        let dmg = f.kind.spec().special_dmg;
+        let (w, h, hits, dmg) = match f.kind {
+            // High Noon: a bigger sun that burns twice
+            FighterKind::Solis if f.power > 0 => (42.0, 42.0, 2, dmg * 7 / 10),
+            FighterKind::Vesper if f.power > 0 => (w, h, hits, dmg * 3 / 4),
+            _ => (w, h, hits, dmg),
+        };
         let shot = Projectile {
             owner: idx as u8,
             kind,
@@ -1021,7 +1058,7 @@ impl MatchWorld {
             vx: dir * speed,
             w,
             h,
-            dmg: f.kind.spec().special_dmg,
+            dmg,
             life,
             age: 0,
             delay: 0,
@@ -1153,7 +1190,8 @@ impl MatchWorld {
                         }
                     }
                 }
-                p.x += p.vx * if p.cool > 0 && p.is_super { 0.3 } else { 1.0 };
+                let sticks = p.is_super || p.kind == shot::ORB;
+                p.x += p.vx * if p.cool > 0 && sticks { 0.3 } else { 1.0 };
                 if p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0 {
                     p.life = 0;
                     continue;
@@ -1337,7 +1375,10 @@ impl MatchWorld {
         if !atk.is_attacking() {
             return None;
         }
-        let hit = hit_at(atk.kind, atk.action, atk.action_frame)?;
+        let mut hit = hit_at(atk.kind, atk.action, atk.action_frame)?;
+        if atk.awakened_as(FighterKind::Cora) {
+            hit.reach *= CORA_REACH;
+        }
         let def = &self.fighters[1 - atk_idx];
         if atk.hit_mask & hit.bit != 0 || !def.hittable() {
             return None;
@@ -1380,6 +1421,7 @@ impl MatchWorld {
     /// projectiles: where it is and how fast it flies. Returns whether it was
     /// parried.
     fn apply_hit(&mut self, atk_idx: usize, def_idx: usize, hit: &Hit, def_input: u32, shot: Option<(f32, Option<f32>)>) -> bool {
+        let hit = &Hit { dmg: self.fighters[atk_idx].power_dmg(hit.dmg), ..*hit };
         let atk_x = self.fighters[atk_idx].x;
         let atk_face = self.fighters[atk_idx].facing as f32;
         let def_x = self.fighters[def_idx].x;
@@ -1408,6 +1450,7 @@ impl MatchWorld {
             def.invuln = 14;
             def.dash_cool = 0;
             def.add_meter(22);
+            def.add_spirit(70);
             def.say(note::PARRY);
             if shot.is_none() {
                 // The attacker is left wide open
@@ -1443,7 +1486,7 @@ impl MatchWorld {
             let chip = if hit.is_super {
                 (hit.dmg / 5).max(4)
             } else if hit.heavy {
-                (hit.dmg / 9).max(3)
+                (hit.dmg / self.fighters[atk_idx].chip_of()).max(3)
             } else {
                 0
             };
@@ -1453,7 +1496,9 @@ impl MatchWorld {
             def.low_guard = def_input & IN_DOWN != 0;
             def.vx = push * (hit.knock_x * 0.7 + 1.2);
             def.add_meter(4);
+            def.add_spirit(16);
             self.fighters[atk_idx].add_meter(4);
+            self.fighters[atk_idx].add_spirit(10);
             self.push_back_at_wall(atk_idx, def_idx, push, shot.is_some());
             self.hitstop = if hit.heavy { 6 } else { 4 };
             self.shake = 2;
@@ -1498,6 +1543,7 @@ impl MatchWorld {
         }
         def.add_meter(if hit.heavy { 9 } else { 5 });
         self.fighters[atk_idx].add_meter(if hit.is_super { 0 } else if hit.heavy { 13 } else { 8 });
+        self.spirit_from_hit(atk_idx, def_idx, dmg);
         self.fighters[atk_idx].landed = true;
         self.push_back_at_wall(atk_idx, def_idx, push, shot.is_some());
         if atk_idx == 0 {

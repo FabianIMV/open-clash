@@ -5,6 +5,7 @@
 pub mod ai;
 pub mod json;
 pub mod moves;
+pub mod power;
 pub mod sim;
 pub mod types;
 
@@ -14,7 +15,7 @@ mod tests;
 use std::cell::RefCell;
 use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 2.0.0";
+pub const VERSION: &str = "open-clash-rust 2.1.0";
 
 struct Slot {
     world: Option<MatchWorld>,

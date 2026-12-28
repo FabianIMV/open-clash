@@ -30,7 +30,8 @@ pub const IN_HEAVY: u32 = 1 << 5;
 pub const IN_SPECIAL: u32 = 1 << 6;
 pub const IN_DASH: u32 = 1 << 7;
 pub const IN_SUPER: u32 = 1 << 8;
-pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER;
+pub const IN_POWER: u32 = 1 << 9;
+pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER | IN_POWER;
 /// Passed instead of a bitmask: the CPU plays that fighter.
 pub const IN_CPU: u32 = 0xFFFF_FFFF;
 
@@ -43,6 +44,8 @@ pub const B_SPECIAL: usize = 2;
 pub const B_DASH: usize = 3;
 pub const B_SUPER: usize = 4;
 pub const B_UP: usize = 5;
+pub const B_POWER: usize = 6;
+pub const BUTTONS: usize = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -304,6 +307,7 @@ pub enum Action {
     Thrown = 21,
     Getup = 22,
     Stagger = 23, // Parried: wide open
+    Power = 24,   // Awakening (see `power.rs`)
 }
 
 impl Action {
@@ -333,6 +337,7 @@ impl Action {
             Self::Thrown => "thrown",
             Self::Getup => "getup",
             Self::Stagger => "stagger",
+            Self::Power => "power",
         }
     }
 }
@@ -378,6 +383,11 @@ pub struct Fighter {
     pub hp: i32,
     pub max_hp: i32,
     pub meter: i32, // 0..=100
+    /// Gauge of the awakening, 0..=`SPIRIT_MAX`.
+    pub spirit: i32,
+    /// Awakening level (0 none) and frames left of it.
+    pub power: u8,
+    pub power_timer: u16,
     pub action: Action,
     pub action_frame: u16,
     pub action_total: u16,
@@ -391,6 +401,8 @@ pub struct Fighter {
     /// Lights chained in a row.
     pub chain: u8,
     pub air_used: bool,
+    /// Already jumped a second time (Kairo, awakened).
+    pub air_jump: bool,
     pub stun: u16,
     /// Lying on the ground after a knockdown.
     pub down: bool,
@@ -412,7 +424,7 @@ pub struct Fighter {
     pub note_timer: u8,
     pub low_guard: bool,
     pub prev_input: u32,
-    pub buf: [u8; 6],
+    pub buf: [u8; BUTTONS],
     pub tap_dir: i8,
     pub tap_timer: u8,
     pub dash_dir: i8,
@@ -432,6 +444,9 @@ impl Fighter {
             hp: spec.max_hp,
             max_hp: spec.max_hp,
             meter: 0,
+            spirit: 0,
+            power: 0,
+            power_timer: 0,
             action: Action::Idle,
             action_frame: 0,
             action_total: 0,
@@ -441,6 +456,7 @@ impl Fighter {
             landed: false,
             chain: 0,
             air_used: false,
+            air_jump: false,
             stun: 0,
             down: false,
             juggle: 0,
@@ -460,7 +476,7 @@ impl Fighter {
             note_timer: 0,
             low_guard: false,
             prev_input: 0,
-            buf: [0; 6],
+            buf: [0; BUTTONS],
             tap_dir: 0,
             tap_timer: 0,
             dash_dir: 0,
