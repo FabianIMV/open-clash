@@ -1,0 +1,412 @@
+// ============================================================================
+// Effects of the awakened fighters: their specials and Supers do not only
+// change color, they become something else. Each fighter has its own little
+// sheet, painted a frame at a time while the versus screen shows.
+// ============================================================================
+
+import type { FighterId } from '../types';
+import { AtlasBuilder, type AtlasData } from './atlas';
+import { PRISM } from './awakening';
+import { paint, steps } from './fxArt';
+import { hash2, hex, type RGBA } from './pixels';
+
+export interface FxArt {
+  frames: number;
+  w: number;
+  h: number;
+  /** Anchored by its base instead of its middle. */
+  standing?: boolean;
+  /** Color of a pixel, measured from the middle. Things that travel look right. */
+  at: (n: number, x: number, y: number) => RGBA | null;
+}
+
+const TAU = Math.PI * 2;
+const W = hex('#ffffff');
+const INK = hex('#15102a');
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+
+const storm = [W, hex('#d8f6ff'), hex('#7fdcff'), hex('#38a8f0'), hex('#2566b8')];
+const forge = [W, W, hex('#fff6c8'), hex('#ffd84a'), hex('#ff8a1f'), hex('#d8321b')];
+const neon = [W, hex('#ffd8ff'), hex('#ff6bf2'), hex('#b02cff')];
+const ice = [W, hex('#c9fbff'), hex('#4fe9ff')];
+const deep = [hex('#f2fffb'), hex('#a8fff0'), hex('#3fe0d0'), hex('#1599b0'), hex('#0d5a86')];
+const sun = [W, W, hex('#fff6b8'), hex('#ffdc4a'), hex('#ffa51f'), hex('#f2601b')];
+const blood = [W, hex('#ffd0da'), hex('#ff5f86'), hex('#e0204f'), hex('#7a1040')];
+const night = [hex('#0a0616'), hex('#251650'), hex('#5a2ab8'), hex('#a35cff')];
+const prism = PRISM.map((c) => hex(c));
+
+/** Zigzag of a lightning bolt at a height. */
+const zig = (y: number, n: number, width: number) => {
+  const k = Math.floor(y / 9);
+  const t = y / 9 - k;
+  const p = (i: number) => (hash2(i, n, 11) - 0.5) * width;
+  return p(k) + (p(k + 1) - p(k)) * t;
+};
+
+export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
+  kairo: {
+    // A tornado: rings that turn, wider as they climb
+    twister: {
+      frames: 4,
+      w: 58,
+      h: 84,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (42 - y) / 84;
+        const turn = (n / 4) * TAU;
+        const cx = Math.sin(v * 7 + turn) * 3 * v;
+        const w = 6 + Math.pow(v, 0.8) * 20;
+        const d = (x - cx) / w;
+        if (Math.abs(d) > 1) return hash2(Math.floor(x / 2), Math.floor((y + n * 6) / 2), 3) > 0.965 && Math.abs(d) < 1.35 ? storm[1] : null;
+        // Each ring is an arc seen from a little above
+        const band = wrap(y + Math.sqrt(1 - d * d) * 4 - n * 2.5 + d * 3, 10);
+        if (band < 2) return storm[0];
+        if (band < 4) return storm[1];
+        if (band < 6.5) return storm[2];
+        if (Math.abs(d) > 0.82) return storm[3];
+        return band < 8 ? storm[3] : null;
+      },
+    },
+    bolt: {
+      frames: 3,
+      w: 44,
+      h: 110,
+      standing: true,
+      at: (n, x, y) => {
+        const v = y + 55;
+        const d = Math.abs(x - zig(v, n, 20) * Math.min(1, (110 - v) / 20));
+        if (d < 2) return W;
+        if (d < 3.4) return hex('#fff3a8');
+        if (d < 4.8) return storm[2];
+        // A branch that goes off to the side
+        const b = Math.abs(x - zig(v, n, 20) - (v - 40) * (n % 2 ? 0.55 : -0.55));
+        if (v > 40 && v < 74 && b < 1.4) return storm[1];
+        return v > 104 && Math.abs(x) < 16 - (110 - v) ? storm[1] : null;
+      },
+    },
+  },
+  bram: {
+    // The ground opens: metal so hot that it is white
+    geyser: {
+      frames: 3,
+      w: 62,
+      h: 92,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (46 - y) / 92;
+        const sway = Math.sin(y * 0.14 + n * 2.1) * 2;
+        const w = 13 + Math.pow(1 - v, 3) * 14 + Math.sin(y * 0.42 + n * 2.1) * 1.6 + (v > 0.72 ? (v - 0.72) * 34 : 0);
+        const ragged = v > 0.8 ? (v - 0.8) * 4.4 * hash2(Math.floor(x / 3), n, 5) : 0;
+        const d = Math.abs(x + sway) / w;
+        if (d < 1 && v < 1 - ragged * 0.5) return steps(Math.min(0.99, d * 0.95 + v * 0.1), forge);
+        // Drops of metal
+        const q = hash2(Math.floor(x / 3) + 30, Math.floor((y + n * 9) / 3), 8);
+        return q > 0.93 && d < 2.1 && v > 0.12 ? (q > 0.97 ? W : forge[3]) : null;
+      },
+    },
+    // He becomes a falling star
+    comet: {
+      frames: 3,
+      w: 86,
+      h: 54,
+      at: (n, x, y) => {
+        const nose = Math.hypot((x - 18) * 0.95, y);
+        if (x > 18 && nose < 23) return nose > 21 ? forge[0] : nose > 18 ? forge[3] : nose > 15.5 ? forge[4] : null;
+        const u = (18 - x) / 60; // 0 nose, 1 tail
+        if (u < 0 || u > 1) return null;
+        const lick = Math.sin(x * 0.28 + n * 2.1) * 3 + Math.sin(x * 0.63 - n * 2.1) * 2;
+        const w = 23 * (1 - u * 0.75) + lick * u * 1.6;
+        const d = Math.abs(y) / w;
+        if (d > 1) return null;
+        if (d > 0.86) return forge[u < 0.3 ? 0 : 4];
+        if (d > 0.66) return forge[u < 0.45 ? 3 : 5];
+        return wrap(x + n * 7 + Math.abs(y) * 0.6, 17) < 3 && d > 0.2 ? forge[2] : null;
+      },
+    },
+  },
+  vesper: {
+    // The blade becomes a spinning star of two lights
+    star: {
+      frames: 4,
+      w: 44,
+      h: 44,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x) - (n / 4) * (TAU / 4) + d * 0.055;
+        const k = wrap(a / (TAU / 4), 1);
+        const edge = 5 + 16 * Math.pow(1 - k, 2.4);
+        if (d < 3) return INK;
+        if (d < 5) return W;
+        if (d < edge) return d > edge - 2 ? W : Math.floor(wrap(a, TAU) / (TAU / 4)) % 2 ? neon[d < 11 ? 2 : 1] : ice[d < 11 ? 2 : 1];
+        return Math.abs(d - 19) < 0.7 && wrap(a * 5, TAU) < 3.6 ? neon[3] : null;
+      },
+    },
+    // Two cuts that cross
+    slash: {
+      frames: 5,
+      w: 96,
+      h: 64,
+      at: (n, x, y) => {
+        const t = n / 4;
+        const cut = (px: number, py: number, open: number) => {
+          const u = (px * 0.88 + py * 0.48) / 46; // along
+          const q = -px * 0.48 + py * 0.88 + u * u * 7; // across
+          if (Math.abs(u) > 1 || u > open * 2 - 1 || u < t * 1.7 - 1.3) return 9;
+          return Math.abs(q) / ((1 - u * u) * 5.4 * (1 - t * 0.6) + 0.3);
+        };
+        const p = cut(x, y, Math.min(1, t * 2.4 + 0.35));
+        if (p < 1) return p < 0.45 ? W : p < 0.75 ? neon[1] : neon[2];
+        const q = cut(x, -y, Math.min(1, t * 2.4));
+        return q < 1 ? (q < 0.45 ? W : q < 0.75 ? ice[1] : ice[2]) : null;
+      },
+    },
+  },
+  cora: {
+    // A sea serpent made of water, jaws open
+    serpent: {
+      frames: 3,
+      w: 122,
+      h: 70,
+      at: (n, x, y) => {
+        const gape = n === 1 ? 5 : 2;
+        // Head: skull, upper jaw and lower jaw, 0 at the hinge and 1 at the nose
+        const u = (x - 26) / 31;
+        if (Math.hypot(x - 27, y + 9) < 3.2) return Math.hypot(x - 28, y + 9) < 1.5 ? INK : hex('#ffe95c');
+        if (u >= 0 && u <= 1) {
+          const top = -17 + u * 8 + Math.pow(u, 6) * 7;
+          const roof = -3 - u * 2;
+          if (y >= top && y <= roof) return y < top + 2 ? deep[0] : y > roof - 1.6 ? deep[4] : y < top + 6 ? deep[1] : deep[2];
+          const tongue = 5 + u * (8 + gape);
+          const chin = tongue + 8 * (1 - u * 0.8);
+          if (u < 0.84 && y >= tongue && y <= chin) return y < tongue + 1.4 ? deep[1] : y > chin - 1.6 ? deep[4] : deep[3];
+          // Teeth, and the dark of the mouth
+          const tooth = wrap(x - 26, 7);
+          if (u > 0.3 && y > roof && y < roof + 5 - tooth) return W;
+          if (u > 0.3 && u < 0.8 && y < tongue && y > tongue - 4 + tooth) return W;
+          return u < 0.42 && y > roof && y < tongue ? hex('#0b2c4a') : null;
+        }
+        // Two horns that point back
+        const h = (18 - x) / 30;
+        if (h > 0 && h < 1 && (Math.abs(y + 15 + h * 14 - h * h * 5) < 2.6 * (1 - h) + 0.5 || Math.abs(y + 11 + h * 8 - h * h * 6) < 2 * (1 - h * 1.3) + 0.3)) return W;
+        // The body waves and gets thinner until the tail
+        const k = (x + 60) / 86;
+        if (k < 0 || k > 1.02) return null;
+        const mid = -2 + Math.sin(x * 0.1 - n * 2.1) * 11 * (1 - k);
+        const thick = 1.5 + 12 * Math.pow(k, 0.8);
+        const d = (y - mid) / thick;
+        if (Math.abs(d) < 1) {
+          if (d < -0.8) return deep[0];
+          if (d > 0.78) return deep[4];
+          const scale = wrap(x * 0.9 + Math.abs(d) * 4 + n * 3, 8);
+          return scale < 1.6 ? deep[1] : d < -0.1 ? deep[2] : deep[3];
+        }
+        // Crest
+        if (d < 0 && k > 0.12 && y > mid - thick - 7 * Math.abs(Math.sin(x * 0.3 + n * 0.7))) return deep[1];
+        return hash2(Math.floor(x / 2) + 50, Math.floor(y / 2) + 40, n + 2) > 0.982 ? deep[0] : null;
+      },
+    },
+    // A ring of water that goes around her
+    whirl: {
+      frames: 4,
+      w: 98,
+      h: 34,
+      at: (n, x, y) => {
+        const a = Math.atan2(y * 3.4, x);
+        const d = Math.hypot(x, y * 3.4);
+        const r = 41 + Math.sin(a * 5 - (n / 4) * TAU) * 3;
+        const thick = 8 + 4 * Math.sin(a * 2 - (n / 4) * TAU);
+        if (d > r || d < r - thick) return hash2(Math.floor(x / 2) + 60, Math.floor(y / 2) + 20, n) > 0.985 && d < 48 ? deep[0] : null;
+        const k = (r - d) / thick;
+        return k < 0.25 ? deep[0] : k < 0.5 ? deep[1] : k < 0.78 ? deep[2] : deep[3];
+      },
+    },
+  },
+  solis: {
+    // A sun with its flares and a ring
+    nova: {
+      frames: 4,
+      w: 66,
+      h: 66,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        const turn = (n / 4) * (TAU / 6);
+        // The ring crosses in front below and hides behind above
+        const ring = Math.abs(Math.hypot(x * 0.72 + y * 0.2, (y - x * 0.28) * 2.6) - 22);
+        if (ring < 1.7 && (y - x * 0.28 > 0 || d > 17)) return ring < 0.8 ? W : sun[3];
+        if (d < 15) {
+          const spot = Math.sin(x * 0.55 + n) * Math.cos(y * 0.6 - n);
+          return spot > 0.72 ? sun[3] : steps(Math.hypot(x + 4, y + 4) / 21, [W, W, sun[2], sun[3], sun[4]]);
+        }
+        const flare = 18 + 13 * Math.pow(Math.abs(Math.cos((a + turn) * 3 + Math.sin(d * 0.2) * 0.4)), 5) + 4 * Math.pow(Math.abs(Math.sin((a - turn) * 6)), 3);
+        return d < flare ? (d < 18 ? sun[3] : d < 23 ? sun[4] : sun[5]) : null;
+      },
+    },
+    // Not a pillar: the whole noon falls down
+    beam: {
+      frames: 3,
+      w: 66,
+      h: 100,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (50 - y) / 100;
+        // Halos that come down around the light
+        for (let k = 0; k < 3; k++) {
+          const hy = -34 + k * 33 + n * 11;
+          const e = Math.hypot(x / 29, (y - hy) / 6);
+          if (Math.abs(e - 0.9) < 0.12 && (y > hy || Math.abs(x) > 15)) return Math.abs(e - 0.9) < 0.05 ? W : sun[3];
+        }
+        const foot = Math.max(0, 0.14 - v) * 95;
+        const w = 14 + Math.sin(y * 0.3 + n * 2.1) + foot;
+        const d = Math.abs(x) / w;
+        if (d < 1) return steps(d, [W, W, W, sun[2], sun[3], sun[4]]);
+        const ray = Math.abs(x) - 18 - foot;
+        return ray > 0 && ray < 2 && wrap(y + n * 8, 24) < 14 ? sun[2] : null;
+      },
+    },
+  },
+  umbra: {
+    // A clock whose hands run
+    clock: {
+      frames: 4,
+      w: 48,
+      h: 48,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        const tooth = Math.cos((a + n * 0.13) * 12) > 0 ? 23 : 20;
+        if (d > tooth) return null;
+        if (d > 19) return d > tooth - 1.3 ? INK : blood[2];
+        if (d > 17) return blood[4];
+        const hand = (at: number, long: number, thick: number) => {
+          const u = x * Math.cos(at) + y * Math.sin(at);
+          const q = -x * Math.sin(at) + y * Math.cos(at);
+          return u > -2 && u < long && Math.abs(q) < thick;
+        };
+        if (d < 2.6) return W;
+        if (hand((n / 4) * TAU - 1.2, 14, 1.3)) return W;
+        if (hand((n / 4) * (TAU / 4) + 0.9, 9, 1.7)) return blood[2];
+        const tick = wrap((a / TAU) * 12 + 0.5, 1);
+        if (d > 13.5 && d < 16.5 && Math.abs(tick - 0.5) < 0.13) return blood[1];
+        return d < 8 ? night[1] : night[0];
+      },
+    },
+    // A hole in the night and the disk that falls into it
+    hole: {
+      frames: 4,
+      w: 80,
+      h: 62,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const disk = Math.hypot(x, (y - x * 0.12) * 3.1);
+        const a = Math.atan2((y - x * 0.12) * 3.1, x);
+        const front = y - x * 0.12 > 0;
+        const swirl = Math.sin(a * 3 + disk * 0.3 - (n / 4) * TAU);
+        if (disk < 38 && disk > 15 && (front || d > 15) && swirl > -0.35 + (disk - 15) * 0.03) return disk < 20 ? W : disk < 26 ? blood[1] : disk < 32 ? blood[2] : blood[3];
+        if (d < 14) return night[0];
+        if (d < 15.6) return W;
+        if (d < 17.4) return night[3];
+        // What it pulls in from above and below
+        const s = Math.sin(Math.atan2(y, x) * 4 + d * 0.36 + (n / 4) * TAU);
+        return d < 29 && s > 0.62 + (d - 17) * 0.02 ? (d < 23 ? night[3] : night[2]) : null;
+      },
+    },
+    claw: {
+      frames: 5,
+      w: 92,
+      h: 72,
+      at: (n, x, y) => {
+        const t = n / 4;
+        for (let k = -1; k <= 1; k++) {
+          const u = (y + 2 * k) / 34;
+          const q = x - k * 19 + y * 0.42 - (1 - u * u) * 9;
+          if (Math.abs(u) > 1 || u > t * 3 - 0.55 || u < t * 1.9 - 1.6) continue;
+          const d = Math.abs(q) / ((1 - u * u) * 5.6 * (1 - t * 0.55) + 0.3);
+          if (d < 1) return d < 0.4 ? W : d < 0.66 ? blood[1] : d < 0.86 ? blood[2] : blood[3];
+        }
+        return null;
+      },
+    },
+  },
+  rumbo: {
+    // Three arms, every one of another color
+    tri: {
+      frames: 4,
+      w: 42,
+      h: 42,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) - (n / 4) * (TAU / 3), TAU);
+        const k = Math.floor(a / (TAU / 3));
+        const u = wrap(a, TAU / 3) - TAU / 6;
+        const bend = u + Math.max(0, d - 8) * 0.028;
+        const wide = d * Math.abs(Math.sin(bend));
+        if (d < 3.4) return W;
+        if (d < 19.5 && Math.abs(bend) < 1.2 && wide < 4.6 - d * 0.1) {
+          if (wide > 3.2 - d * 0.1 || d > 18.2) return INK;
+          return d > 14.5 ? W : prism[(k * 2 + (d > 8.5 ? 1 : 0)) % 6];
+        }
+        return d < 5.4 ? INK : null;
+      },
+    },
+    // A drill of light, tip down
+    drill: {
+      frames: 3,
+      w: 46,
+      h: 56,
+      at: (n, x, y) => {
+        const v = (y + 28) / 56; // 0 base, 1 tip
+        const w = 20 * (1 - v) + 1;
+        const d = Math.abs(x) / w;
+        if (d > 1) return null;
+        const groove = wrap(y - x * 0.5 - n * 4 + 40, 12);
+        if (groove < 1.6 || d > 0.9) return groove < 1.6 ? W : INK;
+        return prism[wrap(Math.floor((y - x * 0.5 - n * 4 + 40) / 12), 6)];
+      },
+    },
+    // The Prism Star, open like a flower
+    prism: {
+      frames: 4,
+      w: 88,
+      h: 88,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x) + (n / 4) * (TAU / 12);
+        const k = Math.floor(wrap((a / TAU) * 12, 12));
+        const u = Math.abs(wrap((a / TAU) * 12, 1) - 0.5) * 2;
+        const edge = 14 + (k % 2 ? 18 : 29) * (1 - u);
+        if (d > edge) return null;
+        if (d > edge - 2.2) return W;
+        return d < 11 ? W : d < 15 ? hex('#fff6c8') : prism[(Math.floor(k / 2) + (d > 28 ? 1 : 0)) % 6];
+      },
+    },
+  },
+};
+
+/** Paints the sheet of a fighter, one frame at a time. */
+export class AwakenedFxJob {
+  private ab = new AtlasBuilder();
+  private todo: Array<[string, FxArt, number]> = [];
+  private total: number;
+
+  constructor(id: FighterId) {
+    for (const [name, art] of Object.entries(AWAKENED_FX[id])) for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n]);
+    this.total = this.todo.length;
+  }
+
+  get progress(): number {
+    return 1 - this.todo.length / this.total;
+  }
+
+  step(ms: number): AtlasData | null {
+    const end = Date.now() + ms;
+    do {
+      const next = this.todo.pop();
+      if (!next) break;
+      const [name, art, n] = next;
+      const pc = paint(art.w, art.h, (x, y) => art.at(n, x, y));
+      this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
+    } while (Date.now() < end);
+    return this.todo.length ? null : this.ab.build(512);
+  }
+}

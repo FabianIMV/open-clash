@@ -24,6 +24,7 @@ import {
   type MatchView,
 } from '../src/game/types';
 import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, type Look } from '../src/game/sprites/fightersArt';
+import { AWAKENED_FX, AwakenedFxJob } from '../src/game/sprites/awakenedFx';
 import { AwakenJob } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
@@ -322,6 +323,22 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
   }
   check(`Everybody looks different once awakened (slowest ${slowest.toFixed(0)} ms)`, plain.length === 0, plain.join(', '));
 
+  let slowestFx = 0;
+  const badFx: string[] = [];
+  for (const f of FIGHTERS) {
+    const job = new AwakenedFxJob(f.id);
+    let art: AtlasData | null = null;
+    while (!art) {
+      const t0 = performance.now();
+      art = job.step(0); // One frame at a time
+      slowestFx = Math.max(slowestFx, performance.now() - t0);
+    }
+    for (const [name, a] of Object.entries(AWAKENED_FX[f.id])) {
+      for (let n = 0; n < a.frames; n++) if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 8) badFx.push(`${f.id} ${name}${n}`);
+    }
+  }
+  check(`Specials and Supers of the 7 awakened fighters paint (slowest frame ${slowestFx.toFixed(0)} ms)`, badFx.length === 0, badFx.join(', '));
+
   // Whatever happens in a match, there is a frame for it
   const missing = new Set<string>();
   const actions = new Set<string>();
@@ -399,7 +416,7 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 // Every text the player can read: rosters, engine banners, and each tr('...')
 // or `name`/`label` that the menus and the HUD pass on
 const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
-for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.quote, f.ending]) texts.add(s);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.quote, f.ending]) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {

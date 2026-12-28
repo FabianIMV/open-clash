@@ -16,6 +16,7 @@ import {
   type SkRect,
 } from '@shopify/react-native-skia';
 import type { AtlasData } from '../sprites/atlas';
+import { AwakenedFxJob } from '../sprites/awakenedFx';
 import { AwakenJob } from '../sprites/awakening';
 import { FighterSheetJob, paintPortrait, paintPose, type Look } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
@@ -100,10 +101,13 @@ const pictures = new Recent<Picture2D>(40);
 const jobs = new Map<string, FighterSheetJob>();
 const awakened = new Recent<Sheet>(5);
 const awakenJobs = new Map<string, AwakenJob>();
+const awakenedFx = new Recent<Sheet>(5);
+const awakenedFxJobs = new Map<FighterId, AwakenedFxJob>();
 let fx: Sheet | null = null;
 
-/** Share of the work that is painting; the rest is swapping colors. */
-const PAINTING = 0.95;
+/** Shares of the work: painting, then swapping colors. The rest, its awakened effects. */
+const PAINTING = 0.82;
+const SWAPPING = 0.05;
 
 const keyOf = (id: FighterId, look: Look) => `${id}${look}`;
 
@@ -142,15 +146,15 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
       // Painted: now its awakened colors
       const swap = awakenJobs.get(key);
       if (!swap || awakened.get(key)) {
-        done++;
+        done += PAINTING + SWAPPING + (1 - PAINTING - SWAPPING) * prepareFx(id, end);
         continue;
       }
       const data = Date.now() < end ? swap.step(Math.max(1, end - Date.now())) : null;
       if (data) {
         awakened.set(key, toSheet(data));
         awakenJobs.delete(key);
-        done++;
-      } else done += PAINTING + (1 - PAINTING) * swap.progress;
+        done += PAINTING + SWAPPING;
+      } else done += PAINTING + SWAPPING * swap.progress;
       continue;
     }
     if (Date.now() >= end) {
@@ -178,7 +182,23 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     getStage(stage);
     done++;
   }
-  return Math.min(1, done / total);
+  return done > total - 1e-6 ? 1 : done / total;
+}
+
+/** Effects of an awakened fighter, or null while they are being painted. */
+export function getAwakenedFx(id: FighterId): Sheet | null {
+  return awakenedFx.get(id) ?? null;
+}
+
+function prepareFx(id: FighterId, end: number): number {
+  if (awakenedFx.get(id)) return 1;
+  let job = awakenedFxJobs.get(id);
+  if (!job) awakenedFxJobs.set(id, (job = new AwakenedFxJob(id)));
+  const data = Date.now() < end ? job.step(end - Date.now()) : null;
+  if (!data) return Math.min(0.99, job.progress);
+  awakenedFx.set(id, toSheet(data));
+  awakenedFxJobs.delete(id);
+  return 1;
 }
 
 /** Face of a fighter; `bust` leaves out the background. */
