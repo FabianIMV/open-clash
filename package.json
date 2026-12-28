@@ -1,0 +1,47 @@
+{
+  "name": "open-clash",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@expo-google-fonts/press-start-2p": "^0.4.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@shopify/react-native-skia": "2.14.0",
+    "expo": "~58.0.22",
+    "expo-asset": "~58.0.19",
+    "expo-audio": "~58.0.11",
+    "expo-constants": "~58.0.14",
+    "expo-file-system": "~58.0.13",
+    "expo-font": "~58.0.11",
+    "expo-haptics": "~58.0.7",
+    "expo-keep-awake": "~58.0.3",
+    "expo-linear-gradient": "~58.0.3",
+    "expo-screen-orientation": "~58.0.3",
+    "expo-status-bar": "~58.0.4",
+    "expo-updates": "~58.0.20",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.10.1",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "~19.3.0",
+    "binaryen": "^132.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "rust:test": "cd rust/clash-engine && cargo test",
+    "engine:build": "node scripts/build-engine-js.mjs",
+    "verify": "tsx scripts/verify-clash.ts",
+    "icons:build": "tsx scripts/build-icons.ts"
+  },
+  "private": true
+}

@@ -1,0 +1,77 @@
+name: Motor Rust
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: motor-rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: 1.97.0
+  ENGINE_JS: src/engine/generated/clashEngine.js
+  CARGO_LOCK: rust/clash-engine/Cargo.lock
+
+jobs:
+  engine:
+    name: Tests, build JS y verificación
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust ${{ env.RUST_TOOLCHAIN }} con el target wasm32
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+
+      - name: Caché de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/clash-engine -> target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Tests del motor (cargo test)
+        working-directory: rust/clash-engine
+        run: cargo test
+
+      - name: Recompilar el motor a JavaScript (wasm2js)
+        run: node scripts/build-engine-js.mjs
+
+      - name: ¿Cambió el motor compilado?
+        id: diff
+        run: |
+          if git diff --quiet -- "$ENGINE_JS" "$CARGO_LOCK"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Verificar todos los luchadores, mundos, audio e i18n
+        run: npm run verify
+
+      - name: Subir clashEngine.js regenerado a main
+        if: steps.diff.outputs.changed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$ENGINE_JS" "$CARGO_LOCK"
+          git commit -m "chore(engine): regenerate clashEngine.js from Rust"
+          git push origin HEAD:main
