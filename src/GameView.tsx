@@ -3,7 +3,7 @@
 // title, the selection, the versus screen, the match and its results.
 // ============================================================================
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Canvas, Picture, createPicture, useFont } from '@shopify/react-native-skia';
 import { PressStart2P_400Regular, useFonts } from '@expo-google-fonts/press-start-2p';
@@ -115,7 +115,8 @@ export const GameView: React.FC = () => {
   screenRef.current = screen;
   pausedRef.current = paused;
   pickRivalRef.current = pickRival;
-  const picture = useSharedValue(createPicture(() => {}));
+  const [blank] = useState(() => createPicture(() => {}));
+  const picture = useSharedValue(blank);
 
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
@@ -324,6 +325,7 @@ export const GameView: React.FC = () => {
     let shown: Screen | null = null;
     let select: { key: string; scene: MatchScene } | null = null;
 
+    const size = { width, height };
     const cast = (s: Session) => s.view.fighters.map((f, i) => [f.kind, s.scene.looks[i]] as [typeof f.kind, 0 | 1]);
 
     const stepMatch = (s: Session, playing: boolean) => {
@@ -367,7 +369,7 @@ export const GameView: React.FC = () => {
         scene.zoom = 1.3;
         scene.zoomX = 540;
         prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
-        picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null));
+        picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null), size);
         return;
       }
       if (!s) return;
@@ -379,7 +381,7 @@ export const GameView: React.FC = () => {
         s.ready = done >= 1;
         if (s.ready && age >= VERSUS_FRAMES) setScreen('fight');
         const shownProgress = Math.min(done, age / VERSUS_FRAMES);
-        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress));
+        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress), size);
         return;
       }
 
@@ -397,7 +399,7 @@ export const GameView: React.FC = () => {
         : null;
       picture.value = createPicture((c) => {
         drawMatch(c, cur.view, cur.scene, width, playing ? height : height - TITLE_STRIP_H, pixelFont, info);
-      });
+      }, size);
     };
 
     raf = requestAnimationFrame(tick);
@@ -421,19 +423,14 @@ export const GameView: React.FC = () => {
     setScreen('select');
   };
 
-  const canvas = useMemo(
-    () => (
-      <Canvas style={StyleSheet.absoluteFill}>
-        <Picture picture={picture} />
-      </Canvas>
-    ),
-    [picture]
-  );
-
   const s = session.current;
   return (
     <View style={styles.root}>
-      {canvas}
+      {/* Never memoize this Canvas: when iOS detaches its view, Skia throws the
+          recording away, and only a new render of the Canvas brings it back */}
+      <Canvas style={StyleSheet.absoluteFill}>
+        <Picture picture={picture} />
+      </Canvas>
 
       {screen === 'title' && (
         <TitleScreen progress={progress} settings={settings} insets={insets} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} />
