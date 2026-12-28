@@ -30,6 +30,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/sprites/fightersArt.ts` | Sprite sheets, portraits, and which frame each action shows (`frameOf`) |
 | `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 7 arenas |
 | `src/game/sprites/awakening.ts`, `src/game/render/awakening.ts` | Colors and aura of each awakened fighter (the normal sheet with its colors swapped, `AwakenJob`), and how the transformation is drawn |
+| `src/game/sprites/awakenedFx.ts`, `src/game/render/awakenedMoves.ts` | Art of the awakened specials and Supers (one small sheet per fighter), and when each one is drawn. Only scenery: hitboxes and timing live in the engine |
 | `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`) |
 | `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |

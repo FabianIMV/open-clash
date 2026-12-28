@@ -8,7 +8,7 @@ import { hash2, hex, mix, PixelCanvas, type RGBA } from './pixels';
 type Brush = (x: number, y: number) => RGBA | null;
 
 /** Paints a square of `w` x `h` around its middle. */
-function paint(w: number, h: number, brush: Brush): PixelCanvas {
+export function paint(w: number, h: number, brush: Brush): PixelCanvas {
   const pc = new PixelCanvas(w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -24,7 +24,7 @@ const INK = hex('#15102a');
 const TAU = Math.PI * 2;
 
 /** Color by steps: `t` 0 is the core, 1 the edge. */
-function steps(t: number, colors: RGBA[]): RGBA | null {
+export function steps(t: number, colors: RGBA[]): RGBA | null {
   if (t < 0 || t >= 1) return null;
   return colors[Math.floor(t * colors.length)];
 }

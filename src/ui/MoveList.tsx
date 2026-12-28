@@ -42,6 +42,7 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
         <Row keys="▶ B" what={tr('Throw: beats blocking')} color="#ff9a4d" />
         <Row keys="▲ A/B" what={tr('Air attacks: block standing')} color={C.blue} />
         <Row keys="A A B X" what={tr('Combo: A, A, B, X')} />
+        <Row keys="Z ★" what={f ? `${tr(f.powerSuper)}. ${tr('New specials and a new Super')}` : tr('New specials and a new Super')} color={C.pink} />
         <Row keys="Z +" what={f ? `${tr(f.powerPerk)}. ${tr('Stronger and faster for 10 seconds')}` : tr('Stronger and faster for 10 seconds')} color={C.pink} />
       </View>
     </ScrollView>

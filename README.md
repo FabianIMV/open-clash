@@ -56,6 +56,20 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | UMBRA | Thirteenth Hour | Gets back 10% of the damage he deals as health |
 | RUMBO | Prism Heart | Can have two boomerangs in the air |
 
+Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way: only their looks change.
+
+| Fighter | Special | Skill | Super |
+|---|---|---|---|
+| KAIRO | A tornado and a lightning bolt | A twister that lifts him | Heaven Storm |
+| BRAM | White-hot metal out of the ground | Turns into a comet | White Eruption |
+| VESPER | Neon stars | Crossed neon cuts | Thousand Neon Cuts |
+| CORA | A water serpent | Three rings of water | Leviathan |
+| SOLIS | A sun with a ring | The whole noon falls down | Last Noon |
+| UMBRA | A clock whose hands run | A hole in the night | End of Time |
+| RUMBO | Three-armed prism boomerang | A drill of light | Rainbow Star |
+
+![Leviathan, the Super of an awakened Cora](docs/leviathan.png)
+
 This is level 1. The levels are rows of `LEVELS` in `rust/clash-engine/src/power.rs`.
 
 ## Architecture

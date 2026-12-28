@@ -1,0 +1,291 @@
+// ============================================================================
+// Specials and Supers of the awakened fighters. Everything here is scenery:
+// it reads the action and its frame, and the engine never knows about it.
+// ============================================================================
+
+import { ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
+import { auraOf, PRISM } from '../sprites/awakening';
+import { AWAKENED_FX } from '../sprites/awakenedFx';
+import type { Look } from '../sprites/fightersArt';
+import { hash2 } from '../sprites/pixels';
+import { SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
+import { getAwakenedFx, getFx, getPaints, silhouette } from './assets';
+import { isAwake } from './awakening';
+import { oval, poly, rect, sprite } from './draw';
+
+const GROUND_Y = 296;
+const PX = 2;
+const TAU = Math.PI * 2;
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** Draws an awakened effect. `n` can be any number: it goes around. */
+function fx(c: SkCanvas, f: FighterView, name: string, n: number, x: number, y: number, scale: number, alpha = 1, flip = f.facing < 0, scaleX = scale): void {
+  const sheet = getAwakenedFx(f.kind);
+  if (!sheet || alpha <= 0) return;
+  const { sprite: paint } = getPaints();
+  const frames = AWAKENED_FX[f.kind][name].frames;
+  paint.setAlphaf(clamp(alpha, 0, 1));
+  sprite(c, sheet, `${name}${Math.floor(n) % frames}`, x, y, PX * scale, flip, paint, PX * scaleX);
+  paint.setAlphaf(1);
+}
+
+/** 0 to 1 and back to 0 between two frames. */
+const swell = (af: number, from: number, to: number, edge = 4) => clamp(Math.min(af - from, to - af) / edge, 0, 1);
+
+// ------------------------------------------------------------------ Supers
+
+/** Behind everybody: the sky of an awakened Super. */
+export function drawSuperSky(c: SkCanvas, m: MatchView, looks: [Look, Look], x0: number, x1: number, top: number): void {
+  m.fighters.forEach((f, i) => {
+    if (f.action !== 'super' || !isAwake(f)) return;
+    const frozen = m.superFreeze > 0;
+    const k = frozen ? clamp((34 - m.superFreeze) / 8, 0, 1) : clamp((f.actionTotal - f.actionFrame) / 14, 0, 1);
+    if (k <= 0) return;
+    const [outer, inner] = auraOf(f.kind, looks[i]);
+    const t = m.frame;
+    const height = GROUND_Y + 80 - top;
+    if (!frozen) rect(c, x0, top, x1 - x0, height, '#07051a', 0.5 * k);
+    // Rays that turn around the fighter
+    const cx = f.x;
+    const cy = f.y - 46;
+    for (let r = 0; r < 12; r++) {
+      const a = (r / 12) * TAU + t * 0.012;
+      const color = f.kind === 'rumbo' ? PRISM[r % 6] : r % 2 ? outer : inner;
+      poly(c, [cx, cy, cx + Math.cos(a) * 900, cy + Math.sin(a) * 900, cx + Math.cos(a + 0.2) * 900, cy + Math.sin(a + 0.2) * 900], color, (r % 2 ? 0.26 : 0.16) * k);
+    }
+    // And lines of speed that go to it
+    for (let s = 0; s < 14; s++) {
+      const a = hash2(s, 3, 1) * TAU;
+      const far = 330 - ((t * 9 + s * 47) % 300);
+      rect(c, cx + Math.cos(a) * far, cy + Math.sin(a) * far, 6, 2, s % 2 ? inner : outer, 0.8 * k);
+    }
+  });
+}
+
+/** Two big hands of a clock. */
+function hands(c: SkCanvas, x: number, y: number, t: number, alpha: number): void {
+  for (const [a, long, w, color] of [[t * 0.35, 84, 4, '#ffffff'], [t * 0.06, 56, 6, '#ff5f86']] as Array<[number, number, number, string]>) {
+    const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    poly(c, [x - dy * w, y + dx * w, x + dx * long, y + dy * long, x + dy * w, y - dx * w], color, alpha);
+  }
+}
+
+// ----------------------------------------------------- moves of the fighter
+
+/** What goes behind the fighter. */
+export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
+  if (!isAwake(f)) return;
+  const af = f.actionFrame;
+  const t = m.frame;
+  const face = f.facing;
+  if (f.action === 'skill') {
+    if (f.kind === 'kairo') {
+      const k = swell(af, 2, 36, 6);
+      fx(c, f, 'twister', t / 2, f.x, GROUND_Y + 4, 1.35 * (0.4 + 0.6 * k), k * 0.95, false, 1.1 * k);
+    } else if (f.kind === 'cora') {
+      const k = swell(af, 2, 28);
+      for (const [n, up] of [[0, 14], [1, 46], [2, 78]]) fx(c, f, 'whirl', t / 2 + n, f.x, f.y - up - 6, 1 + n * 0.1, k * 0.6, n === 1);
+    } else if (f.kind === 'rumbo' && af >= 13) {
+      // The colors he leaves in the air
+      const k = swell(af, 13, 46, 3);
+      PRISM.forEach((color, i) => rect(c, f.x - 15 + i * 5 - face * 6, f.y - 120, 5, 100, color, 0.5 * k));
+    }
+  }
+  if (f.action !== 'super' || m.superFreeze > 0) return;
+  const k = swell(af, 1, f.actionTotal, 7);
+  switch (f.kind) {
+    case 'kairo':
+      fx(c, f, 'twister', t / 2, f.x, GROUND_Y + 6, 2.1, 0.95 * k, false, 2.3 * k);
+      break;
+    case 'umbra': {
+      const [x, y] = [f.x + face * 46, GROUND_Y - 96];
+      fx(c, f, 'clock', 0, x, y, 2.4 * (0.5 + 0.5 * k), 0.92 * k, false);
+      hands(c, x, y, t * 1.6, k);
+      break;
+    }
+    case 'rumbo': {
+      // A rainbow behind the run
+      const long = 150 + af * 5;
+      PRISM.forEach((color, i) => {
+        for (let s = 0; s < 8; s++) {
+          const y = f.y - 74 + i * 9 + Math.sin(t * 0.35 + s * 0.8) * 4;
+          rect(c, f.x - face * ((long / 8) * (s + 1)) - (face < 0 ? long / 8 : 0), y, long / 8 + 1, 9, color, 0.9 * k * (1 - s / 9));
+        }
+      });
+      fx(c, f, 'prism', t / 3, f.x, f.y - 46, 1.25 * (0.6 + 0.4 * k), 0.95 * k, false);
+      break;
+    }
+    default:
+  }
+}
+
+/** What goes over the fighter. */
+export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
+  if (!isAwake(f)) return;
+  const af = f.actionFrame;
+  const t = m.frame;
+  const face = f.facing;
+  if (f.action === 'special') {
+    if (f.kind === 'kairo') {
+      const k = swell(af, 6, 27);
+      fx(c, f, 'twister', t / 2, f.x + face * 34, f.y + 6, 1.05, 0.62 * k, false, 0.95 * k);
+      if (af >= 15 && af <= 22) fx(c, f, 'bolt', t / 2, f.x + face * 56, GROUND_Y + 4, 1.4, 1);
+    } else if (f.kind === 'bram') {
+      const k = clamp((af - 8) / 4, 0, 1) * clamp((30 - af) / 6, 0, 1);
+      if (k > 0) fx(c, f, 'geyser', t / 3, f.x + face * 64, GROUND_Y + 4, 0.95 * k, 1, false, 0.9);
+    } else if (f.kind === 'cora') {
+      const k = swell(af, 6, 27);
+      fx(c, f, 'serpent', t / 4, f.x + face * (44 + Math.min(af, 20) * 3), f.y - 48, 0.95 * (0.5 + 0.5 * k), k);
+    }
+  }
+  if (f.action === 'skill') {
+    if (f.kind === 'kairo' && af >= 4 && af <= 18) fx(c, f, 'bolt', t / 2, f.x + face * (af < 11 ? 30 : -26), GROUND_Y + 4, 1.4, 1);
+    else if (f.kind === 'bram') fx(c, f, 'comet', t / 2, f.x + face * 4, f.y - 42, 1.15, swell(af, 2, 24, 3));
+    else if (f.kind === 'vesper' && af >= 15 && af < 27) fx(c, f, 'slash', (af - 15) / 2.4, f.x + face * 40, f.y - 48, 1.2);
+    else if (f.kind === 'cora') {
+      // Only the half of each ring that goes in front of her
+      const k = swell(af, 2, 28);
+      for (const [n, up] of [[0, 14], [1, 46], [2, 78]]) {
+        const [y, s] = [f.y - up - 6, 1 + n * 0.1];
+        c.save();
+        c.clipRect(Skia.XYWHRect(f.x - 130, y, 260, 60), ClipOp.Intersect, false);
+        fx(c, f, 'whirl', t / 2 + n, f.x, y, s, k, n === 1);
+        c.restore();
+      }
+    } else if (f.kind === 'rumbo' && af >= 13) fx(c, f, 'drill', t / 2, f.x + face * 4, f.y - 2, 1.05, swell(af, 12, 46, 3));
+  }
+  if (f.action !== 'super' || m.superFreeze > 0) return;
+  const k = swell(af, 1, f.actionTotal, 7);
+  switch (f.kind) {
+    case 'kairo':
+      fx(c, f, 'twister', t / 2 + 2, f.x, GROUND_Y + 6, 2.1, 0.3 * k, true, 2.5 * k);
+      // One bolt with every blow
+      if (af >= 9 && af < 42) {
+        const n = Math.floor((af - 9) / 6);
+        const age = (af - 9) % 6;
+        if (age < 5) fx(c, f, 'bolt', n + age / 2, f.x + (hash2(n, 5, 2) - 0.5) * 230, GROUND_Y + 4, 2.2, 1 - age * 0.12);
+      }
+      break;
+    case 'bram': {
+      // The ground splits from the hammer on
+      const long = clamp((af - 12) * 14, 0, 300);
+      if (long <= 0) break;
+      for (let s = 0; s * 20 < long; s++) {
+        const y = GROUND_Y + 6 + (s % 2 ? 5 : -2);
+        const x = f.x + face * (40 + s * 20);
+        poly(c, [x, y - 4, x + face * 22, y + (s % 2 ? -8 : 4), x + face * 22, y + (s % 2 ? -2 : 10), x, y + 4], s % 3 ? '#ffd84a' : '#ffffff', k);
+      }
+      break;
+    }
+    case 'vesper':
+      // The whole street full of cuts
+      for (let s = 0; s < 5; s++) {
+        const age = af - 6 - s * 5;
+        const n = Math.floor(age / 25);
+        if (age < 0 || af > 42) continue;
+        const step = (age % 25) / 2.4;
+        if (step < 5) fx(c, f, 'slash', step, f.x + face * (10 + hash2(s, n, 4) * 100), f.y - 14 - hash2(s, n, 9) * 90, 1.1 + hash2(s, n, 6) * 0.8, 1, s % 2 === 0);
+      }
+      for (let s = 0; s < 6; s++) rect(c, f.x - 420 + ((t * 41 + s * 173) % 840), f.y - 104 + s * 18, 120, 2, s % 2 ? '#ff6bf2' : '#4fe9ff', 0.8 * k);
+      break;
+    case 'umbra':
+      if (af >= 9 && af < 38) {
+        const n = Math.floor((af - 9) / 9);
+        fx(c, f, 'claw', ((af - 9) % 9) / 1.8, f.x + face * (52 + n * 8), f.y - 50, 1.25 + n * 0.25, 1, (n % 2 === 0) === face > 0);
+      }
+      break;
+    default:
+  }
+}
+
+// ------------------------------------------------------------- projectiles
+
+/** Copies of a shot that stay behind, each fainter than the last. */
+function trail(c: SkCanvas, f: FighterView, p: ProjectileView, name: string, n: number, scale: number, colors: string[]): void {
+  const sheet = getAwakenedFx(f.kind);
+  if (!sheet) return;
+  const frames = AWAKENED_FX[f.kind][name].frames;
+  const dir = Math.sign(p.vx) || 1;
+  for (let k = 3; k >= 1; k--) {
+    const paint = silhouette(colors[k % colors.length]);
+    paint.setAlphaf(0.5 - k * 0.12);
+    sprite(c, sheet, `${name}${(Math.floor(n) + 4 * frames - k) % frames}`, p.x - dir * k * 15 * Math.min(1, scale), p.y, PX * scale * (1 - k * 0.14), dir < 0, paint);
+  }
+}
+
+/** Draws the shot of an awakened fighter. False: it has no version of its own. */
+export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
+  if (!isAwake(f) || !getAwakenedFx(f.kind)) return false;
+  const kind = SHOTS[p.kind];
+  const flip = p.vx < 0;
+  const dir = flip ? -1 : 1;
+  const close = clamp(p.life / 5, 0, 1);
+  const shadow = () => oval(c, p.x, GROUND_Y + 1, p.w * 0.7, 5, '#08081a', 0.3);
+  switch (kind) {
+    case 'pulse':
+      shadow();
+      trail(c, f, p, 'star', t / 2, 0.95, ['#ff6bf2', '#4fe9ff']);
+      fx(c, f, 'star', t / 2, p.x, p.y, 0.95, 1, flip);
+      return true;
+    case 'orb':
+      shadow();
+      trail(c, f, p, 'nova', t / 3, 0.95, ['#ff8a1f', '#ffdc4a']);
+      fx(c, f, 'nova', t / 3, p.x, p.y, 0.95, 1, flip);
+      return true;
+    case 'gear':
+      shadow();
+      trail(c, f, p, 'clock', t / 2, 0.85, ['#e0204f', '#a35cff']);
+      fx(c, f, 'clock', t / 2, p.x, p.y, 0.85, 1, flip);
+      return true;
+    case 'boomerang':
+      shadow();
+      trail(c, f, p, 'tri', t / 2, 0.95, [0, 2, 4].map((k) => PRISM[(k + Math.floor(t / 3)) % 6]));
+      fx(c, f, 'tri', t / 2, p.x, p.y, 0.95, 1, flip);
+      return true;
+    case 'pillar': {
+      if (p.age < p.delay) return false; // The warning stays the same: it has to be read
+      const open = clamp((p.age - p.delay) / 4, 0.1, 1) * close;
+      rect(c, p.x - 11 * open, -400, 22 * open, 400 + GROUND_Y - 190, '#fff6b8', 0.85);
+      fx(c, f, 'beam', t / 3, p.x, GROUND_Y + 4, 1.05, 1, false, 1.05 * open);
+      return true;
+    }
+    case 'lava': {
+      if (p.age < p.delay) return false;
+      const open = clamp((p.age - p.delay) / 4, 0.2, 1);
+      fx(c, f, 'geyser', t / 3, p.x, GROUND_Y + 4, 1.45 * open, 1, false, 1.2 * close);
+      return true;
+    }
+    case 'well': {
+      const open = clamp(p.age / Math.max(1, p.delay), 0.15, 1);
+      fx(c, f, 'hole', t / 3, p.x, p.y, 1.15 * open * close, p.age < p.delay ? 0.75 : 1, false);
+      return true;
+    }
+    case 'tide': {
+      // A serpent rides the wave
+      const paint = getPaints().sprite;
+      const sheet = getFx();
+      const n = Math.floor(t / 3);
+      paint.setAlphaf(0.7);
+      sprite(c, sheet, `tide${(n + 1) % 3}`, p.x - dir * 62, GROUND_Y + 4, PX * 0.8, flip, paint);
+      paint.setAlphaf(1);
+      sprite(c, sheet, `tide${n % 3}`, p.x - dir * 24, GROUND_Y + 4, PX * 1.15, flip, paint);
+      fx(c, f, 'serpent', t / 4, p.x + dir * 8, GROUND_Y - 74 + Math.sin(t * 0.18) * 7, 1.5, 1, flip);
+      return true;
+    }
+    case 'eclipse': {
+      // The sun explodes behind the moon
+      const paint = getPaints().sprite;
+      for (let r = 0; r < 8; r++) {
+        const a = (r / 8) * TAU + t * 0.05;
+        const long = 88 + Math.sin(t * 0.4 + r * 2) * 16;
+        poly(c, [p.x + Math.cos(a - 0.14) * 30, p.y + Math.sin(a - 0.14) * 30, p.x + Math.cos(a) * long, p.y + Math.sin(a) * long, p.x + Math.cos(a + 0.14) * 30, p.y + Math.sin(a + 0.14) * 30], r % 2 ? '#fff6b8' : '#ffa51f', 0.75 * close);
+      }
+      fx(c, f, 'nova', t / 3, p.x, p.y, 1.4 * close, 1, flip);
+      paint.setAlphaf(1);
+      sprite(c, getFx(), `eclipse${Math.floor(t / 3) % 3}`, p.x, p.y, PX * 0.7 * close, flip, paint);
+      return true;
+    }
+    default:
+      return false;
+  }
+}

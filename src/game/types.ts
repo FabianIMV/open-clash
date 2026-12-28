@@ -123,6 +123,8 @@ export interface FighterMeta {
   /** The awakening, and what only this fighter does with it. */
   powerName: string;
   powerPerk: string;
+  /** What the Super becomes while awakened. */
+  powerSuper: string;
   homeStage: number;
   accent: string;
   power: number; // 1..5
@@ -147,6 +149,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'The wind does not push. It waits for you to lean.',
     ending: 'With the last gear silent, Kairo opened the pagoda doors and let the wind go wherever it wanted.',
     superName: 'Tempest Cyclone',
+    powerSuper: 'Heaven Storm',
     powerName: 'Storm Heart',
     powerPerk: 'Jumps again in the air',
     homeStage: 0,
@@ -166,6 +169,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Good steel. A little more heat and you will hold.',
     ending: 'Bram melted the crown of Umbra and forged seven bells, one for each world.',
     superName: 'Volcano Quake',
+    powerSuper: 'White Eruption',
     powerName: 'White Steel',
     powerPerk: 'Heavy blows burn through blocks',
     homeStage: 1,
@@ -185,6 +189,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'You were fighting where I used to be.',
     ending: 'Vesper left her name in lights over the whole city. By morning, nobody could find her.',
     superName: 'Phantom Blitz',
+    powerSuper: 'Thousand Neon Cuts',
     powerName: 'Neon Overload',
     powerPerk: 'Throws two blades',
     homeStage: 2,
@@ -204,6 +209,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'The sea has a longer reach than you.',
     ending: 'Cora brought the harbor clock back from the deep. The tide has been on time ever since.',
     superName: 'Tidal Surge',
+    powerSuper: 'Leviathan',
     powerName: 'High Tide',
     powerPerk: 'Reaches much farther',
     homeStage: 3,
@@ -223,6 +229,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'An excellent experiment. Shall we repeat it?',
     ending: 'Solis charted a new star with the light he took back, and gave it no name at all.',
     superName: 'Eclipse Nova',
+    powerSuper: 'Last Noon',
     powerName: 'High Noon',
     powerPerk: 'A bigger sun that burns twice',
     homeStage: 4,
@@ -242,6 +249,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Your time ran out long before the bell.',
     ending: 'Umbra stopped the great clock with one hand. For the first time, it was he who chose the hour.',
     superName: 'Void Rend',
+    powerSuper: 'End of Time',
     powerName: 'Thirteenth Hour',
     powerPerk: 'Every hit gives him life',
     homeStage: 5,
@@ -262,6 +270,7 @@ export const FIGHTERS: FighterMeta[] = [
     quote: 'Great match! Which way to the next world?',
     ending: 'Rumbo went home to Root Village with a new story, and a new door to look behind.',
     superName: 'Prism Rush',
+    powerSuper: 'Rainbow Star',
     powerName: 'Prism Heart',
     powerPerk: 'Juggles two boomerangs',
     homeStage: 6,
