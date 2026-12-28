@@ -54,4 +54,4 @@ npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
 npm start             # Launch in Expo Go
 ```
 
-GitHub Actions automatically runs **Motor Rust** on every PR and push to `main`, regenerates `clashEngine.js` on `main`, and publishes OTA updates via **EAS Update** when the `EXPO_TOKEN` repository secret is configured.
+GitHub Actions automatically runs **Motor Rust** on every PR and push to `main` (regenerating `clashEngine.js` on `main`), and **Expo Workflows** (`.eas/workflows/publish-update.yml`) automatically publishes OTA updates to the `main` branch via the Expo GitHub App.
