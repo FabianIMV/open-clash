@@ -1,0 +1,339 @@
+// ============================================================================
+// The CPU. It plays with the same buttons as a person: it looks at the rival,
+// decides once per attack, jump or projectile (after a reaction time that
+// depends on the level) and otherwise follows a plan that fits the distance
+// and its fighter.
+// ============================================================================
+
+use crate::moves::{last_active, Level};
+use crate::sim::hit_level;
+use crate::types::*;
+
+/// By level, 0 (easy) to 8: frames to react, and chances out of 100.
+const REACT: [u16; 9] = [22, 19, 16, 14, 12, 10, 9, 8, 7];
+const GUARD: [u32; 9] = [22, 32, 44, 54, 62, 70, 76, 82, 86];
+const PARRY: [u32; 9] = [0, 1, 2, 3, 5, 7, 9, 11, 13];
+const ANTI_AIR: [u32; 9] = [5, 14, 26, 38, 50, 60, 68, 76, 82];
+const PUNISH: [u32; 9] = [12, 24, 40, 54, 66, 76, 84, 90, 94];
+const COMBO: [u32; 9] = [10, 26, 44, 58, 70, 78, 85, 90, 94];
+/// Frames it hesitates between plans.
+const PAUSE: [u32; 9] = [34, 26, 19, 15, 12, 9, 7, 6, 5];
+
+/// How often each fighter prefers to come in, shoot, jump and throw.
+struct Style {
+    rush: u32,
+    shoot: u32,
+    jump: u32,
+    grab: u32,
+}
+
+fn style(kind: FighterKind) -> Style {
+    let s = |rush, shoot, jump, grab| Style { rush, shoot, jump, grab };
+    match kind {
+        FighterKind::Kairo => s(62, 0, 22, 14),
+        FighterKind::Bram => s(58, 0, 10, 26),
+        FighterKind::Vesper => s(44, 34, 18, 10),
+        FighterKind::Cora => s(48, 0, 14, 10),
+        FighterKind::Solis => s(26, 52, 10, 8),
+        FighterKind::Umbra => s(46, 36, 14, 16),
+        FighterKind::Rumbo => s(48, 34, 20, 12),
+    }
+}
+
+impl MatchWorld {
+    pub(crate) fn cpu_input(&mut self, me: usize) -> u32 {
+        let want = self.cpu_decide(me);
+        // A button has to be let go before it can be pressed again
+        let bits = want & !(self.brains[me].last & IN_BUTTONS);
+        self.brains[me].last = bits;
+        bits
+    }
+
+    /// The bosses' level: Umbra always plays one step better.
+    fn level_of(&self, idx: usize) -> usize {
+        if let Some(levels) = self.level_override {
+            return levels[idx] as usize;
+        }
+        let boss = self.mode == GameMode::Arcade && self.fighters[idx].kind == FighterKind::Umbra;
+        (self.cpu_level as usize + boss as usize).min(8)
+    }
+
+    fn cpu_decide(&mut self, me: usize) -> u32 {
+        let lv = self.level_of(me);
+        let foe_idx = 1 - me;
+        let my = self.fighters[me].clone();
+        let foe = self.fighters[foe_idx].clone();
+        let mut b = self.brains[me];
+        let spec = my.kind.spec();
+        let dx = foe.x - my.x;
+        let dist = dx.abs();
+        let (toward, away) = if dx >= 0.0 { (IN_RIGHT, IN_LEFT) } else { (IN_LEFT, IN_RIGHT) };
+        let r = self.roll();
+        let r2 = self.roll();
+
+        b.wait = b.wait.saturating_sub(1);
+        b.guard_timer = b.guard_timer.saturating_sub(1);
+        b.hold_timer = b.hold_timer.saturating_sub(1);
+
+        // --- Break a throw
+        if my.action == Action::Thrown {
+            let bits = if foe.action_frame == 6 && r < GUARD[lv] / 2 { IN_HEAVY } else { 0 };
+            self.brains[me] = b;
+            return bits;
+        }
+
+        // --- Busy: the only choice is whether to go on with the combo
+        if !my.can_act() {
+            let mut bits = 0;
+            if my.action == Action::Block {
+                b.guard_timer = b.guard_timer.max(8);
+                bits = away | if b.guard_low { IN_DOWN } else { 0 };
+            } else if my.cancel_ok && b.combo_serial != my.serial {
+                b.combo_serial = my.serial;
+                if r < COMBO[lv] {
+                    bits = self.next_in_combo(&my, r2, lv);
+                }
+            }
+            self.brains[me] = b;
+            return bits;
+        }
+
+        // --- In the air: attack on the way down
+        if my.action == Action::Jump {
+            let mut bits = 0;
+            if b.jump_attack && !my.air_used && my.vy > 1.0 && dist < spec.heavy_range + 24.0 && my.y > GROUND_Y - 92.0 {
+                b.jump_attack = false;
+                bits = if r < 65 { IN_HEAVY } else { IN_LIGHT };
+            }
+            self.brains[me] = b;
+            return bits;
+        }
+
+        // --- An attack is coming: guard it, parry it or eat it
+        let threat = dist < 150.0 || (foe.action == Action::Super && dist < 260.0);
+        if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
+            b.seen_attack = foe.serial;
+            let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);
+            if left > 0 && r < GUARD[lv] {
+                b.guard_timer = left + 6;
+                // The better it plays, the less it guesses the height wrong
+                let right = r2 < 45 + lv as u32 * 6;
+                b.guard_low = (hit_level(&foe) != Level::Over) == right;
+            } else if left > 0 && left < 12 && r < GUARD[lv] + PARRY[lv] && my.dash_cool == 0 {
+                self.brains[me] = b;
+                return IN_DASH;
+            }
+        }
+        let shot = self
+            .projectiles
+            .iter()
+            .filter(|p| p.owner as usize == foe_idx && p.hits > 0)
+            .map(|p| ((p.x - my.x).abs(), p.age, p.delay, p.travels(), p.vx.abs()))
+            .filter(|s| if s.3 { s.0 < s.4 * 15.0 + 20.0 } else { s.0 < 46.0 })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, age, delay, travels, _)) = shot {
+            let id = self.frame.wrapping_sub(age as u32);
+            if b.seen_shot != id {
+                b.seen_shot = id;
+                if r < GUARD[lv] {
+                    if !travels && delay > 6 {
+                        b.hold = if r2 < 50 { away } else { toward };
+                        b.hold_timer = 14;
+                    } else if travels && dist > 190.0 && r2 < 30 + style(my.kind).jump {
+                        self.brains[me] = b;
+                        return IN_UP | toward;
+                    } else {
+                        b.guard_timer = 18;
+                        b.guard_low = r2 % 2 == 0;
+                    }
+                } else if r < GUARD[lv] + PARRY[lv] && my.dash_cool == 0 {
+                    self.brains[me] = b;
+                    return IN_DASH;
+                }
+            }
+        }
+        if b.guard_timer > 0 {
+            let bits = away | if b.guard_low { IN_DOWN } else { 0 };
+            self.brains[me] = b;
+            return bits;
+        }
+
+        // --- The rival jumps in
+        if !foe.on_ground() && foe.vy > -3.0 && dist < 120.0 && b.seen_jump != foe.serial && !foe.reeling() {
+            b.seen_jump = foe.serial;
+            if r < ANTI_AIR[lv] {
+                let rises = matches!(my.kind, FighterKind::Kairo | FighterKind::Cora);
+                if rises && my.special_cool == 0 {
+                    self.brains[me] = b;
+                    return IN_DOWN | IN_SPECIAL;
+                }
+                if r2 < 35 {
+                    self.brains[me] = b;
+                    return IN_HEAVY;
+                }
+                b.guard_timer = 20;
+                b.guard_low = false;
+            }
+        }
+
+        // --- It missed or got parried: make it pay
+        let open = match foe.action {
+            Action::Stagger => foe.stun > 6,
+            Action::Throw => !foe.landed && foe.action_frame > 6,
+            _ => foe.is_attacking()
+                && foe.action_frame > last_active(foe.kind, foe.action)
+                && foe.action_total > foe.action_frame + 8,
+        };
+        if open && dist < spec.heavy_range + 26.0 && b.seen_punish != foe.serial {
+            b.seen_punish = foe.serial;
+            if r < PUNISH[lv] {
+                self.brains[me] = b;
+                return if my.meter >= 100 && r2 < 40 + lv as u32 * 6 {
+                    IN_SUPER
+                } else if r2 < 60 {
+                    IN_HEAVY
+                } else {
+                    IN_LIGHT
+                };
+            }
+        }
+
+        // --- Otherwise, follow the plan
+        if b.hold_timer > 0 && b.wait == 0 && dist > 70.0 {
+            let bits = b.hold;
+            self.brains[me] = b;
+            return bits;
+        }
+        if b.wait > 0 {
+            // While it thinks it keeps its distance, it does not freeze
+            let bits = if dist > 300.0 { toward } else { b.hold & (IN_LEFT | IN_RIGHT | IN_DOWN) };
+            self.brains[me] = b;
+            return bits;
+        }
+        let bits = self.next_plan(&mut b, &my, &foe, dist, toward, away, lv);
+        self.brains[me] = b;
+        bits
+    }
+
+    /// What to cancel the move that just touched into.
+    fn next_in_combo(&mut self, my: &Fighter, r: u32, lv: usize) -> u32 {
+        let safe = my.landed;
+        if my.meter >= 100 && safe && r < 25 + lv as u32 * 8 && my.action != Action::Low {
+            return IN_SUPER;
+        }
+        match my.action {
+            Action::Light | Action::Low if my.chain < 2 && r < 45 => {
+                if r % 3 == 0 {
+                    IN_DOWN | IN_LIGHT
+                } else {
+                    IN_LIGHT
+                }
+            }
+            Action::Light | Action::Low => {
+                if r < 85 || lv < 2 {
+                    IN_HEAVY
+                } else {
+                    IN_DOWN | IN_HEAVY
+                }
+            }
+            Action::Heavy if my.special_cool == 0 && (safe || r < 40) => {
+                let melee_skill = matches!(my.kind, FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora);
+                if melee_skill && r % 5 < 2 {
+                    IN_DOWN | IN_SPECIAL
+                } else {
+                    IN_SPECIAL
+                }
+            }
+            Action::AirLight => IN_HEAVY,
+            _ => 0,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn next_plan(&mut self, b: &mut Brain, my: &Fighter, foe: &Fighter, dist: f32, toward: u32, away: u32, lv: usize) -> u32 {
+        let st = style(my.kind);
+        let spec = my.kind.spec();
+        let pause = PAUSE[lv];
+        let r = self.roll();
+        let r2 = self.roll();
+        let special_ready = my.special_cool == 0;
+        let sure = 30 + lv as u32 * 8; // Uses the right tool this often
+        b.wait = (pause / 2 + r2 % pause.max(1)) as u16;
+        b.hold = 0;
+        let hold = |b: &mut Brain, bits: u32, frames: u16| {
+            b.hold = bits;
+            b.hold_timer = frames;
+            b.wait = 0;
+            bits
+        };
+
+        if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 && (spec.super_projectile || dist < 150.0) {
+            return IN_SUPER;
+        }
+
+        if dist > 250.0 {
+            if r < st.shoot && special_ready {
+                return if my.kind == FighterKind::Solis && r2 < 40 { IN_DOWN | IN_SPECIAL } else { IN_SPECIAL };
+            }
+            if r2 < 18 {
+                return toward | IN_DASH;
+            }
+            if r2 < 18 + st.jump / 2 {
+                b.jump_attack = true;
+                return toward | IN_UP;
+            }
+            return hold(b, toward, 14 + (r % 20) as u16);
+        }
+
+        let poke = spec.heavy_range + 14.0;
+        if dist > poke {
+            // Middle distance
+            if r < st.rush {
+                if special_ready && r2 < sure / 3 {
+                    return match my.kind {
+                        FighterKind::Bram | FighterKind::Vesper if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Umbra if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,
+                        _ if !spec.special_projectile && dist > 175.0 => toward,
+                        _ => IN_SPECIAL,
+                    };
+                }
+                if r2 > 82 {
+                    return toward | IN_DASH;
+                }
+                return hold(b, toward, 8 + (r2 % 14) as u16);
+            }
+            if r < st.rush + st.jump {
+                b.jump_attack = true;
+                return toward | IN_UP;
+            }
+            if special_ready && spec.special_projectile && r2 < 60 {
+                return IN_SPECIAL;
+            }
+            if r2 < 30 {
+                return hold(b, away, 8 + (r % 12) as u16);
+            }
+            return hold(b, away | IN_DOWN, 10);
+        }
+
+        // Close
+        let low_guard = foe.prev_input & IN_DOWN != 0 && foe.on_ground();
+        if dist < 62.0 && r < st.grab + if foe.action == Action::Crouch { 12 } else { 0 } {
+            return IN_HEAVY | if r2 < 65 { toward } else { away };
+        }
+        match r2 {
+            0..=33 => IN_LIGHT,
+            34..=45 => IN_DOWN | IN_LIGHT,
+            46..=60 => IN_HEAVY,
+            61..=68 if !low_guard || lv < 3 => IN_DOWN | IN_HEAVY,
+            61..=75 => {
+                // A crouching rival has to stand up for this one
+                b.jump_attack = true;
+                IN_UP | toward
+            }
+            76..=81 if special_ready => IN_SPECIAL,
+            76..=86 => away | IN_DASH,
+            _ => hold(b, if r < 50 { away } else { away | IN_DOWN }, 10 + (r % 12) as u16),
+        }
+    }
+}

@@ -1,46 +1,54 @@
-# Open Clash (`v1.0.0`)
+# Open Clash (`v2.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
+It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and Root Village is one of the arenas.
+
+| | |
+|---|---|
+| ![Title screen](docs/title.png) | ![Fighter selection](docs/select.png) |
+| ![A match in Root Village](docs/fight.png) | ![Super move](docs/super.png) |
+
 ## Roster & Worlds
 
-| # | Fighter | Title | Style | Special (`X`) | Super (`★` 100%) | Home World |
-|---|---|---|---|---|---|---|
-| 1 | **KAIRO** | Wind Monk | Rushdown | Gale Kick | Tempest Cyclone | **W-1 Sky Pagoda** |
-| 2 | **BRAM** | Forge Knight | Powerhouse | Magma Slam | Volcano Quake | **W-2 Molten Anvil** |
-| 3 | **VESPER** | Neon Rogue | Zoner / Agile | Pulse Blade *(proj.)* | Phantom Blitz | **W-3 Cyber Rooftop** |
-| 4 | **CORA** | Tide Lancer | Long Reach | Wave Thrust | Tidal Surge *(proj.)* | **W-4 Coral Harbor** |
-| 5 | **SOLIS** | Sun Alchemist | Arcane Zoner | Solar Orb *(proj.)* | Eclipse Nova *(proj.)* | **W-5 Amber Observatory** |
-| 6 | **UMBRA** *(Boss)* | Clockwork Boss | All-Rounder Boss | Gear Slash *(proj.)* | Void Rend | **W-6 Clockwork Sanctum** |
+| # | Fighter | Title | Style | Special (`X`) | Skill (`▼`+`X`) | Super (`★`) | Home World |
+|---|---|---|---|---|---|---|---|
+| 1 | **KAIRO** | Wind Monk | Rushdown | Gale Kick | Rising Gust | Tempest Cyclone | **W-1 Sky Pagoda** |
+| 2 | **BRAM** | Forge Knight | Powerhouse | Magma Slam | Anvil Charge | Volcano Quake | **W-2 Molten Anvil** |
+| 3 | **VESPER** | Neon Rogue | Zoner / Agile | Pulse Blade | Shade Step | Phantom Blitz | **W-3 Cyber Rooftop** |
+| 4 | **CORA** | Tide Lancer | Long Reach | Wave Thrust | Spiral Tide | Tidal Surge | **W-4 Coral Harbor** |
+| 5 | **SOLIS** | Sun Alchemist | Arcane Zoner | Solar Orb | Sun Pillar | Eclipse Nova | **W-5 Amber Observatory** |
+| 6 | **UMBRA** *(Boss)* | Clockwork Boss | All-Rounder Boss | Gear Slash | Gravity Well | Void Rend | **W-6 Clockwork Sanctum** |
+| 7 | **RUMBO** | Realm Explorer | Tricky All-Rounder | Boomerang | Drill Drop | Prism Rush | **W-7 Root Village** |
 
-*Beat **Arcade** mode once to permanently unlock **UMBRA** as a playable fighter!*
+*Beat **Arcade** once to unlock **UMBRA** as a playable fighter (Training always has him).*
 
 ## Game Modes
 
-- **Arcade**: 6-stage ladder across all 6 worlds culminating in the boss battle against Umbra.
-- **Versus CPU**: Pick your fighter, opponent, and arena with 3 CPU difficulty levels.
-- **Survival**: Endless gauntlet carrying your HP forward with a 35% heal between victories.
-- **Training**: Infinite timer, auto-healing dummy, and regenerating Super meter for practicing combos and parries.
+- **Arcade**: five rivals in random order and then Umbra, each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
+- **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
+- **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
+- **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
 
 ## Combat System & Controls
 
-- **D-Pad**: Move, jump (`▲`), crouch (`▼`), or **hold away from the opponent to block**.
-- **`A` (Light)**: Fast jab that cancels on hit into Heavy, Special, or Super.
-- **`B` (Heavy)**: High-damage strike that cancels on hit into Special or Super.
-- **`X` (Special)**: Fighter signature attack or projectile.
-- **`Y` (Parry / Dash)**:
-  - **Neutral `Y`**: 10-frame **Perfect Parry** — negates incoming damage and awards `+22%` Super meter.
-  - **Left/Right + `Y`**: Quick **Dash** with 8 frames of invulnerability.
-- **`★ SUPER`**: Lights up at `100%` meter — triggers a cinematic freeze-frame and unleashes your fighter's Super move.
+- **Pad**: move, jump (`▲`), crouch (`▼`), double-tap to dash. **Hold away from the rival to block**; down-back blocks low attacks, standing blocks air attacks.
+- **`A` (Light)**: fast jab that chains up to three times and cancels into everything. `▼`+`A` hits low.
+- **`B` (Heavy)**: big damage, cancels into specials. `▼`+`B` sweeps the rival to the floor.
+- **`◀`/`▶` + `B` up close**: **throw**, which beats blocking. Press `B` to escape one.
+- **`X` (Special)** and **`▼`+`X` (Skill)**: two signature moves per fighter.
+- **`Y`**: **parry** without a direction (no damage and more meter), **dash** with one.
+- **`★ SUPER`**: with the bar full, a cinematic freeze-frame and your fighter's Super move.
+- Hitting a rival in the middle of an attack is a **counter**: more damage and more stun.
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): Zero-dependency 60 Hz simulation (`types.rs`, `sim.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: Procedural 16-bit pixel-art fighter atlas (6 fighters × 14 mirrored poses + portraits) and 6 parallax stage backdrops.
-  - `src/game/render/renderer.ts`: Skia GPU renderer with `FilterMode.Nearest` crisp pixels, screen shake, hitstop flashes, Super freeze spotlight, and arcade HUD.
-  - `src/audio/`: 9 original 4-channel chiptune tracks + 22 synthesized 8-bit/16-bit combat SFX.
-  - `src/i18n/`: Full bilingual **English / Español** support.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 71 frames per fighter and look while the versus screen is up; effects and seven arenas in parallax layers.
+  - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
+  - `src/audio/`: 10 original 4-channel chiptune tracks + 30 synthesized combat SFX.
+  - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI
 
@@ -51,7 +59,10 @@ npm run engine:build  # Compile Rust -> wasm32 -> src/engine/generated/clashEngi
 npm run icons:build   # Regenerate pixel-art app icons in assets/
 npm run typecheck     # TypeScript strict typecheck
 npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
+npm run preview       # Play CPU matches in Node and save screenshots to preview-out/
 npm start             # Launch in Expo Go
 ```
+
+After changing `rust/`, run `npm run engine:build` before `npm run verify`, and leave the generated file out of the PR.
 
 GitHub Actions automatically runs **Motor Rust** on every PR and push to `main` (regenerating `clashEngine.js` on `main`), and **Expo Workflows** (`.eas/workflows/publish-update.yml`) automatically publishes OTA updates to the `main` branch via the Expo GitHub App.

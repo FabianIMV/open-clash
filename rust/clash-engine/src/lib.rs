@@ -2,7 +2,9 @@
 // Open Clash — Rust 60 Hz 1v1 fighting engine with C/WASM FFI (`ce_*`).
 // ============================================================================
 
+pub mod ai;
 pub mod json;
+pub mod moves;
 pub mod sim;
 pub mod types;
 
@@ -10,9 +12,9 @@ pub mod types;
 mod tests;
 
 use std::cell::RefCell;
-use types::{FighterKind, GameMode, MatchWorld, StageKind};
+use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 1.0.0";
+pub const VERSION: &str = "open-clash-rust 2.0.0";
 
 struct Slot {
     world: Option<MatchWorld>,
@@ -51,7 +53,7 @@ pub extern "C" fn ce_version() -> u32 {
 
 /// Packs match configuration into two u32 args:
 /// `cfg_a`: p1 (bits 0..7) | p2 (bits 8..15) | stage (bits 16..23) | mode (bits 24..31)
-/// `cfg_b`: difficulty (bits 0..7)
+/// `cfg_b`: difficulty (bits 0..7) | ladder rung or streak (bits 8..15) | seed (bits 16..31)
 #[no_mangle]
 pub extern "C" fn ce_create(cfg_a: u32, cfg_b: u32) -> u32 {
     let p1 = FighterKind::from_u8((cfg_a & 0xff) as u8);
@@ -59,7 +61,8 @@ pub extern "C" fn ce_create(cfg_a: u32, cfg_b: u32) -> u32 {
     let stage = StageKind::from_u8(((cfg_a >> 16) & 0xff) as u8);
     let mode = GameMode::from_u8(((cfg_a >> 24) & 0xff) as u8);
     let diff = (cfg_b & 0xff) as u8;
-    let world = MatchWorld::new(p1, p2, stage, mode, diff);
+    let rung = ((cfg_b >> 8) & 0xff) as u8;
+    let world = MatchWorld::with_options(p1, p2, stage, mode, diff, rung, cfg_b >> 16);
 
     STATE.with(|st| {
         let mut st = st.borrow_mut();
@@ -103,21 +106,18 @@ pub extern "C" fn ce_snapshot(handle: u32) -> u32 {
     write_out(&json)
 }
 
-/// Steps one 60Hz frame. `p2_input == 0xFFFF_FFFF` lets CPU AI control P2.
+/// Steps one 60 Hz frame. `0xFFFF_FFFF` as an input lets the CPU play that
+/// fighter (in training, `ce_set_dummy` says what it does instead).
 #[no_mangle]
 pub extern "C" fn ce_step(handle: u32, p1_input: u32, p2_input: u32) -> u32 {
     if handle == 0 {
         return write_out("{}");
     }
-    let p2_opt = if p2_input == 0xFFFF_FFFF {
-        None
-    } else {
-        Some(p2_input)
-    };
+    let played = |bits: u32| if bits == IN_CPU { None } else { Some(bits) };
     let json = STATE.with(|st| {
         let mut st = st.borrow_mut();
         if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
-            w.step(p1_input, p2_opt);
+            w.step(played(p1_input), played(p2_input));
             w.to_json()
         } else {
             "{}".to_string()
@@ -136,6 +136,21 @@ pub extern "C" fn ce_set_hp(handle: u32, p1_hp: u32) {
         let mut st = st.borrow_mut();
         if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
             w.fighters[0].hp = (p1_hp as i32).clamp(1, w.fighters[0].max_hp);
+        }
+    });
+}
+
+/// What the training dummy does: 0 stands, 1 crouches, 2 jumps, 3 guards
+/// everything, 4 fights back.
+#[no_mangle]
+pub extern "C" fn ce_set_dummy(handle: u32, dummy: u32) {
+    if handle == 0 {
+        return;
+    }
+    STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
+            w.dummy = dummy.min(4) as u8;
         }
     });
 }

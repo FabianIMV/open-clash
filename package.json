@@ -1,6 +1,6 @@
 {
   "name": "open-clash",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/press-start-2p": "^0.4.1",
@@ -41,7 +41,8 @@
     "rust:test": "cd rust/clash-engine && cargo test",
     "engine:build": "node scripts/build-engine-js.mjs",
     "verify": "tsx scripts/verify-clash.ts",
-    "icons:build": "tsx scripts/build-icons.ts"
+    "icons:build": "tsx scripts/build-icons.ts",
+    "preview": "node scripts/preview/build.mjs"
   },
   "private": true
 }

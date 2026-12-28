@@ -1,8 +1,17 @@
 // ============================================================================
-// 60 Hz deterministic fighting simulation, combat hitboxes, cancels & CPU AI.
+// 60 Hz deterministic fighting simulation: input buffer, state machine,
+// physics, guard, parry, throws, projectiles and rounds. Frame data lives in
+// `moves.rs` and the CPU in `ai.rs`.
 // ============================================================================
 
+use crate::moves::{hit_at, total, Hit, Level};
 use crate::types::*;
+
+const THROW_REACH: f32 = 66.0;
+/// Frame a throw grabs, last frame it can be escaped, and frame it lets go.
+const THROW_GRAB: u16 = 4;
+const THROW_TECH: u16 = 11;
+const THROW_RELEASE: u16 = 18;
 
 impl MatchWorld {
     pub fn new(
@@ -12,48 +21,62 @@ impl MatchWorld {
         mode: GameMode,
         difficulty: u8,
     ) -> Self {
+        Self::with_options(p1, p2, stage, mode, difficulty, 0, 0)
+    }
+
+    /// `rung`: how far the arcade ladder or the survival run is (the CPU gets
+    /// better). `seed`: makes two equal fights play out differently.
+    pub fn with_options(
+        p1: FighterKind,
+        p2: FighterKind,
+        stage: StageKind,
+        mode: GameMode,
+        difficulty: u8,
+        rung: u8,
+        seed: u32,
+    ) -> Self {
+        let training = mode == GameMode::Training;
+        let difficulty = difficulty.min(2);
         let mut w = Self {
             mode,
             stage,
-            difficulty: difficulty.min(2),
+            difficulty,
+            cpu_level: (difficulty * 2 + rung.min(16) / 2).min(8),
+            level_override: None,
+            dummy: dummy::STAND,
             fighters: [
-                Fighter::new(p1, 220.0, 1),
-                Fighter::new(p2, 560.0, -1),
+                Fighter::new(p1, START_P1, 1),
+                Fighter::new(p2, START_P2, -1),
             ],
             projectiles: Vec::with_capacity(8),
             sparks: Vec::with_capacity(24),
-            phase: if mode == GameMode::Training {
-                MatchPhase::Fight
-            } else {
-                MatchPhase::Intro
-            },
-            phase_timer: if mode == GameMode::Training { 0 } else { 96 },
+            phase: if training { MatchPhase::Fight } else { MatchPhase::Intro },
+            phase_timer: if training { 0 } else { 112 },
             round: 1,
             timer: ROUND_TIME_FRAMES,
             frame: 0,
             hitstop: 0,
+            slowmo: 0,
             shake: 0,
             super_freeze: 0,
             super_owner: 0,
-            banner: if mode == GameMode::Training {
-                String::new()
-            } else {
-                "ROUND 1".to_string()
-            },
+            first_hit: false,
+            banner: if training { String::new() } else { "ROUND 1".to_string() },
             winner: -1,
             score: 0,
-            rng: 0xC1A5_7001 ^ ((p1 as u32) << 8) ^ ((p2 as u32) << 4) ^ (stage as u32),
-            ai_plan: 0,
-            ai_timer: 20,
+            rng: (0xC1A5_7001 ^ ((p1 as u32) << 8) ^ ((p2 as u32) << 4) ^ (stage as u32)
+                ^ seed.wrapping_mul(0x9E37_79B1))
+            .max(1),
+            brains: [Brain { wait: 20, ..Brain::default() }; 2],
             events: Vec::with_capacity(16),
         };
-        if mode == GameMode::Training {
+        if training {
             w.fighters[0].meter = 100;
         }
         w
     }
 
-    fn next_rand(&mut self) -> u32 {
+    pub(crate) fn next_rand(&mut self) -> u32 {
         let mut x = self.rng;
         x ^= x << 13;
         x ^= x >> 17;
@@ -62,27 +85,41 @@ impl MatchWorld {
         x
     }
 
+    /// 0 to 99
+    pub(crate) fn roll(&mut self) -> u32 {
+        (self.next_rand() >> 8) % 100
+    }
+
     fn emit(&mut self, sfx: &'static str) {
-        if self.events.len() < 16 {
+        if self.events.len() < 16 && !self.events.contains(&sfx) {
             self.events.push(sfx);
         }
     }
 
+    fn spark(&mut self, kind: u8, x: f32, y: f32, life: u8) {
+        if self.sparks.len() < 24 {
+            self.sparks.push(Spark { kind, x, y, life, max_life: life });
+        }
+    }
+
     fn reset_round(&mut self) {
-        let keep_w0 = self.fighters[0].wins;
-        let keep_w1 = self.fighters[1].wins;
-        let keep_m0 = self.fighters[0].meter;
-        let keep_m1 = self.fighters[1].meter;
-        let k0 = self.fighters[0].kind;
-        let k1 = self.fighters[1].kind;
-        self.fighters[0] = Fighter::new(k0, 220.0, 1);
-        self.fighters[1] = Fighter::new(k1, 560.0, -1);
-        self.fighters[0].wins = keep_w0;
-        self.fighters[1].wins = keep_w1;
-        self.fighters[0].meter = keep_m0;
-        self.fighters[1].meter = keep_m1;
+        for i in 0..2 {
+            let old = &self.fighters[i];
+            let (kind, wins, meter, input) = (old.kind, old.wins, old.meter, old.prev_input);
+            let mut f = if i == 0 {
+                Fighter::new(kind, START_P1, 1)
+            } else {
+                Fighter::new(kind, START_P2, -1)
+            };
+            f.wins = wins;
+            f.meter = meter;
+            f.prev_input = input;
+            self.fighters[i] = f;
+            self.brains[i] = Brain { wait: 14, ..Brain::default() };
+        }
         self.projectiles.clear();
         self.sparks.clear();
+        self.first_hit = false;
         self.timer = ROUND_TIME_FRAMES;
         self.phase = MatchPhase::Intro;
         self.phase_timer = 96;
@@ -94,20 +131,27 @@ impl MatchWorld {
         self.emit("round_bell");
     }
 
-    pub fn step(&mut self, p1_input: u32, p2_input_opt: Option<u32>) {
+    /// One frame. `None` lets the CPU (or the training dummy) play a fighter.
+    pub fn step(&mut self, p1_input: Option<u32>, p2_input: Option<u32>) {
         self.events.clear();
         self.frame = self.frame.wrapping_add(1);
-        if self.shake > 0 {
-            self.shake -= 1;
-        }
-
-        // Decay sparks even during hitstop/super-freeze
+        self.shake = self.shake.saturating_sub(1);
         for sp in &mut self.sparks {
-            if sp.life > 0 {
-                sp.life -= 1;
-            }
+            sp.life = sp.life.saturating_sub(1);
         }
         self.sparks.retain(|s| s.life > 0);
+        for f in &mut self.fighters {
+            f.note_timer = f.note_timer.saturating_sub(1);
+        }
+
+        // Buttons are read on every frame, also while the action is frozen by
+        // a hit: a tap made during it comes out right after.
+        let human = [p1_input, p2_input];
+        for i in 0..2 {
+            if let Some(bits) = human[i] {
+                self.read_input(i, bits);
+            }
+        }
 
         if self.super_freeze > 0 {
             self.super_freeze -= 1;
@@ -119,47 +163,8 @@ impl MatchWorld {
         }
 
         match self.phase {
-            MatchPhase::Intro => {
-                if self.phase_timer == 95 {
-                    self.emit("round_bell");
-                }
-                if self.phase_timer == 36 {
-                    self.banner = "FIGHT!".to_string();
-                    self.emit("fight_start");
-                }
-                if self.phase_timer > 0 {
-                    self.phase_timer -= 1;
-                }
-                if self.phase_timer == 0 {
-                    self.phase = MatchPhase::Fight;
-                    self.banner.clear();
-                }
-                return;
-            }
-            MatchPhase::RoundEnd => {
-                self.step_physics_only();
-                if self.phase_timer > 0 {
-                    self.phase_timer -= 1;
-                }
-                if self.phase_timer == 0 {
-                    let needed = if self.mode == GameMode::Survival { 1 } else { 2 };
-                    if self.fighters[0].wins >= needed {
-                        self.phase = MatchPhase::MatchEnd;
-                        self.winner = 0;
-                        self.banner = "YOU WIN!".to_string();
-                        self.emit("victory");
-                    } else if self.fighters[1].wins >= needed {
-                        self.phase = MatchPhase::MatchEnd;
-                        self.winner = 1;
-                        self.banner = "DEFEAT".to_string();
-                        self.emit("defeat");
-                    } else {
-                        self.round = self.round.saturating_add(1);
-                        self.reset_round();
-                    }
-                }
-                return;
-            }
+            MatchPhase::Intro => return self.step_intro(),
+            MatchPhase::RoundEnd => return self.step_round_end(),
             MatchPhase::MatchEnd => {
                 self.step_physics_only();
                 return;
@@ -167,59 +172,45 @@ impl MatchWorld {
             MatchPhase::Fight => {}
         }
 
-        let p2_input = match p2_input_opt {
-            Some(bits) => bits,
-            None => {
-                if self.mode == GameMode::Training {
-                    0
-                } else {
-                    self.compute_ai_input()
+        let mut input = [0u32; 2];
+        for i in 0..2 {
+            input[i] = match human[i] {
+                Some(bits) => bits,
+                None => {
+                    let bits = if self.mode == GameMode::Training && self.dummy != dummy::CPU {
+                        self.dummy_input(i)
+                    } else {
+                        self.cpu_input(i)
+                    };
+                    self.read_input(i, bits);
+                    bits
                 }
-            }
-        };
-
-        // Update both fighters' controls & state machines
-        self.step_fighter(0, p1_input);
-        self.step_fighter(1, p2_input);
-
-        // Auto-facing when grounded and idle/walking/crouching
-        let dx = self.fighters[1].x - self.fighters[0].x;
-        if dx.abs() > 4.0 {
-            let f0 = if dx >= 0.0 { 1 } else { -1 };
-            let f1 = -f0;
-            if self.fighters[0].on_ground() && self.fighters[0].can_act() {
-                self.fighters[0].facing = f0;
-            }
-            if self.fighters[1].on_ground() && self.fighters[1].can_act() {
-                self.fighters[1].facing = f1;
-            }
+            };
         }
 
-        // Physics + pushbox separation
+        self.step_fighter(0, input[0]);
+        self.step_fighter(1, input[1]);
+        self.release_orphan_throws();
+        self.face_each_other();
         self.step_physics_and_pushbox();
 
-        // Combat: melee hitboxes & projectiles
-        self.resolve_melee(0, 1, p2_input);
-        self.resolve_melee(1, 0, p1_input);
-        self.step_projectiles(p1_input, p2_input);
+        // Both blows are looked up before either lands, so a trade is a trade
+        let blow0 = self.melee_contact(0);
+        let blow1 = self.melee_contact(1);
+        if let Some(hit) = blow0 {
+            self.apply_hit(0, 1, &hit, input[1], None);
+        }
+        if let Some(hit) = blow1 {
+            self.apply_hit(1, 0, &hit, input[0], None);
+        }
+        self.step_projectiles(input);
 
-        // Training mode auto-heal + meter refill
         if self.mode == GameMode::Training {
-            if self.fighters[1].combo_timer == 0 && self.fighters[1].stun == 0 && self.fighters[1].hp < self.fighters[1].max_hp {
-                self.fighters[1].hp = (self.fighters[1].hp + 12).min(self.fighters[1].max_hp);
-            }
-            if self.fighters[0].meter < 100 && self.frame % 6 == 0 {
-                self.fighters[0].meter += 1;
-            }
+            self.training_refill();
             return;
         }
 
-        // Countdown timer
-        if self.timer > 0 {
-            self.timer -= 1;
-        }
-
-        // Check KO or Timeout
+        self.timer = self.timer.saturating_sub(1);
         let ko0 = self.fighters[0].hp <= 0;
         let ko1 = self.fighters[1].hp <= 0;
         if ko0 || ko1 || self.timer == 0 {
@@ -227,304 +218,446 @@ impl MatchWorld {
         }
     }
 
+    fn step_intro(&mut self) {
+        let start = if self.round == 1 { 111 } else { 95 };
+        if self.phase_timer == start && self.round == 1 {
+            self.emit("round_bell");
+        }
+        if self.phase_timer == 36 {
+            self.banner = "FIGHT!".to_string();
+            self.emit("fight_start");
+        }
+        self.phase_timer = self.phase_timer.saturating_sub(1);
+        if self.phase_timer == 0 {
+            self.phase = MatchPhase::Fight;
+            self.banner.clear();
+        }
+    }
+
+    fn step_round_end(&mut self) {
+        // The final blow falls in slow motion
+        if self.slowmo > 0 {
+            self.slowmo -= 1;
+            if self.slowmo % 3 == 0 {
+                self.step_physics_only();
+            }
+        } else {
+            self.step_physics_only();
+        }
+        if self.phase_timer == 62 {
+            for i in 0..2 {
+                if self.fighters[i].hp > 0 && self.fighters[i].action != Action::Defeat && self.winner_of_round() == i as i8 {
+                    self.fighters[i].set_action(Action::Victory, 0);
+                }
+            }
+        }
+        for f in &mut self.fighters {
+            f.action_frame = f.action_frame.saturating_add(1);
+        }
+        self.phase_timer = self.phase_timer.saturating_sub(1);
+        if self.phase_timer > 0 {
+            return;
+        }
+        let needed = if self.mode == GameMode::Survival { 1 } else { 2 };
+        if self.fighters[0].wins >= needed {
+            self.phase = MatchPhase::MatchEnd;
+            self.winner = 0;
+            self.banner = "YOU WIN!".to_string();
+            self.emit("victory");
+        } else if self.fighters[1].wins >= needed {
+            self.phase = MatchPhase::MatchEnd;
+            self.winner = 1;
+            self.banner = "DEFEAT".to_string();
+            self.emit("defeat");
+        } else {
+            self.round = self.round.saturating_add(1);
+            self.reset_round();
+        }
+    }
+
+    /// Who won the round that just ended: 0, 1 or -1 for a draw.
+    fn winner_of_round(&self) -> i8 {
+        let lost = |i: usize| self.fighters[i].action == Action::Defeat;
+        match (lost(0), lost(1)) {
+            (false, true) => 0,
+            (true, false) => 1,
+            _ => -1,
+        }
+    }
+
     fn finish_round(&mut self, ko0: bool, ko1: bool) {
         self.phase = MatchPhase::RoundEnd;
-        self.phase_timer = 110;
+        self.phase_timer = 130;
         self.projectiles.clear();
-        if ko0 && ko1 {
-            self.banner = "DOUBLE K.O.!".to_string();
-            self.fighters[0].action = Action::Defeat;
-            self.fighters[1].action = Action::Defeat;
-            self.emit("ko");
-        } else if ko1 {
-            self.fighters[0].wins += 1;
-            self.fighters[0].action = Action::Victory;
-            self.fighters[1].action = Action::Defeat;
-            let perfect = self.fighters[0].hp == self.fighters[0].max_hp;
-            self.banner = if perfect { "PERFECT K.O.!" } else { "K.O.!" }.to_string();
-            self.score += 1000 + (self.fighters[0].hp as u32) + if perfect { 1500 } else { 0 };
+        for f in &mut self.fighters {
+            f.invuln = 0;
+        }
+        if ko0 || ko1 {
             self.hitstop = 14;
-            self.shake = 14;
+            self.slowmo = 48;
+            self.shake = 16;
             self.emit("ko");
-        } else if ko0 {
-            self.fighters[1].wins += 1;
-            self.fighters[1].action = Action::Victory;
-            self.fighters[0].action = Action::Defeat;
-            self.banner = "K.O.!".to_string();
-            self.hitstop = 14;
-            self.shake = 14;
-            self.emit("ko");
-        } else {
-            // Timeout
-            let r0 = self.fighters[0].hp * 1000 / self.fighters[0].max_hp.max(1);
-            let r1 = self.fighters[1].hp * 1000 / self.fighters[1].max_hp.max(1);
-            if r0 > r1 {
-                self.fighters[0].wins += 1;
-                self.fighters[0].action = Action::Victory;
-                self.fighters[1].action = Action::Defeat;
-                self.banner = "TIME OVER — P1".to_string();
-                self.score += 800;
-            } else if r1 > r0 {
-                self.fighters[1].wins += 1;
-                self.fighters[1].action = Action::Victory;
-                self.fighters[0].action = Action::Defeat;
-                self.banner = "TIME OVER — CPU".to_string();
-            } else {
-                self.banner = "DRAW".to_string();
+            for (i, ko) in [ko0, ko1].into_iter().enumerate() {
+                if ko {
+                    self.fighters[i].set_action(Action::Defeat, 0);
+                }
             }
-            self.emit("round_bell");
+            if ko0 && ko1 {
+                self.banner = "DOUBLE K.O.!".to_string();
+            } else if ko1 {
+                self.fighters[0].wins += 1;
+                let perfect = self.fighters[0].hp == self.fighters[0].max_hp;
+                self.banner = if perfect { "PERFECT K.O.!" } else { "K.O.!" }.to_string();
+                self.score += 1000
+                    + self.fighters[0].hp as u32
+                    + (self.timer / 60) * 10
+                    + if perfect { 1500 } else { 0 };
+            } else {
+                self.fighters[1].wins += 1;
+                self.banner = "K.O.!".to_string();
+            }
+            return;
+        }
+        // Time over: whoever has the larger share of health left
+        let share = |f: &Fighter| f.hp * 1000 / f.max_hp.max(1);
+        let (r0, r1) = (share(&self.fighters[0]), share(&self.fighters[1]));
+        if r0 > r1 {
+            self.fighters[0].wins += 1;
+            self.fighters[1].set_action(Action::Defeat, 0);
+            self.banner = "TIME OVER - P1".to_string();
+            self.score += 800;
+        } else if r1 > r0 {
+            self.fighters[1].wins += 1;
+            self.fighters[0].set_action(Action::Defeat, 0);
+            self.banner = "TIME OVER - CPU".to_string();
+        } else {
+            self.banner = "DRAW".to_string();
+        }
+        self.emit("round_bell");
+    }
+
+    fn training_refill(&mut self) {
+        for i in 0..2 {
+            let f = &mut self.fighters[i];
+            if f.combo_timer == 0 && !f.reeling() && f.hp < f.max_hp {
+                f.hp = (f.hp + 12).min(f.max_hp);
+            }
+            if f.hp <= 0 {
+                f.hp = 1;
+            }
+        }
+        if self.frame % 6 == 0 {
+            self.fighters[0].add_meter(1);
+        }
+    }
+
+    // ------------------------------------------------------------------ input
+
+    fn read_input(&mut self, idx: usize, input: u32) {
+        let f = &mut self.fighters[idx];
+        let pressed = input & !f.prev_input;
+        f.prev_input = input;
+        f.tap_timer = f.tap_timer.saturating_sub(1);
+        for (slot, bit) in [
+            (B_LIGHT, IN_LIGHT),
+            (B_HEAVY, IN_HEAVY),
+            (B_SPECIAL, IN_SPECIAL),
+            (B_DASH, IN_DASH),
+            (B_SUPER, IN_SUPER),
+            (B_UP, IN_UP),
+        ] {
+            if pressed & bit != 0 {
+                f.buf[slot] = if bit == IN_UP { 5 } else { BUFFER_FRAMES };
+            }
+        }
+        // Tapping a direction twice dashes
+        for (bit, dir) in [(IN_LEFT, -1i8), (IN_RIGHT, 1i8)] {
+            if pressed & bit != 0 && input & IN_DOWN == 0 {
+                if f.tap_dir == dir && f.tap_timer > 0 {
+                    f.dash_dir = dir;
+                    f.dash_buf = 6;
+                    f.tap_timer = 0;
+                } else {
+                    f.tap_dir = dir;
+                    f.tap_timer = 13;
+                }
+            }
         }
     }
 
     fn step_fighter(&mut self, idx: usize, input: u32) {
-        let prev = self.fighters[idx].prev_input;
-        let pressed = input & !prev;
-        self.fighters[idx].prev_input = input;
+        self.tick_state(idx, input);
+        // The buffer only runs down on live frames
+        let f = &mut self.fighters[idx];
+        for b in &mut f.buf {
+            *b = b.saturating_sub(1);
+        }
+        f.dash_buf = f.dash_buf.saturating_sub(1);
+    }
 
-        let spec = self.fighters[idx].kind.spec();
+    fn tick_state(&mut self, idx: usize, input: u32) {
         {
             let f = &mut self.fighters[idx];
-            if f.invuln > 0 {
-                f.invuln -= 1;
-            }
-            if f.parry_window > 0 {
-                f.parry_window -= 1;
-            }
-            if f.dash_cool > 0 {
-                f.dash_cool -= 1;
-            }
-            if f.special_cool > 0 {
-                f.special_cool -= 1;
-            }
-            if f.flash > 0 {
-                f.flash -= 1;
-            }
-            if f.combo_timer > 0 {
-                f.combo_timer -= 1;
-                if f.combo_timer == 0 {
-                    f.combo_hits = 0;
-                }
-            }
+            f.invuln = f.invuln.saturating_sub(1);
+            f.parry_window = f.parry_window.saturating_sub(1);
+            f.dash_cool = f.dash_cool.saturating_sub(1);
+            f.special_cool = f.special_cool.saturating_sub(1);
+            f.flash = f.flash.saturating_sub(1);
+            f.combo_timer = f.combo_timer.saturating_sub(1);
+            f.low_guard = input & IN_DOWN != 0;
         }
 
-        // Advance active action or stun
-        let action = self.fighters[idx].action;
-        if action == Action::Hitstun || action == Action::Knockdown {
-            if self.fighters[idx].stun > 0 {
-                self.fighters[idx].stun -= 1;
-                self.fighters[idx].action_frame = self.fighters[idx].action_frame.saturating_add(1);
+        match self.fighters[idx].action {
+            Action::Hitstun | Action::Stagger => {
+                let f = &mut self.fighters[idx];
+                f.action_frame = f.action_frame.saturating_add(1);
+                if f.stun > 0 {
+                    f.stun -= 1;
+                    return;
+                }
+                f.set_action(Action::Idle, 0);
+            }
+            Action::Thrown => return,
+            Action::Knockdown => {
+                let f = &mut self.fighters[idx];
+                f.action_frame = f.action_frame.saturating_add(1);
+                if !f.down {
+                    return;
+                }
+                if f.stun > 0 {
+                    f.stun -= 1;
+                    return;
+                }
+                f.down = false;
+                f.juggle = 0;
+                f.set_action(Action::Getup, 16);
+                f.invuln = 22;
                 return;
             }
-            // Recover from knockdown with brief wakeup invulnerability
-            if action == Action::Knockdown {
-                self.fighters[idx].invuln = 18;
-            }
-            self.fighters[idx].action = Action::Idle;
-            self.fighters[idx].action_frame = 0;
-        } else if matches!(
-            action,
-            Action::Dash | Action::Parry | Action::Light | Action::Heavy | Action::Special | Action::Super
-        ) {
-            self.fighters[idx].action_frame = self.fighters[idx].action_frame.saturating_add(1);
-
-            // Spawn projectile on Special / Super fire frame
-            if action == Action::Special && self.fighters[idx].action_frame == 11 && spec.special_projectile {
-                self.spawn_special_projectile(idx);
-            }
-            if action == Action::Super && self.fighters[idx].action_frame == 14 && spec.super_projectile {
-                self.spawn_super_projectile(idx);
-            }
-
-            // Combo cancel windows: Light -> Heavy/Special/Super, Heavy -> Special/Super
-            let af = self.fighters[idx].action_frame;
-            let hit_landed = self.fighters[idx].hit_mask != 0;
-            if hit_landed && action == Action::Light && af >= 4 && af <= 14 {
-                if (pressed & IN_SUPER != 0 || ((input & IN_SPECIAL != 0) && (input & IN_DASH != 0)))
-                    && self.fighters[idx].meter >= 100
-                {
-                    self.start_super(idx);
+            Action::Block | Action::Getup => {
+                let f = &mut self.fighters[idx];
+                f.action_frame += 1;
+                if f.action_frame < f.action_total {
                     return;
                 }
-                if pressed & IN_SPECIAL != 0 && self.fighters[idx].special_cool == 0 {
-                    self.start_special(idx);
-                    return;
-                }
-                if pressed & IN_HEAVY != 0 {
-                    self.start_heavy(idx);
-                    return;
-                }
-            } else if hit_landed && action == Action::Heavy && af >= 8 && af <= 24 {
-                if (pressed & IN_SUPER != 0 || ((input & IN_SPECIAL != 0) && (input & IN_DASH != 0)))
-                    && self.fighters[idx].meter >= 100
-                {
-                    self.start_super(idx);
-                    return;
-                }
-                if pressed & IN_SPECIAL != 0 && self.fighters[idx].special_cool == 0 {
-                    self.start_special(idx);
-                    return;
-                }
+                f.set_action(Action::Idle, 0);
             }
-
-            if self.fighters[idx].action_frame >= self.fighters[idx].action_total {
-                self.fighters[idx].action = if self.fighters[idx].on_ground() {
-                    Action::Idle
-                } else {
-                    Action::Jump
-                };
-                self.fighters[idx].action_frame = 0;
-                self.fighters[idx].hit_mask = 0;
+            Action::Dash
+            | Action::Parry
+            | Action::Light
+            | Action::Heavy
+            | Action::Low
+            | Action::Sweep
+            | Action::AirLight
+            | Action::AirHeavy
+            | Action::Special
+            | Action::Skill
+            | Action::Super
+            | Action::Throw => {
+                self.advance_move(idx, input);
+                return;
             }
-            return;
+            Action::Victory | Action::Defeat => return,
+            Action::Idle | Action::Walk | Action::Crouch | Action::Jump => {}
         }
 
-        // Can act now! Check Super -> Special -> Heavy -> Light -> Dash/Parry -> Movement
-        let want_super = (pressed & IN_SUPER != 0)
-            || ((pressed & IN_SPECIAL != 0) && (input & IN_DASH != 0))
-            || ((pressed & IN_DASH != 0) && (input & IN_SPECIAL != 0));
-        if want_super && self.fighters[idx].meter >= 100 {
-            self.start_super(idx);
+        if self.start_attack(idx, input) || self.start_dash_or_parry(idx, input) {
             return;
         }
-        if pressed & IN_SPECIAL != 0 && self.fighters[idx].special_cool == 0 {
+        self.walk(idx, input);
+    }
+
+    /// Two buttons at once also call the super (a keyboard or a gamepad).
+    fn wants_super(&self, idx: usize) -> bool {
+        let f = &self.fighters[idx];
+        f.meter >= 100 && (f.buf[B_SUPER] > 0 || (f.buf[B_SPECIAL] > 0 && f.buf[B_DASH] > 0))
+    }
+
+    /// Starts whatever attack is in the buffer, from standing, crouching or
+    /// the air. Returns whether something came out.
+    fn start_attack(&mut self, idx: usize, input: u32) -> bool {
+        let f = &self.fighters[idx];
+        let kind = f.kind;
+        let grounded = f.on_ground();
+        let down = input & IN_DOWN != 0;
+        if grounded {
+            if self.wants_super(idx) {
+                self.start_super(idx);
+                return true;
+            }
+            if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
+                if down {
+                    if self.skill_ready(idx) {
+                        self.start_skill(idx);
+                        return true;
+                    }
+                } else if self.shot_ready(idx) {
+                    self.start_special(idx);
+                    return true;
+                }
+            }
+            if f.buf[B_HEAVY] > 0 {
+                let side = input & (IN_LEFT | IN_RIGHT);
+                if side != 0 && !down && self.can_throw(idx) {
+                    let dir = if side & IN_RIGHT != 0 { 1 } else { -1 };
+                    let f = &mut self.fighters[idx];
+                    f.buf[B_HEAVY] = 0;
+                    f.set_action(Action::Throw, total(kind, Action::Throw));
+                    f.throw_dir = dir;
+                    f.vx = 0.0;
+                    self.emit("whoosh_light");
+                    return true;
+                }
+                self.start_normal(idx, if down { Action::Sweep } else { Action::Heavy });
+                return true;
+            }
+            if f.buf[B_LIGHT] > 0 {
+                self.fighters[idx].chain = 1;
+                self.start_normal(idx, if down { Action::Low } else { Action::Light });
+                return true;
+            }
+            return false;
+        }
+        if f.air_used {
+            return false;
+        }
+        if f.buf[B_HEAVY] > 0 {
+            self.start_normal(idx, Action::AirHeavy);
+            return true;
+        }
+        if f.buf[B_LIGHT] > 0 {
+            self.start_normal(idx, Action::AirLight);
+            return true;
+        }
+        if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 && kind.spec().special_projectile && self.shot_ready(idx) {
+            self.fighters[idx].air_used = true;
             self.start_special(idx);
-            return;
+            return true;
         }
-        if pressed & IN_HEAVY != 0 {
-            self.start_heavy(idx);
-            return;
-        }
-        if pressed & IN_LIGHT != 0 {
-            self.start_light(idx);
-            return;
-        }
-        if pressed & IN_DASH != 0 && self.fighters[idx].dash_cool == 0 {
-            let dir = if input & IN_LEFT != 0 {
-                -1
-            } else if input & IN_RIGHT != 0 {
-                1
-            } else {
-                0
-            };
-            if dir == 0 {
-                // Neutral Y = Parry stance (10f active parry window)
-                let f = &mut self.fighters[idx];
-                f.action = Action::Parry;
-                f.action_frame = 0;
-                f.action_total = 18;
-                f.parry_window = 10;
-                f.dash_cool = 22;
-                f.vx *= 0.3;
-                self.emit("parry_stance");
-            } else {
-                // Directional Y = Dash with brief i-frames
-                let f = &mut self.fighters[idx];
-                f.action = Action::Dash;
-                f.action_frame = 0;
-                f.action_total = 13;
-                f.invuln = 8;
-                f.dash_cool = 24;
-                f.vx = (dir as f32) * spec.dash_speed;
-                let sx = f.x;
-                let sy = f.y;
-                self.sparks.push(Spark {
-                    kind: 4,
-                    x: sx,
-                    y: sy - 8.0,
-                    life: 12,
-                    max_life: 12,
-                });
-                self.emit("dash");
-            }
-            return;
-        }
+        false
+    }
 
-        // Ground movement / crouch / jump
-        let on_ground = self.fighters[idx].on_ground();
-        if on_ground {
-            if pressed & IN_UP != 0 {
-                let move_x = if input & IN_RIGHT != 0 {
-                    spec.walk_speed * 0.9
-                } else if input & IN_LEFT != 0 {
-                    -spec.walk_speed * 0.9
-                } else {
-                    0.0
-                };
-                let f = &mut self.fighters[idx];
-                f.vy = spec.jump_vy;
-                f.vx = move_x;
-                f.action = Action::Jump;
-                f.action_frame = 0;
-                self.emit("jump");
-                return;
-            }
-            if input & IN_DOWN != 0 {
-                let f = &mut self.fighters[idx];
-                f.vx *= 0.5;
-                f.action = Action::Crouch;
-                f.action_frame = f.action_frame.wrapping_add(1);
-                return;
-            }
-            let move_dir = (if input & IN_RIGHT != 0 { 1 } else { 0 })
-                - (if input & IN_LEFT != 0 { 1 } else { 0 });
-            let f = &mut self.fighters[idx];
-            if move_dir != 0 {
-                let back = move_dir as i8 != f.facing;
-                f.vx = (move_dir as f32) * spec.walk_speed * if back { 0.82 } else { 1.0 };
-                f.action = Action::Walk;
-            } else {
-                f.vx *= 0.55;
-                f.action = Action::Idle;
-            }
-            f.action_frame = f.action_frame.wrapping_add(1);
+    fn start_dash_or_parry(&mut self, idx: usize, input: u32) -> bool {
+        let f = &self.fighters[idx];
+        if f.dash_cool > 0 || !f.on_ground() {
+            return false;
+        }
+        let side = if input & IN_LEFT != 0 {
+            -1i8
+        } else if input & IN_RIGHT != 0 {
+            1
         } else {
-            // Subtle air drift control
-            let move_dir = (if input & IN_RIGHT != 0 { 1 } else { 0 })
-                - (if input & IN_LEFT != 0 { 1 } else { 0 });
-            let f = &mut self.fighters[idx];
-            f.vx = (f.vx + (move_dir as f32) * 0.18).clamp(-spec.walk_speed * 1.1, spec.walk_speed * 1.1);
+            0
+        };
+        let dir = if f.dash_buf > 0 {
+            f.dash_dir
+        } else if f.buf[B_DASH] > 0 {
+            side
+        } else {
+            return false;
+        };
+        let spec = f.kind.spec();
+        let (x, y) = (f.x, f.y);
+        let f = &mut self.fighters[idx];
+        f.buf[B_DASH] = 0;
+        f.dash_buf = 0;
+        if dir == 0 {
+            // Neutral Y: parry stance
+            f.set_action(Action::Parry, 20);
+            f.parry_window = 10;
+            f.dash_cool = 24;
+            f.vx *= 0.3;
+            self.emit("parry_stance");
+        } else {
+            // Backwards it is safer, forwards it is faster
+            let back = dir != f.facing;
+            f.set_action(Action::Dash, if back { 15 } else { 13 });
+            f.invuln = if back { 9 } else { 5 };
+            f.dash_cool = 24;
+            f.vx = dir as f32 * spec.dash_speed * if back { 0.82 } else { 1.0 };
+            self.spark(4, x, y - 6.0, 12);
+            self.emit("dash");
+        }
+        true
+    }
+
+    fn walk(&mut self, idx: usize, input: u32) {
+        let spec = self.fighters[idx].kind.spec();
+        let move_dir = (input & IN_RIGHT != 0) as i8 - (input & IN_LEFT != 0) as i8;
+        let f = &mut self.fighters[idx];
+        f.action_frame = f.action_frame.wrapping_add(1);
+        if !f.on_ground() {
+            // Subtle air control
+            let top = spec.walk_speed * 1.15;
+            f.vx = (f.vx + move_dir as f32 * 0.18).clamp(-top, top);
             f.action = Action::Jump;
-            f.action_frame = f.action_frame.wrapping_add(1);
+            return;
+        }
+        f.air_used = false;
+        if f.buf[B_UP] > 0 {
+            f.buf[B_UP] = 0;
+            f.set_action(Action::Jump, 0);
+            f.vy = spec.jump_vy;
+            f.vx = move_dir as f32 * spec.walk_speed * 0.95;
+            self.emit("jump");
+            return;
+        }
+        let next = if input & IN_DOWN != 0 {
+            f.vx *= 0.5;
+            Action::Crouch
+        } else if move_dir != 0 {
+            let back = move_dir != f.facing;
+            f.vx = move_dir as f32 * spec.walk_speed * if back { 0.8 } else { 1.0 };
+            Action::Walk
+        } else {
+            f.vx *= 0.55;
+            Action::Idle
+        };
+        if f.action != next {
+            f.action = next;
+            f.action_frame = 0;
         }
     }
 
-    fn start_light(&mut self, idx: usize) {
+    // ------------------------------------------------------------------ moves
+
+    fn start_normal(&mut self, idx: usize, action: Action) {
         let f = &mut self.fighters[idx];
-        f.action = Action::Light;
-        f.action_frame = 0;
-        f.action_total = 15;
-        f.hit_mask = 0;
-        if f.on_ground() {
-            f.vx = (f.facing as f32) * 1.4;
+        let len = total(f.kind, action);
+        f.set_action(action, len);
+        let heavy = matches!(action, Action::Heavy | Action::Sweep | Action::AirHeavy);
+        f.buf[if heavy { B_HEAVY } else { B_LIGHT }] = 0;
+        match action {
+            Action::Light => f.vx = f.facing as f32 * 2.2,
+            Action::Low => f.vx = f.facing as f32 * 1.4,
+            Action::Heavy => f.vx = f.facing as f32 * 3.4,
+            Action::Sweep => f.vx = f.facing as f32 * 1.8,
+            _ => f.air_used = true,
         }
-        self.emit("whoosh_light");
+        self.emit(if heavy { "whoosh_heavy" } else { "whoosh_light" });
     }
 
-    fn start_heavy(&mut self, idx: usize) {
-        let f = &mut self.fighters[idx];
-        f.action = Action::Heavy;
-        f.action_frame = 0;
-        f.action_total = 26;
-        f.hit_mask = 0;
-        if f.on_ground() {
-            f.vx = (f.facing as f32) * 2.4;
-        }
-        self.emit("whoosh_heavy");
+    /// Only one of your own flying projectiles at a time.
+    fn shot_ready(&self, idx: usize) -> bool {
+        !self.fighters[idx].kind.spec().special_projectile
+            || !self.projectiles.iter().any(|p| p.owner as usize == idx && p.travels() && !p.is_super)
+    }
+
+    fn skill_ready(&self, idx: usize) -> bool {
+        !self.projectiles.iter().any(|p| p.owner as usize == idx && !p.travels())
     }
 
     fn start_special(&mut self, idx: usize) {
-        let spec = self.fighters[idx].kind.spec();
         let f = &mut self.fighters[idx];
-        f.action = Action::Special;
-        f.action_frame = 0;
-        f.action_total = 32;
-        f.hit_mask = 0;
+        let spec = f.kind.spec();
+        f.set_action(Action::Special, total(f.kind, Action::Special));
+        f.buf[B_SPECIAL] = 0;
         f.special_cool = 28;
-        f.add_meter(6);
-        if spec.special_lunge > 0.0 {
-            f.vx = (f.facing as f32) * spec.special_lunge;
-            if f.kind == FighterKind::Kairo && f.on_ground() {
-                f.vy = -5.5;
+        f.add_meter(3);
+        if spec.special_lunge > 0.0 && !spec.special_projectile {
+            f.vx = f.facing as f32 * spec.special_lunge;
+            if f.kind == FighterKind::Kairo {
+                f.vy = -5.0;
             }
         } else if f.on_ground() {
             f.vx *= 0.2;
@@ -532,493 +665,923 @@ impl MatchWorld {
         self.emit("special_cast");
     }
 
-    fn start_super(&mut self, idx: usize) {
-        let spec = self.fighters[idx].kind.spec();
-        let (sx, sy) = {
-            let f = &mut self.fighters[idx];
-            f.meter = 0;
-            f.action = Action::Super;
-            f.action_frame = 0;
-            f.action_total = 42;
-            f.hit_mask = 0;
-            f.invuln = 20;
-            if !spec.super_projectile {
-                f.vx = (f.facing as f32) * 8.5;
-            } else {
-                f.vx = 0.0;
+    fn start_skill(&mut self, idx: usize) {
+        let f = &mut self.fighters[idx];
+        f.set_action(Action::Skill, total(f.kind, Action::Skill));
+        f.buf[B_SPECIAL] = 0;
+        f.special_cool = 34;
+        f.add_meter(3);
+        f.vx = 0.0;
+        match f.kind {
+            FighterKind::Kairo => {
+                f.vx = f.facing as f32 * 2.0;
+                f.invuln = 9;
             }
-            (f.x, f.y - 42.0)
-        };
-        self.super_freeze = 18;
+            FighterKind::Cora => f.vx = f.facing as f32 * 2.6,
+            _ => {}
+        }
+        self.emit("special_cast");
+    }
+
+    fn start_super(&mut self, idx: usize) {
+        let f = &mut self.fighters[idx];
+        f.set_action(Action::Super, total(f.kind, Action::Super));
+        f.meter = 0;
+        f.buf = [0; 6];
+        f.vx = 0.0;
+        // Rumbo's Prism Star makes him untouchable while it shines
+        f.invuln = if f.kind == FighterKind::Rumbo { 38 } else { 16 };
+        let (x, y) = (f.x, f.y - 42.0);
+        self.super_freeze = 34;
         self.super_owner = idx as u8;
-        self.shake = 10;
-        self.sparks.push(Spark {
-            kind: 5,
-            x: sx,
-            y: sy,
-            life: 24,
-            max_life: 24,
-        });
+        self.shake = 8;
+        self.spark(5, x, y, 24);
         self.emit("super_flash");
     }
 
-    fn spawn_special_projectile(&mut self, idx: usize) {
+    fn advance_move(&mut self, idx: usize, input: u32) {
+        self.fighters[idx].action_frame += 1;
+        let af = self.fighters[idx].action_frame;
+        let action = self.fighters[idx].action;
+        match action {
+            Action::Special => {
+                if af == 11 && self.fighters[idx].kind.spec().special_projectile {
+                    self.spawn_special(idx);
+                }
+            }
+            Action::Skill => self.advance_skill(idx, af),
+            Action::Super => self.advance_super(idx, af),
+            Action::Throw => {
+                self.advance_throw(idx, af);
+                if self.fighters[idx].action != Action::Throw {
+                    return;
+                }
+            }
+            _ => {}
+        }
+
+        // A dash can turn into an attack or a jump near its end
+        if action == Action::Dash && af >= 8 {
+            self.fighters[idx].vx *= 0.8;
+            if self.fighters[idx].vx * self.fighters[idx].facing as f32 > 0.0 && self.start_attack(idx, input) {
+                return;
+            }
+        }
+        if self.fighters[idx].cancel_ok && self.cancel_move(idx, action, af, input) {
+            return;
+        }
+
+        let f = &mut self.fighters[idx];
+        if f.action_frame >= f.action_total {
+            let next = if f.on_ground() { Action::Idle } else { Action::Jump };
+            f.set_action(next, 0);
+        }
+    }
+
+    /// Light > Light > Heavy > Special > Super, once the move touched.
+    fn cancel_move(&mut self, idx: usize, action: Action, af: u16, input: u32) -> bool {
         let f = &self.fighters[idx];
-        let spec = f.kind.spec();
-        let (kind, speed, w, h, life) = match f.kind {
-            FighterKind::Vesper => (0u8, 10.5, 24.0, 14.0, 62),
-            FighterKind::Solis => (1u8, 6.8, 22.0, 22.0, 95),
-            _ => (2u8, 8.2, 26.0, 24.0, 72), // Umbra shadow wave
+        let down = input & IN_DOWN != 0;
+        let grounded = f.on_ground();
+        match action {
+            Action::Light | Action::Low | Action::Heavy if grounded => {
+                if self.wants_super(idx) {
+                    self.start_super(idx);
+                    return true;
+                }
+                if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
+                    if down && self.skill_ready(idx) {
+                        self.start_skill(idx);
+                        return true;
+                    }
+                    if !down && self.shot_ready(idx) {
+                        self.start_special(idx);
+                        return true;
+                    }
+                }
+                if action != Action::Heavy {
+                    if f.buf[B_HEAVY] > 0 {
+                        self.start_normal(idx, if down { Action::Sweep } else { Action::Heavy });
+                        return true;
+                    }
+                    if f.buf[B_LIGHT] > 0 && f.chain < 3 && af >= 7 {
+                        self.fighters[idx].chain += 1;
+                        self.start_normal(idx, if down { Action::Low } else { Action::Light });
+                        return true;
+                    }
+                }
+                false
+            }
+            Action::AirLight if f.buf[B_HEAVY] > 0 => {
+                self.start_normal(idx, Action::AirHeavy);
+                true
+            }
+            Action::Special | Action::Skill if grounded && f.landed && self.wants_super(idx) => {
+                self.start_super(idx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn advance_skill(&mut self, idx: usize, af: u16) {
+        let rival_x = self.fighters[1 - idx].x;
+        let f = &mut self.fighters[idx];
+        let face = f.facing as f32;
+        let (x, y) = (f.x, f.y);
+        match f.kind {
+            FighterKind::Kairo => {
+                if af == 4 {
+                    f.vy = -12.0;
+                    self.emit("whoosh_heavy");
+                }
+            }
+            FighterKind::Bram => {
+                if af == 3 {
+                    f.armor = 1;
+                }
+                if (4..=20).contains(&af) {
+                    f.vx = face * 7.6;
+                    if af % 6 == 0 {
+                        self.spark(4, x - face * 18.0, y - 4.0, 12);
+                    }
+                }
+                if af == 21 {
+                    self.fighters[idx].armor = 0;
+                }
+            }
+            FighterKind::Vesper => {
+                if af == 7 {
+                    f.invuln = 9;
+                }
+                if af == 13 {
+                    // Appears behind the rival, or in front when a wall is there
+                    let side = if rival_x >= x { 1.0 } else { -1.0 };
+                    let mut to = rival_x + side * 50.0;
+                    if !(ARENA_LEFT..=ARENA_RIGHT).contains(&to) {
+                        to = rival_x - side * 50.0;
+                    }
+                    f.x = to;
+                    f.facing = if rival_x >= to { 1 } else { -1 };
+                    self.spark(5, x, y - 42.0, 14);
+                    self.spark(5, to, y - 42.0, 14);
+                    self.emit("warp");
+                }
+            }
+            FighterKind::Cora => {
+                if af == 5 {
+                    self.emit("whoosh_heavy");
+                }
+            }
+            FighterKind::Solis => {
+                if af == 8 {
+                    let at = rival_x.clamp(ARENA_LEFT, ARENA_RIGHT);
+                    self.spawn_ground_shot(idx, shot::SUN_PILLAR, at, 40.0, 112.0, 96, 20);
+                }
+            }
+            FighterKind::Umbra => {
+                if af == 10 {
+                    let at = (x + face * 150.0).clamp(ARENA_LEFT, ARENA_RIGHT);
+                    self.spawn_ground_shot(idx, shot::GRAVITY_WELL, at, 46.0, 70.0, 74, 34);
+                }
+            }
+            FighterKind::Rumbo => {
+                if af == 1 {
+                    f.vy = -10.6;
+                    f.vx = face * 3.2;
+                }
+                if af == 15 {
+                    f.vy = 9.0;
+                    f.vx = face * 5.4;
+                    self.emit("drill");
+                }
+            }
+        }
+    }
+
+    fn advance_super(&mut self, idx: usize, af: u16) {
+        let kind = self.fighters[idx].kind;
+        let spec = kind.spec();
+        if spec.super_projectile {
+            if af == 14 {
+                self.spawn_super(idx);
+            }
+            return;
+        }
+        let f = &mut self.fighters[idx];
+        let face = f.facing as f32;
+        let x = f.x;
+        if kind == FighterKind::Bram {
+            if af == 6 {
+                f.vx = face * 7.0;
+            }
+            for (k, at) in [14u16, 22, 30].into_iter().enumerate() {
+                if af == at {
+                    let px = x + face * (84.0 + 78.0 * k as f32);
+                    if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&px) {
+                        self.spawn_ground_shot(idx, shot::LAVA_PILLAR, px, 44.0, 120.0, spec.super_dmg * 42 / 100, 3);
+                        self.shake = 9;
+                    }
+                }
+            }
+            return;
+        }
+        let last = crate::moves::last_active(kind, Action::Super);
+        if af == 3 {
+            f.vx = face * 9.5;
+        } else if af > 7 && af + 5 < last {
+            // Keeps pressing forward, so every hit of the rush connects
+            f.vx = face * f.vx.abs().max(3.6);
+        }
+    }
+
+    // ----------------------------------------------------------------- throws
+
+    fn can_throw(&self, idx: usize) -> bool {
+        let (me, rival) = (&self.fighters[idx], &self.fighters[1 - idx]);
+        rival.on_ground()
+            && rival.hittable()
+            && !matches!(
+                rival.action,
+                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super
+            )
+            && (me.x - rival.x).abs() <= THROW_REACH
+    }
+
+    fn advance_throw(&mut self, idx: usize, af: u16) {
+        let other = 1 - idx;
+        if af == THROW_GRAB {
+            let clash = self.fighters[other].action == Action::Throw;
+            if clash {
+                self.throw_tech(idx, other);
+                return;
+            }
+            if !self.can_throw(idx) {
+                return; // It misses and leaves you open
+            }
+            let v = &mut self.fighters[other];
+            if v.buf[B_HEAVY] > 0 {
+                self.throw_tech(idx, other);
+                return;
+            }
+            v.set_action(Action::Thrown, 0);
+            v.vx = 0.0;
+            self.fighters[idx].landed = true;
+            self.fighters[idx].action_total = 38;
+            self.emit("throw");
+        }
+        if !self.fighters[idx].landed {
+            return;
+        }
+        if af > THROW_GRAB && af <= THROW_TECH && self.fighters[other].buf[B_HEAVY] > 0 {
+            self.throw_tech(idx, other);
+            return;
+        }
+        let (x, face, dir) = {
+            let f = &self.fighters[idx];
+            (f.x, f.facing as f32, f.throw_dir as f32)
         };
+        if af < THROW_RELEASE {
+            let v = &mut self.fighters[other];
+            let side = if af < 12 { face } else { dir };
+            let to = (x + side * 30.0).clamp(ARENA_LEFT, ARENA_RIGHT);
+            v.x += (to - v.x) * 0.35;
+            v.facing = -(face as i8);
+        } else if af == THROW_RELEASE {
+            let dmg = 70 + self.fighters[idx].kind.spec().heavy_dmg / 2;
+            let v = &mut self.fighters[other];
+            v.x = (x + dir * 44.0).clamp(ARENA_LEFT, ARENA_RIGHT);
+            v.hp = (v.hp - dmg).max(0);
+            v.combo_hits = 1;
+            v.combo_dmg = dmg;
+            v.last_hit_dmg = dmg;
+            v.flash = 8;
+            v.set_action(Action::Knockdown, 0);
+            v.down = false;
+            v.juggle = MAX_JUGGLE; // A throw cannot be juggled
+            v.vx = dir * 6.0;
+            v.vy = -6.4;
+            v.add_meter(8);
+            let (vx, vy) = (v.x, v.y);
+            self.fighters[idx].add_meter(10);
+            if idx == 0 {
+                self.score += dmg as u32;
+            }
+            self.hitstop = 7;
+            self.shake = 9;
+            self.spark(1, vx, vy - 40.0, 16);
+            self.emit("hit_heavy");
+        }
+    }
+
+    fn throw_tech(&mut self, a: usize, b: usize) {
+        for i in [a, b] {
+            let away = if self.fighters[i].x >= self.fighters[1 - i].x { 1.0 } else { -1.0 };
+            let f = &mut self.fighters[i];
+            f.set_action(Action::Hitstun, 0);
+            f.stun = 10;
+            f.combo_hits = 0;
+            f.vx = away * 7.0;
+            f.invuln = 10;
+            f.buf = [0; 6];
+            f.say(note::TECH);
+        }
+        let x = (self.fighters[a].x + self.fighters[b].x) * 0.5;
+        self.hitstop = 6;
+        self.spark(2, x, GROUND_Y - 46.0, 14);
+        self.emit("tech");
+    }
+
+    /// If whoever was throwing got hit (their own boomerang will do), the
+    /// other one is let go.
+    fn release_orphan_throws(&mut self) {
+        for i in 0..2 {
+            if self.fighters[i].action == Action::Thrown && self.fighters[1 - i].action != Action::Throw {
+                self.fighters[i].set_action(Action::Idle, 0);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ projectiles
+
+    fn spawn_special(&mut self, idx: usize) {
+        let f = &self.fighters[idx];
+        let dir = f.facing as f32;
+        let (kind, speed, w, h, life, hits) = match f.kind {
+            FighterKind::Vesper => (shot::PULSE, 10.5, 24.0, 14.0, 62, 1),
+            FighterKind::Solis => (shot::ORB, 6.4, 24.0, 24.0, 100, 1),
+            FighterKind::Rumbo => (shot::BOOMERANG, 12.0, 24.0, 16.0, 120, 2),
+            _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
+        };
+        let shot = Projectile {
+            owner: idx as u8,
+            kind,
+            x: f.x + dir * 32.0,
+            y: f.y - 44.0,
+            vx: dir * speed,
+            w,
+            h,
+            dmg: f.kind.spec().special_dmg,
+            life,
+            age: 0,
+            delay: 0,
+            hits,
+            cool: 0,
+            is_super: false,
+        };
+        self.projectiles.push(shot);
+        self.emit("projectile");
+    }
+
+    fn spawn_super(&mut self, idx: usize) {
+        let f = &self.fighters[idx];
+        let dir = f.facing as f32;
+        let tide = f.kind == FighterKind::Cora;
+        let shot = Projectile {
+            owner: idx as u8,
+            kind: if tide { shot::TIDE } else { shot::ECLIPSE },
+            x: f.x + dir * 44.0,
+            y: if tide { GROUND_Y - 44.0 } else { f.y - 46.0 },
+            vx: dir * if tide { 8.0 } else { 7.0 },
+            w: 52.0,
+            h: if tide { 88.0 } else { 56.0 },
+            dmg: f.kind.spec().super_dmg / 3,
+            life: 110,
+            age: 0,
+            delay: 0,
+            hits: 3,
+            cool: 0,
+            is_super: true,
+        };
+        self.projectiles.push(shot);
+        self.shake = 9;
+        self.emit("projectile");
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_ground_shot(&mut self, idx: usize, kind: u8, x: f32, w: f32, h: f32, dmg: i32, delay: u16) {
         self.projectiles.push(Projectile {
             owner: idx as u8,
             kind,
-            x: f.x + (f.facing as f32) * 32.0,
-            y: f.y - 42.0,
-            vx: (f.facing as f32) * speed,
-            vy: 0.0,
+            x,
+            y: GROUND_Y - h * 0.5,
+            vx: 0.0,
             w,
             h,
-            dmg: spec.special_dmg,
-            life,
-            is_super: false,
+            dmg,
+            life: delay + 16,
+            age: 0,
+            delay,
+            hits: 1,
+            cool: 0,
+            is_super: kind == shot::LAVA_PILLAR,
         });
         self.emit("projectile");
     }
 
-    fn spawn_super_projectile(&mut self, idx: usize) {
-        let f = &self.fighters[idx];
-        let spec = f.kind.spec();
-        let kind = if f.kind == FighterKind::Cora { 3u8 } else { 4u8 };
-        self.projectiles.push(Projectile {
-            owner: idx as u8,
-            kind,
-            x: f.x + (f.facing as f32) * 40.0,
-            y: f.y - 44.0,
-            vx: (f.facing as f32) * 9.5,
-            vy: 0.0,
-            w: 44.0,
-            h: 48.0,
-            dmg: spec.super_dmg,
-            life: 80,
-            is_super: true,
-        });
-        self.emit("projectile");
+    fn step_projectiles(&mut self, input: [u32; 2]) {
+        // Two that meet in the air cancel out; a super goes through
+        for i in 0..self.projectiles.len() {
+            for j in (i + 1)..self.projectiles.len() {
+                let (a, b) = (&self.projectiles[i], &self.projectiles[j]);
+                if a.owner == b.owner || !a.travels() || !b.travels() || a.life == 0 || b.life == 0 {
+                    continue;
+                }
+                if (a.x - b.x).abs() < (a.w + b.w) * 0.5 && (a.y - b.y).abs() < (a.h + b.h) * 0.5 {
+                    let (sa, sb) = (a.is_super, b.is_super);
+                    let (x, y) = ((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+                    if sa == sb || sb {
+                        self.projectiles[i].life = 0;
+                    }
+                    if sa == sb || sa {
+                        self.projectiles[j].life = 0;
+                    }
+                    self.spark(2, x, y, 14);
+                    self.emit("clash");
+                }
+            }
+        }
+
+        // Cora's spinning lance breaks them
+        for i in 0..2 {
+            let f = &self.fighters[i];
+            if f.kind != FighterKind::Cora || f.action != Action::Skill || !(4..=22).contains(&f.action_frame) {
+                continue;
+            }
+            let (fx, fy) = (f.x, f.y - 46.0);
+            for k in 0..self.projectiles.len() {
+                let p = &mut self.projectiles[k];
+                if p.owner as usize != i && p.travels() && !p.is_super && p.life > 0
+                    && (p.x - fx).abs() < 78.0 && (p.y - fy).abs() < 60.0
+                {
+                    p.life = 0;
+                    let (x, y) = (p.x, p.y);
+                    self.spark(2, x, y, 14);
+                    self.emit("clash");
+                }
+            }
+        }
+
+        for i in 0..self.projectiles.len() {
+            if self.projectiles[i].life == 0 {
+                continue;
+            }
+            let owner = self.projectiles[i].owner as usize;
+            let owner_x = self.fighters[owner].x;
+            let rival = &self.fighters[1 - owner];
+            let (rival_x, rival_free) = (rival.x, rival.hittable() && rival.on_ground());
+            {
+                let p = &mut self.projectiles[i];
+                p.age += 1;
+                p.life -= 1;
+                p.cool = p.cool.saturating_sub(1);
+                p.delay = p.delay.saturating_sub(1);
+                if p.kind == shot::BOOMERANG {
+                    // Out, a stop, and back to the hand
+                    let home = if owner_x >= p.x { 1.0 } else { -1.0 };
+                    if p.age <= 34 {
+                        p.vx *= 0.955;
+                        if p.age == 34 {
+                            p.hits = 1;
+                            p.cool = 0;
+                        }
+                    } else {
+                        p.vx = (p.vx + home * 0.7).clamp(-10.0, 10.0);
+                        if (p.x - owner_x).abs() < 16.0 {
+                            p.life = 0;
+                            continue;
+                        }
+                    }
+                }
+                p.x += p.vx * if p.cool > 0 && p.is_super { 0.3 } else { 1.0 };
+                if p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0 {
+                    p.life = 0;
+                    continue;
+                }
+            }
+            if self.projectiles[i].kind == shot::GRAVITY_WELL && self.projectiles[i].delay > 0 && rival_free {
+                // Pulls the rival in until it bursts
+                let dx = self.projectiles[i].x - rival_x;
+                if dx.abs() < 170.0 && dx.abs() > 6.0 {
+                    let v = &mut self.fighters[1 - owner];
+                    v.x = (v.x + dx.signum() * 1.9).clamp(ARENA_LEFT, ARENA_RIGHT);
+                }
+            }
+            if self.projectiles[i].delay == 1 {
+                self.emit("burst");
+                self.shake = self.shake.max(4);
+            }
+            self.projectile_contact(i, input);
+        }
+        self.projectiles.retain(|p| p.life > 0);
+    }
+
+    fn projectile_contact(&mut self, i: usize, input: [u32; 2]) {
+        let p = self.projectiles[i].clone();
+        let def_idx = 1 - p.owner as usize;
+        let def = &self.fighters[def_idx];
+        if p.delay > 0 || p.cool > 0 || p.hits == 0 || !def.hittable() {
+            return;
+        }
+        let h = def.height();
+        if (p.x - def.x).abs() > p.w * 0.5 + HURT_W || (p.y - (def.y - h * 0.5)).abs() > (p.h + h) * 0.5 {
+            return;
+        }
+        let ground = !p.travels();
+        let last = p.hits == 1;
+        let hit = Hit {
+            from: 0,
+            to: 0,
+            bit: 0,
+            dmg: p.dmg,
+            reach: 0.0,
+            back: 0.0,
+            top: 0.0,
+            bottom: 0.0,
+            knock_x: if ground { 1.8 } else if p.is_super && last { 8.6 } else if p.is_super { 2.6 } else { 4.6 },
+            knock_y: if ground { -8.4 } else { -7.0 },
+            stun: if p.is_super { 30 } else { 21 },
+            guard: 15,
+            level: Level::Mid,
+            launch: ground || (p.is_super && last),
+            heavy: true,
+            is_super: p.is_super,
+        };
+        self.projectiles[i].hits -= 1;
+        self.projectiles[i].cool = 9;
+        // A boomerang flies on after hitting; the rest go out with their last hit
+        if self.projectiles[i].hits == 0 && p.kind != shot::BOOMERANG && !ground {
+            self.projectiles[i].life = 0;
+        }
+        if p.kind == shot::BOOMERANG {
+            self.projectiles[i].hits = 0;
+        }
+        let from = if ground { None } else { Some(p.vx) };
+        if self.apply_hit(p.owner as usize, def_idx, &hit, input[def_idx], Some((p.x, from))) {
+            self.projectiles[i].life = 0; // Parried
+        }
+    }
+
+    // ---------------------------------------------------------------- physics
+
+    fn face_each_other(&mut self) {
+        let dx = self.fighters[1].x - self.fighters[0].x;
+        if dx.abs() <= 4.0 {
+            return;
+        }
+        let f0 = if dx >= 0.0 { 1 } else { -1 };
+        for (i, face) in [(0, f0), (1, -f0)] {
+            let f = &mut self.fighters[i];
+            if f.on_ground() && (f.can_act() || f.action == Action::Getup || f.action == Action::Block) {
+                f.facing = face;
+            }
+        }
     }
 
     fn step_physics_only(&mut self) {
         for i in 0..2 {
-            let f = &mut self.fighters[i];
-            f.x += f.vx;
-            f.y += f.vy;
-            if f.y < GROUND_Y {
-                f.vy += GRAVITY;
-            }
-            if f.y >= GROUND_Y {
-                f.y = GROUND_Y;
-                f.vy = 0.0;
-                f.vx *= 0.8;
-            }
-            f.x = f.x.clamp(ARENA_LEFT, ARENA_RIGHT);
+            self.integrate(i);
         }
+        self.keep_together();
+    }
+
+    fn integrate(&mut self, i: usize) {
+        let f = &mut self.fighters[i];
+        let was_air = !f.on_ground();
+        f.x += f.vx;
+        f.y += f.vy;
+        if f.y < GROUND_Y {
+            f.vy += GRAVITY;
+        } else {
+            f.y = GROUND_Y;
+            f.vy = 0.0;
+            if f.action != Action::Walk && f.action != Action::Dash {
+                f.vx *= 0.84;
+            }
+            if was_air {
+                f.air_used = false;
+                match f.action {
+                    Action::Jump | Action::AirLight | Action::AirHeavy => f.set_action(Action::Idle, 0),
+                    Action::Knockdown => {
+                        f.down = true;
+                        f.stun = 24;
+                        f.vx *= 0.5;
+                    }
+                    _ => {}
+                }
+                let (x, down) = (f.x, f.down);
+                let drill = f.kind == FighterKind::Rumbo && f.action == Action::Skill;
+                self.spark(4, x, GROUND_Y - 4.0, 12);
+                if down || drill {
+                    self.shake = self.shake.max(5);
+                    self.emit("thud");
+                } else {
+                    self.emit("land");
+                }
+            }
+        }
+        let f = &mut self.fighters[i];
+        f.x = f.x.clamp(ARENA_LEFT, ARENA_RIGHT);
+    }
+
+    /// Neither can walk out of the screen: the one who moves away stops.
+    fn keep_together(&mut self) {
+        let dx = self.fighters[1].x - self.fighters[0].x;
+        let extra = dx.abs() - MAX_SEPARATION;
+        if extra <= 0.0 {
+            return;
+        }
+        let sign = dx.signum();
+        let out0 = (-sign * self.fighters[0].vx).max(0.0);
+        let out1 = (sign * self.fighters[1].vx).max(0.0);
+        let sum = out0 + out1;
+        let part0 = if sum > 0.0 { out0 / sum } else { 0.5 };
+        self.fighters[0].x += sign * extra * part0;
+        self.fighters[1].x -= sign * extra * (1.0 - part0);
     }
 
     fn step_physics_and_pushbox(&mut self) {
-        for i in 0..2 {
-            let was_air = !self.fighters[i].on_ground();
-            let mut landed_x: Option<f32> = None;
-            {
-                let f = &mut self.fighters[i];
-                f.x += f.vx;
-                f.y += f.vy;
-                if f.y < GROUND_Y {
-                    f.vy += GRAVITY;
-                }
-                if f.y >= GROUND_Y {
-                    f.y = GROUND_Y;
-                    f.vy = 0.0;
-                    if matches!(f.action, Action::Light | Action::Heavy | Action::Special | Action::Super | Action::Hitstun | Action::Knockdown) {
-                        f.vx *= 0.84;
-                    }
-                    if was_air {
-                        if f.action == Action::Jump {
-                            f.action = Action::Idle;
-                            f.action_frame = 0;
-                        }
-                        landed_x = Some(f.x);
-                    }
-                }
-                f.x = f.x.clamp(ARENA_LEFT, ARENA_RIGHT);
-            }
-            if let Some(sx) = landed_x {
-                self.sparks.push(Spark {
-                    kind: 4,
-                    x: sx.clamp(ARENA_LEFT, ARENA_RIGHT),
-                    y: GROUND_Y - 4.0,
-                    life: 10,
-                    max_life: 10,
-                });
-                self.emit("land");
-            }
-        }
+        self.integrate(0);
+        self.integrate(1);
+        self.keep_together();
 
-        // Pushbox separation when at similar elevation
-        let dy = (self.fighters[0].y - self.fighters[1].y).abs();
-        if dy < 54.0 {
-            let dx = self.fighters[1].x - self.fighters[0].x;
-            let min_dist = FIGHTER_W;
-            if dx.abs() < min_dist {
-                let push = (min_dist - dx.abs()) * 0.5;
-                let sign = if dx >= 0.0 { 1.0 } else { -1.0 };
-                self.fighters[0].x = (self.fighters[0].x - sign * push).clamp(ARENA_LEFT, ARENA_RIGHT);
-                self.fighters[1].x = (self.fighters[1].x + sign * push).clamp(ARENA_LEFT, ARENA_RIGHT);
+        let [a, b] = &self.fighters;
+        let through = |f: &Fighter| f.action == Action::Thrown || (f.action == Action::Knockdown && f.down);
+        if through(a) || through(b) || (a.y - b.y).abs() >= 54.0 {
+            return;
+        }
+        let dx = b.x - a.x;
+        if dx.abs() >= FIGHTER_W {
+            return;
+        }
+        let sign = if dx > 0.0 || (dx == 0.0 && a.facing > 0) { 1.0 } else { -1.0 };
+        let push = (FIGHTER_W - dx.abs()) * 0.5;
+        self.fighters[0].x -= sign * push;
+        self.fighters[1].x += sign * push;
+        // Against a wall, whoever is not at it gives way
+        for i in 0..2 {
+            let x = self.fighters[i].x;
+            let clamped = x.clamp(ARENA_LEFT, ARENA_RIGHT);
+            if x != clamped {
+                self.fighters[i].x = clamped;
+                let o = &mut self.fighters[1 - i];
+                o.x = (o.x + clamped - x).clamp(ARENA_LEFT, ARENA_RIGHT);
             }
         }
     }
 
-    fn resolve_melee(&mut self, atk_idx: usize, def_idx: usize, def_input: u32) {
-        let atk = &self.fighters[atk_idx];
-        let spec = atk.kind.spec();
-        let af = atk.action_frame;
+    // ----------------------------------------------------------------- combat
 
-        let (active, hit_bit, dmg, range, knock_x, knock_y, stun, is_heavy, is_super) = match atk.action {
-            Action::Light => (af >= 4 && af <= 8, 1u8, spec.light_dmg, spec.light_range, 4.2, 0.0, 13u16, false, false),
-            Action::Heavy => (af >= 8 && af <= 14, 1u8, spec.heavy_dmg, spec.heavy_range, 7.6, -2.5, 22u16, true, false),
-            Action::Special if !spec.special_projectile => {
-                // 2-hit lunging special
-                if af >= 9 && af <= 13 {
-                    (true, 1u8, spec.special_dmg / 2, spec.special_range, 4.0, -3.5, 18u16, true, false)
-                } else if af >= 16 && af <= 21 {
-                    (true, 2u8, (spec.special_dmg + 1) / 2, spec.special_range + 8.0, 9.0, -6.0, 28u16, true, false)
-                } else {
-                    (false, 0, 0, 0.0, 0.0, 0.0, 0, false, false)
-                }
+    fn melee_contact(&mut self, atk_idx: usize) -> Option<Hit> {
+        let atk = &self.fighters[atk_idx];
+        if !atk.is_attacking() {
+            return None;
+        }
+        let hit = hit_at(atk.kind, atk.action, atk.action_frame)?;
+        let def = &self.fighters[1 - atk_idx];
+        if atk.hit_mask & hit.bit != 0 || !def.hittable() {
+            return None;
+        }
+        // Rectangle of the attack against the body of the defender
+        let ahead = (def.x - atk.x) * atk.facing as f32;
+        if ahead - HURT_W > hit.reach || ahead + HURT_W < -hit.back {
+            return None;
+        }
+        let (top, bottom) = (atk.y - hit.top, atk.y - hit.bottom);
+        if bottom < def.y - def.height() || top > def.y {
+            return None;
+        }
+        self.fighters[atk_idx].hit_mask |= hit.bit;
+        Some(hit)
+    }
+
+    fn guards(&self, def_idx: usize, hit: &Hit, input: u32, from_x: f32) -> bool {
+        let def = &self.fighters[def_idx];
+        let blocking = def.action == Action::Block;
+        if !def.on_ground() || !(blocking || matches!(def.action, Action::Idle | Action::Walk | Action::Crouch)) {
+            return false;
+        }
+        let back = if from_x >= def.x { IN_LEFT } else { IN_RIGHT };
+        if !blocking && input & back == 0 {
+            return false;
+        }
+        // On easy, the player's guard covers every height
+        if self.difficulty == 0 && def_idx == 0 {
+            return true;
+        }
+        match hit.level {
+            Level::Mid => true,
+            Level::Low => input & IN_DOWN != 0,
+            Level::Over => input & IN_DOWN == 0,
+        }
+    }
+
+    /// Lands a hit: parry, armor, guard or damage. `shot` is set for
+    /// projectiles: where it is and how fast it flies. Returns whether it was
+    /// parried.
+    fn apply_hit(&mut self, atk_idx: usize, def_idx: usize, hit: &Hit, def_input: u32, shot: Option<(f32, Option<f32>)>) -> bool {
+        let atk_x = self.fighters[atk_idx].x;
+        let atk_face = self.fighters[atk_idx].facing as f32;
+        let def_x = self.fighters[def_idx].x;
+        // Where it comes from, and the way it pushes
+        let (from_x, push) = match shot {
+            Some((_, Some(vx))) => (def_x - vx.signum(), vx.signum()),
+            Some((x, None)) => (atk_x, if def_x >= x { 1.0 } else { -1.0 }),
+            None => {
+                let dx = def_x - atk_x;
+                (atk_x, if dx.abs() > 8.0 { dx.signum() } else { atk_face })
             }
-            Action::Super if !spec.super_projectile => {
-                // 3-hit cinematic super rush
-                if af >= 10 && af <= 13 {
-                    (true, 1u8, spec.super_dmg / 3, 92.0, 3.0, -2.5, 20u16, true, true)
-                } else if af >= 17 && af <= 20 {
-                    (true, 2u8, spec.super_dmg / 3, 96.0, 3.5, -3.5, 22u16, true, true)
-                } else if af >= 25 && af <= 30 {
-                    (true, 4u8, spec.super_dmg - 2 * (spec.super_dmg / 3), 104.0, 11.5, -8.2, 42u16, true, true)
-                } else {
-                    (false, 0, 0, 0.0, 0.0, 0.0, 0, false, false)
-                }
-            }
-            _ => (false, 0, 0, 0.0, 0.0, 0.0, 0, false, false),
+        };
+        let spark_x = match shot {
+            Some((x, _)) => (x + def_x) * 0.5,
+            None => def_x - push * 16.0,
+        };
+        let spark_y = match hit.level {
+            Level::Low => self.fighters[def_idx].y - 14.0,
+            _ => self.fighters[def_idx].y - self.fighters[def_idx].height() * 0.62,
         };
 
-        if !active || (atk.hit_mask & hit_bit) != 0 {
-            return;
-        }
-
-        // Check hitbox vs defender hurtbox
-        let atk_x = atk.x + (atk.facing as f32) * (range * 0.55);
-        let atk_y = atk.y - atk.height() * 0.55;
-        let def = &self.fighters[def_idx];
-        if def.invuln > 0 {
-            return;
-        }
-        let dx = (atk_x - def.x).abs();
-        let dy = (atk_y - (def.y - def.height() * 0.5)).abs();
-        if dx <= (range * 0.5 + FIGHTER_W * 0.45) && dy <= (def.height() * 0.62 + 16.0) {
-            self.fighters[atk_idx].hit_mask |= hit_bit;
-            self.apply_hit(atk_idx, def_idx, def_input, dmg, knock_x, knock_y, stun, is_heavy, is_super);
-        }
-    }
-
-    fn step_projectiles(&mut self, p1_input: u32, p2_input: u32) {
-        let mut to_remove = vec![false; self.projectiles.len()];
-
-        // Projectile-vs-projectile clash
-        for i in 0..self.projectiles.len() {
-            for j in (i + 1)..self.projectiles.len() {
-                if self.projectiles[i].owner != self.projectiles[j].owner {
-                    let dx = (self.projectiles[i].x - self.projectiles[j].x).abs();
-                    let dy = (self.projectiles[i].y - self.projectiles[j].y).abs();
-                    if dx < 28.0 && dy < 28.0 {
-                        if !self.projectiles[i].is_super {
-                            to_remove[i] = true;
-                        }
-                        if !self.projectiles[j].is_super {
-                            to_remove[j] = true;
-                        }
-                        let sx = (self.projectiles[i].x + self.projectiles[j].x) * 0.5;
-                        let sy = (self.projectiles[i].y + self.projectiles[j].y) * 0.5;
-                        self.sparks.push(Spark { kind: 2, x: sx, y: sy, life: 14, max_life: 14 });
-                        self.emit("clash");
-                    }
-                }
-            }
-        }
-
-        for i in 0..self.projectiles.len() {
-            if to_remove[i] {
-                continue;
-            }
-            self.projectiles[i].x += self.projectiles[i].vx;
-            self.projectiles[i].y += self.projectiles[i].vy;
-            if self.projectiles[i].life > 0 {
-                self.projectiles[i].life -= 1;
-            }
-            let p = self.projectiles[i].clone();
-            if p.life == 0 || p.x < ARENA_LEFT - 40.0 || p.x > ARENA_RIGHT + 40.0 {
-                to_remove[i] = true;
-                continue;
-            }
-            let def_idx = if p.owner == 0 { 1 } else { 0 };
-            let def_input = if def_idx == 0 { p1_input } else { p2_input };
-            let def = &self.fighters[def_idx];
-            if def.invuln > 0 {
-                continue;
-            }
-            let dx = (p.x - def.x).abs();
-            let dy = (p.y - (def.y - def.height() * 0.5)).abs();
-            if dx <= (p.w * 0.5 + FIGHTER_W * 0.45) && dy <= (p.h * 0.5 + def.height() * 0.5) {
-                to_remove[i] = true;
-                self.apply_hit(
-                    p.owner as usize,
-                    def_idx,
-                    def_input,
-                    p.dmg,
-                    if p.is_super { 10.5 } else { 6.2 },
-                    if p.is_super { -7.0 } else { -2.0 },
-                    if p.is_super { 36 } else { 18 },
-                    true,
-                    p.is_super,
-                );
-            }
-        }
-
-        let mut keep_idx = 0;
-        self.projectiles.retain(|_| {
-            let k = !to_remove[keep_idx];
-            keep_idx += 1;
-            k
-        });
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn apply_hit(
-        &mut self,
-        atk_idx: usize,
-        def_idx: usize,
-        def_input: u32,
-        base_dmg: i32,
-        knock_x: f32,
-        knock_y: f32,
-        stun: u16,
-        is_heavy: bool,
-        is_super: bool,
-    ) {
-        let atk_facing = self.fighters[atk_idx].facing as f32;
-        let spark_x = (self.fighters[atk_idx].x + self.fighters[def_idx].x) * 0.5;
-        let spark_y = self.fighters[def_idx].y - self.fighters[def_idx].height() * 0.55;
-
-        // Check Perfect Parry!
         if self.fighters[def_idx].parry_window > 0 {
             let def = &mut self.fighters[def_idx];
             def.parry_window = 0;
+            def.set_action(Action::Idle, 0);
             def.invuln = 14;
-            def.action = Action::Idle;
-            def.action_frame = 0;
+            def.dash_cool = 0;
             def.add_meter(22);
-            self.hitstop = 10;
+            def.say(note::PARRY);
+            if shot.is_none() {
+                // The attacker is left wide open
+                let atk = &mut self.fighters[atk_idx];
+                atk.set_action(Action::Stagger, 0);
+                atk.stun = 26;
+                atk.vx = -push * 3.0;
+            }
+            self.hitstop = 11;
             self.shake = 5;
-            self.sparks.push(Spark {
-                kind: 3,
-                x: spark_x,
-                y: spark_y,
-                life: 18,
-                max_life: 18,
-            });
+            self.spark(3, spark_x, spark_y, 20);
             self.emit("parry");
-            return;
+            return true;
         }
 
-        // Check Guard (holding back while grounded & able to act)
-        let holding_back = if self.fighters[def_idx].facing > 0 {
-            def_input & IN_LEFT != 0
-        } else {
-            def_input & IN_RIGHT != 0
-        };
-        let can_block = self.fighters[def_idx].on_ground()
-            && self.fighters[def_idx].can_act()
-            && holding_back;
+        if self.fighters[def_idx].armor > 0 && !hit.is_super {
+            let def = &mut self.fighters[def_idx];
+            def.armor -= 1;
+            def.hp = (def.hp - hit.dmg / 2).max(1);
+            def.flash = 6;
+            def.say(note::ARMOR);
+            self.hitstop = 5;
+            self.spark(2, spark_x, spark_y, 14);
+            self.emit("armor");
+            return false;
+        }
 
-        if can_block {
-            let chip = if is_super {
-                (base_dmg / 5).max(12)
-            } else if is_heavy {
-                (base_dmg / 8).max(4)
+        if shot.is_none() {
+            self.fighters[atk_idx].cancel_ok = true;
+        }
+
+        if self.guards(def_idx, hit, def_input, from_x) {
+            let chip = if hit.is_super {
+                (hit.dmg / 5).max(4)
+            } else if hit.heavy {
+                (hit.dmg / 9).max(3)
             } else {
                 0
             };
-            {
-                let def = &mut self.fighters[def_idx];
-                def.hp = (def.hp - chip).max(1); // Chip never KOs on standard block
-                def.action = Action::Block;
-                def.action_frame = 0;
-                def.action_total = 12;
-                def.vx = atk_facing * (knock_x * 0.55);
-                def.add_meter(7);
-            }
-            self.fighters[atk_idx].add_meter(5);
-            self.hitstop = if is_heavy { 5 } else { 3 };
-            self.shake = 3;
-            self.sparks.push(Spark {
-                kind: 2,
-                x: spark_x,
-                y: spark_y,
-                life: 12,
-                max_life: 12,
-            });
-            self.emit("block");
-            return;
-        }
-
-        // Direct hit! Combo scaling keeps combos rewarding without infinite 100-0s
-        let next_combo = self.fighters[def_idx].combo_hits.saturating_add(1);
-        let scale_pct = (100 - ((next_combo.saturating_sub(1) as i32) * 12)).max(45);
-        let dmg = (base_dmg * scale_pct / 100).max(10);
-
-        {
             let def = &mut self.fighters[def_idx];
-            def.hp = (def.hp - dmg).max(0);
-            def.combo_hits = next_combo;
-            def.combo_timer = 55;
-            def.last_hit_dmg = dmg;
-            def.flash = 8;
-            def.vx = atk_facing * knock_x;
-            if knock_y < -4.5 || def.hp == 0 {
-                def.vy = knock_y.min(-5.2);
-                def.action = Action::Knockdown;
-                def.stun = stun.max(30);
-            } else {
-                if !def.on_ground() {
-                    def.vy = knock_y.min(-3.8);
-                }
-                def.action = Action::Hitstun;
-                def.stun = stun;
-            }
-            def.action_frame = 0;
-            def.add_meter(if is_heavy { 11 } else { 7 });
-        }
-        self.fighters[atk_idx].add_meter(if is_super { 0 } else if is_heavy { 14 } else { 9 });
-        if atk_idx == 0 {
-            self.score += (dmg as u32) * (next_combo as u32);
+            def.hp = (def.hp - chip).max(1); // A block never knocks out
+            def.set_action(Action::Block, hit.guard);
+            def.low_guard = def_input & IN_DOWN != 0;
+            def.vx = push * (hit.knock_x * 0.7 + 1.2);
+            def.add_meter(4);
+            self.fighters[atk_idx].add_meter(4);
+            self.push_back_at_wall(atk_idx, def_idx, push, shot.is_some());
+            self.hitstop = if hit.heavy { 6 } else { 4 };
+            self.shake = 2;
+            self.spark(2, spark_x, spark_y, 12);
+            self.emit("block");
+            return false;
         }
 
-        self.hitstop = if is_super { 9 } else if is_heavy { 6 } else { 3 };
-        self.shake = if is_super { 11 } else if is_heavy { 7 } else { 3 };
-        self.sparks.push(Spark {
-            kind: if is_super { 5 } else if is_heavy { 1 } else { 0 },
-            x: spark_x,
-            y: spark_y,
-            life: if is_heavy { 16 } else { 11 },
-            max_life: if is_heavy { 16 } else { 11 },
-        });
-        self.emit(if is_super {
+        // A clean hit. Longer combos do less damage per hit.
+        let def = &self.fighters[def_idx];
+        let counter = def.is_attacking() && def.action_frame <= crate::moves::last_active(def.kind, def.action);
+        let punish = (def.is_attacking() && !counter) || def.action == Action::Stagger;
+        let combo = if def.reeling() && def.action != Action::Stagger { def.combo_hits + 1 } else { 1 };
+        let airborne = !def.on_ground();
+        let scale = (100 - (combo as i32 - 1) * 11).max(if hit.is_super { 55 } else { 35 });
+        let mut dmg = hit.dmg * scale / 100;
+        if counter {
+            dmg = dmg * 120 / 100;
+        }
+        let dmg = dmg.max(6);
+
+        let def = &mut self.fighters[def_idx];
+        def.hp = (def.hp - dmg).max(0);
+        def.combo_dmg = if combo > 1 { def.combo_dmg + dmg } else { dmg };
+        def.combo_hits = combo;
+        def.combo_timer = 60;
+        def.last_hit_dmg = dmg;
+        def.flash = 8;
+        def.vx = push * hit.knock_x;
+        def.parry_window = 0;
+        let ko = def.hp == 0;
+        if hit.launch || airborne || ko {
+            let juggle = def.juggle;
+            def.set_action(Action::Knockdown, 0);
+            def.down = false;
+            def.juggle = juggle + 1;
+            def.vy = if ko { hit.knock_y.min(-6.4) } else if hit.launch { hit.knock_y } else { -4.6 };
+        } else {
+            def.set_action(Action::Hitstun, 0);
+            def.juggle = 0;
+            def.stun = hit.stun + if counter { 5 } else { 0 };
+        }
+        def.add_meter(if hit.heavy { 9 } else { 5 });
+        self.fighters[atk_idx].add_meter(if hit.is_super { 0 } else if hit.heavy { 13 } else { 8 });
+        self.fighters[atk_idx].landed = true;
+        self.push_back_at_wall(atk_idx, def_idx, push, shot.is_some());
+        if atk_idx == 0 {
+            self.score += dmg as u32 * combo.min(8) as u32;
+        }
+        if !self.first_hit && self.mode != GameMode::Training {
+            self.first_hit = true;
+            self.fighters[atk_idx].say(note::FIRST_HIT);
+        } else if counter {
+            self.fighters[atk_idx].say(note::COUNTER);
+        } else if punish {
+            self.fighters[atk_idx].say(note::PUNISH);
+        }
+
+        self.hitstop = if hit.is_super { 7 } else if hit.heavy { 8 } else { 5 } + if counter { 3 } else { 0 };
+        self.shake = if hit.is_super { 10 } else if hit.heavy { 7 } else { 2 };
+        let (kind, life) = if counter {
+            (6, 18)
+        } else if hit.is_super {
+            (5, 16)
+        } else if hit.heavy {
+            (1, 16)
+        } else {
+            (0, 12)
+        };
+        self.spark(kind, spark_x, spark_y, life);
+        self.emit(if hit.is_super {
             "hit_super"
-        } else if is_heavy {
+        } else if hit.heavy {
             "hit_heavy"
         } else {
             "hit_light"
         });
+        if counter {
+            self.emit("counter");
+        }
+        false
     }
 
-    fn compute_ai_input(&mut self) -> u32 {
-        let r = self.next_rand() % 100;
-        let p0 = &self.fighters[0];
-        let p1 = &self.fighters[1];
-        let dx = p0.x - p1.x;
-        let dist = dx.abs();
-        let toward = if dx >= 0.0 { IN_RIGHT } else { IN_LEFT };
-        let away = if dx >= 0.0 { IN_LEFT } else { IN_RIGHT };
-        let spec = p1.kind.spec();
-
-        // React to incoming threat (attacks or projectiles) based on difficulty
-        let incoming_proj = self.projectiles.iter().any(|pr| pr.owner == 0 && (pr.x - p1.x).abs() < 120.0);
-        let threat = (p0.is_attacking() && dist < 110.0) || incoming_proj;
-        let block_chance = match self.difficulty {
-            0 => 22,
-            1 => 48,
-            _ => 72,
-        };
-        if threat && r < block_chance {
-            if self.difficulty >= 2 && r < 14 && p1.dash_cool == 0 {
-                return IN_DASH; // Hard AI occasionally perfect-parries!
-            }
-            return away;
-        }
-
-        // Unleash Super when meter is full and opponent is in range
-        if p1.meter >= 100 && (dist < 130.0 || spec.super_projectile) && r < (20 + self.difficulty as u32 * 25) {
-            return IN_SUPER;
-        }
-
-        // Combo follow-up after landing a light hit
-        if p1.action == Action::Light && p1.hit_mask != 0 && self.difficulty >= 1 {
-            return if r < 60 { IN_HEAVY } else { IN_SPECIAL };
-        }
-        if p1.action == Action::Heavy && p1.hit_mask != 0 && self.difficulty >= 2 {
-            return IN_SPECIAL;
-        }
-
-        // Re-plan every few frames for natural human-like pacing
-        if self.ai_timer > 0 {
-            self.ai_timer -= 1;
-        } else {
-            self.ai_timer = match self.difficulty {
-                0 => 26 + (r % 24) as u16,
-                1 => 14 + (r % 16) as u16,
-                _ => 8 + (r % 10) as u16,
-            };
-            self.ai_plan = (r % 5) as u8;
-        }
-
-        let aggro = match self.difficulty {
-            0 => 24,
-            1 => 48,
-            _ => 74,
-        };
-
-        if dist > 175.0 {
-            if spec.special_projectile && p1.special_cool == 0 && r < aggro / 2 {
-                return IN_SPECIAL;
-            }
-            if r < 12 && p1.dash_cool == 0 {
-                return toward | IN_DASH;
-            }
-            return toward;
-        }
-
-        if dist > 84.0 {
-            if p1.special_cool == 0 && r < aggro / 3 {
-                return IN_SPECIAL;
-            }
-            if self.ai_plan == 0 {
-                return toward;
-            }
-            if self.ai_plan == 1 && r < 10 {
-                return toward | IN_UP;
-            }
-            return if self.ai_plan == 2 { away } else { toward };
-        }
-
-        // Close quarters combat
-        if r < aggro {
-            match r % 4 {
-                0 => IN_LIGHT,
-                1 => IN_HEAVY,
-                2 => if p1.special_cool == 0 { IN_SPECIAL } else { IN_LIGHT },
-                _ => toward | IN_LIGHT,
-            }
-        } else if self.ai_plan == 3 {
-            away
-        } else {
-            0
+    /// With the defender against the wall, the attacker is pushed instead.
+    fn push_back_at_wall(&mut self, atk_idx: usize, def_idx: usize, push: f32, is_shot: bool) {
+        let x = self.fighters[def_idx].x;
+        let at_wall = if push > 0.0 { x >= ARENA_RIGHT - 2.0 } else { x <= ARENA_LEFT + 2.0 };
+        if at_wall && !is_shot && self.fighters[atk_idx].action != Action::Super {
+            let v = self.fighters[def_idx].vx;
+            self.fighters[atk_idx].vx = -v * 0.8;
         }
     }
+
+    // --------------------------------------------------------------- training
+
+    fn dummy_input(&mut self, idx: usize) -> u32 {
+        let (me, rival) = (&self.fighters[idx], &self.fighters[1 - idx]);
+        let away = if rival.x >= me.x { IN_LEFT } else { IN_RIGHT };
+        match self.dummy {
+            dummy::CROUCH => IN_DOWN,
+            dummy::JUMP => {
+                if self.frame % 70 < 2 {
+                    IN_UP
+                } else {
+                    0
+                }
+            }
+            dummy::GUARD => {
+                // Guards every attack at the right height, without walking away
+                let near = (rival.x - me.x).abs() < 170.0;
+                let shot = self.projectiles.iter().any(|p| p.owner as usize != idx && (p.x - me.x).abs() < 120.0);
+                if !(rival.is_attacking() && near) && !shot {
+                    return 0;
+                }
+                let low = hit_level(rival) != Level::Over;
+                away | if low { IN_DOWN } else { 0 }
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// How the move a fighter is doing has to be blocked.
+pub(crate) fn hit_level(f: &Fighter) -> Level {
+    for af in f.action_frame..=f.action_total {
+        if let Some(h) = hit_at(f.kind, f.action, af) {
+            return h.level;
+        }
+    }
+    Level::Mid
 }

@@ -1,14 +1,18 @@
 // ============================================================================
-// Shelf-packed RGBA sprite atlas builder for Open Clash (Nearest filtering).
+// Shelf-packed RGBA sprite sheets. Every sprite is trimmed to its pixels and
+// keeps its anchor (the feet of a fighter, the middle of an effect).
 // ============================================================================
 
-import { hex, PixelCanvas, type RGBA } from './pixels';
+import { PixelCanvas } from './pixels';
 
 export interface Frame {
   x: number;
   y: number;
   w: number;
   h: number;
+  /** Anchor, measured from the top left corner of the trimmed sprite. */
+  ax: number;
+  ay: number;
 }
 
 export interface AtlasData {
@@ -18,62 +22,67 @@ export interface AtlasData {
   frames: Map<string, Frame>;
 }
 
-const OUTLINE: RGBA = hex('#0c0a14');
-
-export function fromAscii(rows: string[], pal: Record<string, RGBA>, outline = true): PixelCanvas {
-  const h = rows.length;
-  const w = Math.max(...rows.map((r) => r.length));
-  const pc = new PixelCanvas(w, h);
-  for (let y = 0; y < h; y++) {
-    const row = rows[y];
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      if (ch === '.' || ch === ' ') continue;
-      const c = pal[ch];
-      if (c) pc.set(x, y, c);
-    }
-  }
-  if (outline) pc.outline(OUTLINE);
-  return pc;
+interface Item {
+  name: string;
+  pc: PixelCanvas;
+  // The part with pixels
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  ax: number;
+  ay: number;
 }
 
 export class AtlasBuilder {
-  private items: Array<{ name: string; pc: PixelCanvas }> = [];
+  private items: Item[] = [];
 
-  add(name: string, pc: PixelCanvas): void {
-    this.items.push({ name, pc });
-  }
-
-  addMirrored(name: string, pc: PixelCanvas): void {
-    this.add(name, pc);
-    const m = new PixelCanvas(pc.w, pc.h);
-    m.blit(pc, 0, 0, true);
-    this.add(name + '_l', m);
+  add(name: string, pc: PixelCanvas, ax = pc.w / 2, ay = pc.h / 2): void {
+    let x0 = pc.w;
+    let y0 = pc.h;
+    let x1 = -1;
+    let y1 = -1;
+    const d = pc.data;
+    for (let y = 0, i = 3; y < pc.h; y++) {
+      for (let x = 0; x < pc.w; x++, i += 4) {
+        if (d[i] === 0) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) {
+      x0 = y0 = x1 = y1 = 0;
+    }
+    this.items.push({ name, pc, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, ax: ax - x0, ay: ay - y0 });
   }
 
   build(width = 512): AtlasData {
-    const sorted = [...this.items].sort((a, b) => b.pc.h - a.pc.h || b.pc.w - a.pc.w);
+    const sorted = [...this.items].sort((a, b) => b.h - a.h || b.w - a.w);
     const frames = new Map<string, Frame>();
     let x = 1;
     let y = 1;
-    let shelfH = 0;
+    let shelf = 0;
     for (const it of sorted) {
-      if (x + it.pc.w + 1 > width) {
+      if (x + it.w + 1 > width) {
         x = 1;
-        y += shelfH + 2;
-        shelfH = 0;
+        y += shelf + 2;
+        shelf = 0;
       }
-      frames.set(it.name, { x, y, w: it.pc.w, h: it.pc.h });
-      x += it.pc.w + 2;
-      shelfH = Math.max(shelfH, it.pc.h);
+      frames.set(it.name, { x, y, w: it.w, h: it.h, ax: it.ax, ay: it.ay });
+      x += it.w + 2;
+      shelf = Math.max(shelf, it.h);
     }
-    let height = 1;
-    while (height < y + shelfH + 2) height *= 2;
-    const atlas = new PixelCanvas(width, height);
+    const height = y + shelf + 1;
+    const pixels = new Uint8Array(width * height * 4);
     for (const it of sorted) {
       const f = frames.get(it.name)!;
-      atlas.blit(it.pc, f.x, f.y);
+      for (let row = 0; row < it.h; row++) {
+        const from = ((it.y + row) * it.pc.w + it.x) * 4;
+        pixels.set(it.pc.data.subarray(from, from + it.w * 4), ((f.y + row) * width + f.x) * 4);
+      }
     }
-    return { width, height, pixels: atlas.data, frames };
+    return { width, height, pixels, frames };
   }
 }

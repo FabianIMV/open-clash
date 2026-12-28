@@ -1,0 +1,65 @@
+// ============================================================================
+// A match that is not one: both fighters stand in the arena of the selection
+// screen, and strike a pose when they are chosen.
+// ============================================================================
+
+import { FIGHTERS, STAGES, type FighterView, type MatchView } from '../types';
+
+const POSE_FRAMES = 70;
+
+function standing(kind: number, x: number, facing: number, since: number): FighterView {
+  const posing = since < POSE_FRAMES;
+  return {
+    kind: FIGHTERS[kind].id,
+    x,
+    y: 296,
+    vx: 0,
+    vy: 0,
+    facing,
+    hp: 1,
+    maxHp: 1,
+    meter: 0,
+    action: posing ? 'victory' : 'idle',
+    actionFrame: since,
+    actionTotal: 0,
+    comboHits: 0,
+    comboDmg: 0,
+    comboTimer: 0,
+    lastHitDmg: 0,
+    wins: 0,
+    flash: since < 6 ? 6 - since : 0,
+    invuln: 0,
+    armor: 0,
+    low: 0,
+    down: 0,
+    stun: 0,
+    throwDir: 0,
+    note: 0,
+    noteTimer: 0,
+  };
+}
+
+/** `sinceA` and `sinceB` are frames since each fighter was picked. */
+export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number): MatchView {
+  return {
+    frame,
+    mode: 0,
+    stage: STAGES[stage].id,
+    phase: 'fight',
+    phaseTimer: 0,
+    round: 1,
+    timerSec: 0,
+    hitstop: 0,
+    slowmo: 0,
+    shake: 0,
+    superFreeze: 0,
+    superOwner: 0,
+    banner: '',
+    winner: -1,
+    score: 0,
+    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB)],
+    projectiles: [],
+    sparks: [],
+    events: [],
+  };
+}

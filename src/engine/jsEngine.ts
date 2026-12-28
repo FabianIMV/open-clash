@@ -37,19 +37,28 @@ function readOut(len: number): string {
   return decodeUtf8(new Uint8Array(Engine.memory.buffer, Engine.ce_out_ptr(), len));
 }
 
+/** As the input of a player: the engine's CPU plays it. */
+export const CPU_INPUT = 0xffffffff;
+
 export const clashEngine = {
   version: (): string => readOut(Engine.ce_version()),
-  create: (p1: number, p2: number, stage: number, mode: number, difficulty: number): number => {
+  /** `rung` (arcade ladder) and `seed` make the CPU grow and never repeat itself. */
+  create: (p1: number, p2: number, stage: number, mode: number, difficulty: number, rung = 0, seed = 0): number => {
     const cfgA = (p1 & 0xff) | ((p2 & 0xff) << 8) | ((stage & 0xff) << 16) | ((mode & 0xff) << 24);
-    return Engine.ce_create(cfgA >>> 0, difficulty & 0xff);
+    const cfgB = (difficulty & 0xff) | ((rung & 0xff) << 8) | ((seed & 0xffff) << 16);
+    return Engine.ce_create(cfgA >>> 0, cfgB >>> 0);
   },
   destroy: (handle: number): void => {
     Engine.ce_destroy(handle);
   },
   snapshot: (handle: number): MatchView => JSON.parse(readOut(Engine.ce_snapshot(handle))) as MatchView,
-  step: (handle: number, p1Bits: number, p2Bits = 0xffffffff): MatchView =>
+  step: (handle: number, p1Bits: number, p2Bits = CPU_INPUT): MatchView =>
     JSON.parse(readOut(Engine.ce_step(handle, p1Bits >>> 0, p2Bits >>> 0))) as MatchView,
   setP1Hp: (handle: number, hp: number): void => {
     Engine.ce_set_hp(handle, hp >>> 0);
+  },
+  /** Training: what the rival does (index of DUMMIES). */
+  setDummy: (handle: number, dummy: number): void => {
+    Engine.ce_set_dummy(handle, dummy >>> 0);
   },
 };

@@ -1,30 +1,35 @@
 // ============================================================================
 // End-to-end verification suite for Open Clash:
-//   - Compiled Rust/wasm2js fighting engine across all 6 fighters & 6 worlds
+//   - Compiled Rust/wasm2js fighting engine across all 7 fighters & 7 worlds
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
-//   - Sprite atlas completeness & stage backdrops
-//   - 9 chiptune tracks & 22 SFX WAV synthesis
-//   - App icon assets & bilingual EN/ES i18n coverage
+//   - Every frame a real match asks for exists; portraits, effects and arenas
+//   - 10 chiptune tracks & 30 SFX WAV synthesis
+//   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { clashEngine } from '../src/engine/jsEngine';
 import {
   ALL_BGM,
   ALL_SFX,
+  DUMMIES,
   FIGHTERS,
+  NOTES,
   packInput,
   STAGES,
   type InputState,
   type MatchView,
 } from '../src/game/types';
-import { buildClashAtlas, buildStageBackdrops, type PoseName } from '../src/game/sprites/fightersArt';
+import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, type Look } from '../src/game/sprites/fightersArt';
+import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
+import { paintStage } from '../src/game/sprites/stageArt';
+import type { AtlasData } from '../src/game/sprites/atlas';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
-import { ES, setLang, tr } from '../src/i18n';
+import { ES, langFromLocales, setLang, tr } from '../src/i18n';
 
 let passed = 0;
 let failed = 0;
@@ -65,7 +70,7 @@ function skipIntro(h: number): MatchView {
 
 console.log('=== Open Clash Verification ===\n');
 
-// 1. Engine version & all 6 fighters × 6 stages
+// 1. Engine version & every fighter and stage
 console.log('1. Rust/wasm2js Engine & Roster');
 const ver = clashEngine.version();
 check(`Engine version present (${ver})`, /^open-clash-rust \d+\.\d+\.\d+$/.test(ver), `got "${ver}"`);
@@ -166,8 +171,8 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // Projectile specials (Vesper, Solis, Umbra)
-  for (const idx of [2, 4, 5]) {
+  // Projectile specials (Vesper, Solis, Umbra, Rumbo)
+  for (const idx of [2, 4, 5, 6]) {
     const h = clashEngine.create(idx, 1, idx, 1, 1);
     let v = skipIntro(h);
     v = clashEngine.step(h, inp({ special: true }), 0);
@@ -201,38 +206,93 @@ console.log('\n2. Core Fighting Mechanics');
   clashEngine.destroy(ht);
 }
 
-// 3. Sprite Atlas & Stage Backdrops
-console.log('\n3. Pixel-Art Sprite Atlas & Backdrops');
-const atlas = buildClashAtlas();
-check(`Atlas builds cleanly (${atlas.width}x${atlas.height}, ${atlas.frames.size} frames)`, atlas.width === 512 && atlas.height <= 1024);
-const poses: PoseName[] = [
-  'idle0',
-  'idle1',
-  'walk0',
-  'walk1',
-  'crouch',
-  'jump',
-  'block',
-  'light',
-  'heavy',
-  'special',
-  'super',
-  'hit',
-  'ko',
-  'win',
-];
-let missingFrames = 0;
-for (const f of FIGHTERS) {
-  if (!atlas.frames.has(`portrait_${f.id}`)) missingFrames++;
-  for (const pose of poses) {
-    if (!atlas.frames.has(`f_${f.id}_${pose}`)) missingFrames++;
-    if (!atlas.frames.has(`f_${f.id}_${pose}_l`)) missingFrames++;
+{
+  // Throws beat blocking, sweeps knock down, training dummies obey
+  const h = clashEngine.create(0, 1, 0, 1, 1);
+  let v = skipIntro(h);
+  for (let i = 0; i < 80 && v.fighters[1].x - v.fighters[0].x > 42; i++) v = clashEngine.step(h, inp({ right: true }), 0);
+  const hp = v.fighters[1].hp;
+  let thrown = false;
+  for (let i = 0; i < 45; i++) {
+    v = clashEngine.step(h, i < 3 ? inp({ right: true, heavy: true }) : 0, inp({ right: true }));
+    if (v.fighters[1].action === 'thrown') thrown = true;
   }
-}
-check(`All 6 fighters × 14 mirrored poses + 6 portraits present`, missingFrames === 0, `missing=${missingFrames}`);
+  check(`Throw beats a held block (${hp} -> ${v.fighters[1].hp})`, thrown && v.fighters[1].hp < hp);
+  clashEngine.destroy(h);
 
-const bgs = buildStageBackdrops();
-check(`All 6 stage parallax backdrops built`, bgs.length === STAGES.length && STAGES.every((s) => bgs.some((b) => b.name === `bg_${s.id}`)));
+  const s = clashEngine.create(0, 1, 0, 1, 1);
+  v = skipIntro(s);
+  for (let i = 0; i < 80 && v.fighters[1].x - v.fighters[0].x > 52; i++) v = clashEngine.step(s, inp({ right: true }), 0);
+  let floored = false;
+  for (let i = 0; i < 50; i++) {
+    v = clashEngine.step(s, i < 4 ? inp({ down: true, heavy: true }) : 0, 0);
+    if (v.fighters[1].action === 'knockdown') floored = true;
+  }
+  check('Down + Heavy sweeps the rival to the floor', floored);
+  clashEngine.destroy(s);
+
+  const t = clashEngine.create(0, 1, 0, 3, 1);
+  clashEngine.setDummy(t, 1);
+  for (let i = 0; i < 20; i++) v = clashEngine.step(t, 0, 0xffffffff);
+  check('Training dummy crouches when told to', v.fighters[1].action === 'crouch');
+  clashEngine.destroy(t);
+}
+
+// 3. Sprites, effects & arenas
+console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
+{
+  const sheets = new Map<string, AtlasData>();
+  let worst = 0;
+  for (const f of FIGHTERS) {
+    for (const look of [0, 1] as Look[]) {
+      const job = new FighterSheetJob(f.id, look);
+      const t0 = performance.now();
+      let sheet: AtlasData | null = null;
+      while (!sheet) sheet = job.step(1000);
+      worst = Math.max(worst, performance.now() - t0);
+      sheets.set(`${f.id}${look}`, sheet);
+    }
+  }
+  check(
+    `All ${FIGHTERS.length} fighters × 2 looks × ${FRAME_NAMES.length} frames paint (slowest ${worst.toFixed(0)} ms)`,
+    [...sheets.values()].every((s) => FRAME_NAMES.every((n) => s.frames.has(n)) && s.height <= 2048)
+  );
+
+  // Whatever happens in a match, there is a frame for it
+  const missing = new Set<string>();
+  const actions = new Set<string>();
+  const events = new Set<string>();
+  for (const f of FIGHTERS) {
+    for (let r = 1; r <= 2; r++) {
+      const h = clashEngine.create(f.index, (f.index + r) % FIGHTERS.length, f.homeStage, 1, 2, 0, 7 * r + f.index);
+      let v = clashEngine.snapshot(h);
+      for (let k = 0; k < 6000 && v.phase !== 'match_end'; k++) {
+        v = clashEngine.step(h, 0xffffffff, 0xffffffff);
+        for (const e of v.events) events.add(e);
+        for (const g of v.fighters) {
+          actions.add(g.action);
+          const name = frameOf(g, k);
+          if (!sheets.get(`${g.kind}0`)!.frames.has(name)) missing.add(`${g.kind}:${name}`);
+        }
+      }
+      clashEngine.destroy(h);
+    }
+  }
+  check(`14 CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15, [...missing].join(', '));
+  check('The engine only asks for sounds that exist', [...events].every((e) => (ALL_SFX as string[]).includes(e)), [...events].join(', '));
+
+  const solid = (px: Uint8Array) => px.some((v, i) => i % 4 === 3 && v > 0);
+  check('Portraits of both looks', FIGHTERS.every((f) => solid(paintPortrait(f.id, 0).data) && solid(paintPortrait(f.id, 1, true).data)));
+  const fx = buildFxAtlas();
+  check(`Effects atlas (${fx.frames.size} frames)`, Object.entries(FX_FRAMES).every(([name, n]) => n > 0 && [...fx.frames.keys()].some((k) => k.startsWith(name))));
+  check(
+    `All ${STAGES.length} arenas paint their four layers`,
+    STAGES.every((s) => {
+      const art = paintStage(s.id);
+      return [art.sky, art.far, art.mid, art.floor].every((l) => solid(l.data));
+    })
+  );
+}
 
 // 4. Chiptune Music & WAV SFX
 console.log('\n4. Chiptune Soundtrack & SFX');
@@ -270,26 +330,34 @@ const missingAssets = requiredAssets.filter((f) => {
   const p = join(process.cwd(), 'assets', f);
   return !existsSync(p) || statSync(p).size < 200;
 });
-check(`All 6 app icon PNGs present in assets/`, missingAssets.length === 0, `missing: ${missingAssets.join(', ')}`);
+check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missing: ${missingAssets.join(', ')}`);
 
-const missingEs: string[] = [];
-for (const f of FIGHTERS) {
-  for (const s of [f.title, f.style, f.specialName, f.superName]) {
-    if (!ES[s]) missingEs.push(s);
-  }
+// Every text the player can read: rosters, engine banners, and each tr('...')
+// or `name`/`label` that the menus and the HUD pass on
+const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES]);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.quote, f.ending]) texts.add(s);
+for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
+const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
+for (const file of files) {
+  const code = readFileSync(file, 'utf8');
+  for (const call of code.matchAll(/\btr\(([^()]*)\)/g)) for (const lit of call[1].matchAll(/'([^']+)'/g)) texts.add(lit[1]);
+  for (const m of code.matchAll(/\b(?:name|sub)(?:=|: )['"]([^'"]+)['"]/g)) texts.add(m[1]);
 }
-for (const st of STAGES) {
-  for (const s of [st.name, st.subtitle]) {
-    if (!ES[s]) missingEs.push(s);
-  }
-}
+const engineSrc = readFileSync('rust/clash-engine/src/sim.rs', 'utf8');
+for (const m of engineSrc.matchAll(/"([A-Z][A-Z0-9 .!-]{3,})"/g)) texts.add(m[1]);
+for (const notText of ['survival', 'versus', 'arcade', 'training']) texts.delete(notText); // Compared, not shown
+
 setLang('es');
+const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);
 const dynOk =
-  tr('4 HITS!') === '¡4 GOLPES!' &&
-  tr('SUPER 75%') === 'SÚPER 75%' &&
-  tr('STAGE 3/6') === 'COMBATE 3/6';
+  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2';
 setLang('en');
-check(`All fighter & stage labels translated to ES + dynamic templates work`, missingEs.length === 0 && dynOk, missingEs.join(', '));
+check(`All ${texts.size} texts translated to ES`, missingEs.length === 0, missingEs.join(' | '));
+check('Texts with numbers are translated', dynOk);
+check(
+  'First language comes from the phone',
+  langFromLocales([() => ['es-CL', 'en']]) === 'es' && langFromLocales([() => 'en-US']) === 'en' && langFromLocales([() => { throw new Error('no'); }, () => 'es_MX']) === 'es' && langFromLocales([]) === 'en'
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);
