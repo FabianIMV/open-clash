@@ -1,0 +1,252 @@
+// ============================================================================
+// Projectiles, pillars, sparks and dust, painted pixel by pixel.
+// ============================================================================
+
+import { AtlasBuilder, type AtlasData } from './atlas';
+import { hash2, hex, mix, PixelCanvas, type RGBA } from './pixels';
+
+type Brush = (x: number, y: number) => RGBA | null;
+
+/** Paints a square of `w` x `h` around its middle. */
+function paint(w: number, h: number, brush: Brush): PixelCanvas {
+  const pc = new PixelCanvas(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = brush(x - w / 2 + 0.5, y - h / 2 + 0.5);
+      if (c) pc.set(x, y, c);
+    }
+  }
+  return pc;
+}
+
+const W = hex('#ffffff');
+const INK = hex('#15102a');
+const TAU = Math.PI * 2;
+
+/** Color by steps: `t` 0 is the core, 1 the edge. */
+function steps(t: number, colors: RGBA[]): RGBA | null {
+  if (t < 0 || t >= 1) return null;
+  return colors[Math.floor(t * colors.length)];
+}
+
+export const FX_FRAMES: Record<string, number> = {
+  pulse: 2,
+  orb: 3,
+  gear: 4,
+  tide: 3,
+  eclipse: 3,
+  pillar: 3,
+  well: 4,
+  boomerang: 4,
+  lava: 3,
+  hit: 5,
+  heavy: 5,
+  counter: 5,
+  block: 5,
+  parry: 6,
+  dust: 5,
+  super: 6,
+};
+
+function star(size: number, n: number, points: number, colors: RGBA[], turn: number): PixelCanvas {
+  const t = n / (FX_FRAMES.hit - 1);
+  const out = size * (0.45 + t * 0.55);
+  const hole = Math.max(0, (t - 0.35) * 1.5) * size * 0.8;
+  return paint(size * 2 + 2, size * 2 + 2, (x, y) => {
+    const d = Math.hypot(x, y);
+    const a = Math.atan2(y, x) + turn;
+    const k = Math.abs(((a / TAU) * points + 100) % 1 - 0.5) * 2; // 1 at a point
+    const long = (Math.floor((a / TAU) * points + 100.5) % 2 === 0 ? 1 : 0.62) * out;
+    const r = long * (0.22 + 0.78 * Math.pow(k, 1.7)) * (1 - t * 0.25);
+    if (d > r || d < hole * (0.4 + 0.6 * k)) return null;
+    return steps(d / r + t * 0.35, colors) ?? colors[colors.length - 1];
+  });
+}
+
+export function buildFxAtlas(): AtlasData {
+  const ab = new AtlasBuilder();
+  // Whatever stands on the ground is anchored by its base
+  const standing = ['tide', 'pillar', 'lava', 'dust'];
+  const each = (name: string, brush: (n: number) => PixelCanvas) => {
+    for (let n = 0; n < FX_FRAMES[name]; n++) {
+      const pc = brush(n);
+      ab.add(`${name}${n}`, pc, pc.w / 2, standing.includes(name) ? pc.h : pc.h / 2);
+    }
+  };
+  const cyan = [W, hex('#c9fbff'), hex('#5ee7ff'), hex('#1ea7d8')];
+  const gold = [W, hex('#fff6b8'), hex('#ffd83d'), hex('#ff9a1f')];
+  const fire = [W, hex('#fff3a3'), hex('#ffb52e'), hex('#f2541b'), hex('#a11d1d')];
+  const violet = [W, hex('#e7d4ff'), hex('#b07bff'), hex('#6b3fd1')];
+
+  // Neon blade: a crescent that leaves a tail
+  each('pulse', (n) =>
+    paint(34, 18, (x, y) => {
+      const d = Math.hypot(x - 6, y * 1.25);
+      const e = Math.hypot(x - 0.5, y * 1.1);
+      if (d < 9.5 && e > 7) return steps((9.5 - d) / 7, [cyan[2], cyan[1], W, W]);
+      if (x < 9 && Math.abs(y) < 1.6 + (x + 17) * 0.06 && (Math.floor(x) + n * 2) % 5 < 3 && x > -16) return cyan[Math.abs(y) < 1 ? 1 : 3];
+      return null;
+    })
+  );
+  // A small sun
+  each('orb', (n) =>
+    paint(30, 30, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x) + n * 0.26;
+      const ray = 9 + 5 * Math.pow(Math.abs(Math.cos(a * 4)), 6);
+      if (d < 8.5) return steps(Math.hypot(x + 2, y + 2) / 11, gold);
+      return d < ray ? gold[d < 11 ? 2 : 3] : null;
+    })
+  );
+  each('gear', (n) =>
+    paint(30, 30, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x) + n * (TAU / 32);
+      const tooth = Math.cos(a * 8) > 0.05 ? 13.5 : 10;
+      if (d > tooth) return null;
+      if (d > tooth - 1.4) return INK;
+      if (d < 3) return hex('#ff3d63');
+      if (d < 4.4) return INK;
+      if (d < 7.6 && Math.cos(a * 4) < 0.2) return hex('#2a1f63');
+      return x + y < -4 ? violet[1] : x + y < 7 ? violet[2] : violet[3];
+    })
+  );
+  // A wall of water that curls forward
+  const sea = [hex('#f2fffb'), hex('#9ff5e6'), hex('#37cfc0'), hex('#138f9c'), hex('#0c5a78')];
+  each('tide', (n) =>
+    paint(48, 54, (x, y) => {
+      const v = (27 - y) / 54; // 0 floor, 1 top
+      const back = -18 + v * v * 20 + Math.sin(v * 9 + n * 2) * 1.4;
+      const face = 8 + Math.sin(v * Math.PI) * -6 + Math.pow(v, 3) * 22;
+      if (v > 0.97) return null;
+      if (x > back && x < face) {
+        const k = (x - back) / (face - back);
+        if (k > 0.86 || v > 0.9) return sea[0];
+        if ((Math.floor(y + n * 3 + x * 0.6) % 9 + 9) % 9 < 2) return sea[1];
+        return k > 0.6 ? sea[2] : k > 0.28 ? sea[3] : sea[4];
+      }
+      // The crest falls over
+      const cx = 15;
+      const cy = -16;
+      const d = Math.hypot(x - cx, (y - cy) * 1.1);
+      if (d < 8.5 && d > 5 && x > 8) return sea[d > 7 ? 0 : 1];
+      if (hash2(Math.floor(x / 2), Math.floor(y / 2), n + 3) > 0.93 && x > 6 && y > -22 && y < 6) return sea[0];
+      return null;
+    })
+  );
+  each('eclipse', (n) =>
+    paint(52, 52, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x);
+      const flare = 19 + Math.sin(a * 6 + n * 2.1) * 2.6 + Math.sin(a * 11 - n * 1.7) * 2;
+      if (d < 13) return x + y < -11 && d > 10.5 ? hex('#4b2a7a') : hex('#120a24');
+      if (d < 15) return W;
+      if (d < 17.5) return gold[1];
+      if (d < flare) return gold[2];
+      return d < flare + 2.4 ? gold[3] : null;
+    })
+  );
+  // Light from the sky
+  each('pillar', (n) =>
+    paint(34, 64, (x, y) => {
+      const foot = Math.max(0, y - 25) * 0.55;
+      const w = 10 + Math.sin(y * 0.35 + n * 2.1) * 1.6 + foot;
+      const d = Math.abs(x) / w;
+      if (d < 1) return steps(d, [W, W, gold[1], gold[2], gold[3]]);
+      if (hash2(x + 40, Math.floor((y + n * 5) / 3), 7) > 0.92 && d < 1.7) return gold[1];
+      return null;
+    })
+  );
+  each('well', (n) =>
+    paint(50, 50, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x);
+      if (d < 8) return hex('#0a0616');
+      if (d < 9.6) return W;
+      const swirl = Math.sin(a * 3 + d * 0.42 - (n * TAU) / 4);
+      if (d > 24) return null;
+      if (swirl > 0.35 + d * 0.014) return d < 14 ? violet[1] : d < 19 ? violet[2] : violet[3];
+      return d < 17 && swirl > -0.3 ? hex('#251650') : null;
+    })
+  );
+  each('boomerang', (n) => {
+    const at = (n * TAU) / 4;
+    return paint(24, 24, (x, y) => {
+      const rx = x * Math.cos(at) + y * Math.sin(at);
+      const ry = -x * Math.sin(at) + y * Math.cos(at);
+      // Two arms at a right angle
+      const u = rx + 3;
+      const v = ry + 3;
+      const arm = (p: number, q: number) => p > -2.6 && p < 11 && Math.abs(q) < 2.9 - Math.max(0, p) * 0.1;
+      if (!arm(u, v) && !arm(v, u)) return null;
+      const rim = !(arm(u + 1, v) || arm(v, u + 1)) || !(arm(u - 1, v) || arm(v, u - 1)) || !(arm(u, v + 1) || arm(v + 1, u)) || !(arm(u, v - 1) || arm(v - 1, u));
+      if (rim) return INK;
+      const tip = Math.max(u, v);
+      return tip > 7 ? W : tip > 4.5 ? hex('#ffd34d') : hex('#ff7051');
+    });
+  });
+  each('lava', (n) =>
+    paint(40, 70, (x, y) => {
+      const v = (35 - y) / 70;
+      const w = 11 + (1 - v) * (1 - v) * 7 + Math.sin(y * 0.3 + n * 2) * 2 - Math.pow(v, 5) * 9;
+      const d = Math.abs(x + Math.sin(y * 0.16 + n) * 1.6) / w;
+      if (d < 1) return steps(Math.min(0.99, d * 0.9 + v * 0.14), fire);
+      if (hash2(Math.floor(x / 2) + 30, Math.floor((y + n * 7) / 2), 5) > 0.94 && d < 1.9) return fire[2];
+      return null;
+    })
+  );
+
+  each('hit', (n) => star(15, n, 8, gold, 0.2));
+  each('heavy', (n) => star(23, n, 10, [W, W, hex('#fff0a0'), hex('#ffb02e'), hex('#f2541b')], 0.1));
+  each('counter', (n) => star(27, n, 8, [W, hex('#ffe3ea'), hex('#ff5f86'), hex('#d81e4f')], 0.39));
+  each('block', (n) => {
+    const t = n / 4;
+    return paint(34, 40, (x, y) => {
+      const d = Math.hypot(x + 10, y * 0.8);
+      const r = 12 + t * 7;
+      if (d < r && d > r - 4 * (1 - t) - 1 && x > -4) return d > r - 1.5 ? W : mix(hex('#38a8ff'), W, 0.3);
+      if (Math.abs(x) < 1.2 + (1 - t) * 1.5 && Math.abs(y) < (1 - t) * 9) return W;
+      return null;
+    });
+  });
+  each('parry', (n) => {
+    const t = n / 5;
+    return paint(72, 72, (x, y) => {
+      const d = Math.hypot(x, y);
+      const r = 10 + t * 24;
+      if (Math.abs(d - r) < 2.6 * (1 - t) + 0.6) return Math.abs(d - r) < 1 ? W : cyan[1];
+      const thin = (1 - t) * 4;
+      if ((Math.abs(x) < thin * (1 - Math.abs(y) / 34) || Math.abs(y) < thin * (1 - Math.abs(x) / 34)) && d < 34) return W;
+      const diag = Math.min(Math.abs(x - y), Math.abs(x + y));
+      if (diag < thin * 0.5 && d < 18) return cyan[2];
+      return null;
+    });
+  });
+  each('dust', (n) => {
+    const t = n / 4;
+    return paint(44, 20, (x, y) => {
+      for (let k = 0; k < 6; k++) {
+        const s = k % 2 ? 1 : -1;
+        const px = s * (3 + k * 1.6 + t * (7 + k * 1.3));
+        const py = 7 - t * (2 + k) - (k % 3);
+        const r = (4 - k * 0.3) * (1 - t * 0.75);
+        const d = Math.hypot(x - px, y - py);
+        if (d < r) return d < r * 0.6 && y < py ? hex('#ffffff', 220) : hex('#cfd3e6', 200);
+      }
+      return null;
+    });
+  });
+  each('super', (n) => {
+    const t = n / 5;
+    return paint(100, 100, (x, y) => {
+      const d = Math.hypot(x, y);
+      const r = 8 + t * 40;
+      const a = Math.atan2(y, x);
+      if (Math.abs(d - r) < 5 * (1 - t) + 0.8) return Math.abs(d - r) < 2 * (1 - t) + 0.5 ? W : gold[2];
+      const ray = Math.abs(((a / TAU) * 12 + 100) % 1 - 0.5) * 2;
+      if (ray > 0.86 + t * 0.12 && d > r * 0.5 && d < r * 1.18) return gold[1];
+      return null;
+    });
+  });
+  return ab.build(512);
+}

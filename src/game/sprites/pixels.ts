@@ -79,7 +79,23 @@ export class PixelCanvas {
   }
 
   rect(x: number, y: number, w: number, h: number, c: RGBA): void {
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) this.set(xx, yy, c);
+    const x0 = Math.max(0, Math.round(x));
+    const y0 = Math.max(0, Math.round(y));
+    const x1 = Math.min(this.w, Math.round(x + w));
+    const y1 = Math.min(this.h, Math.round(y + h));
+    if (c[3] < 255) {
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) this.set(xx, yy, c);
+      return;
+    }
+    const d = this.data;
+    for (let yy = y0; yy < y1; yy++) {
+      for (let xx = x0, i = (yy * this.w + x0) * 4; xx < x1; xx++, i += 4) {
+        d[i] = c[0];
+        d[i + 1] = c[1];
+        d[i + 2] = c[2];
+        d[i + 3] = 255;
+      }
+    }
   }
 
   blit(src: PixelCanvas, dx: number, dy: number, flip = false): void {

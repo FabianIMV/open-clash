@@ -1,271 +1,201 @@
 // ============================================================================
-// Fighter, Opponent, and World/Stage Selection Screen.
+// Fighter, rival and world selection. The canvas behind shows the choice live,
+// so this only draws the panels, the tabs and the strip of tiles.
 // ============================================================================
 
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
-import { FIGHTERS, STAGES, type GameModeId, type SaveProgress } from '../game/types';
+import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
+import { Btn, C, Face, styles as kit, Txt } from './kit';
+
+export interface Picks {
+  p1: number;
+  p2: number;
+  stage: number;
+}
 
 interface Props {
   mode: GameModeId;
   progress: SaveProgress;
+  insets: EdgeInsets;
+  width: number;
+  picks: Picks;
+  onPick: (p: Picks, changed: 'p1' | 'p2' | 'stage') => void;
   onBack: () => void;
-  onStartMatch: (p1: number, p2: number, stage: number) => void;
+  onStart: () => void;
 }
 
-export const SelectScreen: React.FC<Props> = ({ mode, progress, onBack, onStartMatch }) => {
-  const [p1, setP1] = useState(0);
-  const [p2, setP2] = useState(1);
-  const [stage, setStage] = useState(0);
+/** Height of the strip of tiles: the canvas leaves this part free. */
+export const STRIP_H = 104;
 
-  const f1 = FIGHTERS[p1];
-  const needsOpp = mode === 'versus' || mode === 'training';
-  const umbraLocked = !progress.umbraUnlocked && mode !== 'training';
+type Slot = 'p1' | 'p2' | 'stage';
 
-  const handleStart = () => {
-    const opp = needsOpp ? p2 : (p1 + 1) % 5;
-    const st = needsOpp ? stage : FIGHTERS[opp].homeStage;
-    onStartMatch(p1, opp, st);
+const Stat: React.FC<{ name: string; value: number; color: string }> = ({ name, value, color }) => (
+  <View style={styles.stat}>
+    <Txt size={6.5} color={C.soft} style={{ width: 72 }}>
+      {tr(name)}
+    </Txt>
+    {[1, 2, 3, 4, 5].map((i) => (
+      <View key={i} style={[styles.pip, { backgroundColor: i <= value ? color : '#2b2f55' }]} />
+    ))}
+  </View>
+);
+
+const Info: React.FC<{ f: FighterMeta }> = ({ f }) => (
+  <View style={[kit.panel, styles.info]} pointerEvents="none">
+    <Txt size={14} color={f.accent}>
+      {f.name}
+    </Txt>
+    <Txt size={7} style={{ marginBottom: 7 }}>
+      {tr(f.title)}
+    </Txt>
+    <Stat name="POWER" value={f.power} color="#ff7a5c" />
+    <Stat name="SPEED" value={f.speed} color={C.blue} />
+    <Stat name="REACH" value={f.reach} color={C.green} />
+    <View style={{ height: 5 }} />
+    <Txt size={6.5} color="#d9bcff">{`X   ${tr(f.specialName)}`}</Txt>
+    <Txt size={6.5} color="#d9bcff">{`▼X  ${tr(f.skillName)}`}</Txt>
+    <Txt size={6.5} color={C.gold}>{`★   ${tr(f.superName)}`}</Txt>
+  </View>
+);
+
+export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, picks, onPick, onBack, onStart }) => {
+  const [slot, setSlot] = useState<Slot>('p1');
+  const pickRival = mode === 'versus' || mode === 'training';
+  const locked = (f: FighterMeta) => Boolean(f.boss) && !progress.umbraUnlocked && mode !== 'training';
+  const [hint, setHint] = useState(false);
+  const side = Math.max(insets.left, insets.right, 12);
+  const tile = Math.min(58, (width - side * 2 - 7 * 7) / 8);
+
+  const choose = (i: number) => {
+    if (slot === 'stage') return onPick({ ...picks, stage: i }, 'stage');
+    if (slot === 'p1' && locked(FIGHTERS[i])) return setHint(true);
+    setHint(false);
+    onPick({ ...picks, [slot]: i }, slot);
+  };
+  const random = () => {
+    const open = FIGHTERS.filter((f) => slot !== 'p1' || !locked(f));
+    choose(slot === 'stage' ? Math.floor(Math.random() * STAGES.length) : open[Math.floor(Math.random() * open.length)].index);
   };
 
+  const tabs: Array<[Slot, string, string]> = pickRival
+    ? [
+        ['p1', 'YOU', FIGHTERS[picks.p1].name],
+        ['p2', 'RIVAL', FIGHTERS[picks.p2].name],
+        ['stage', 'WORLD', tr(STAGES[picks.stage].name)],
+      ]
+    : [];
+
   return (
-    <View style={styles.root}>
+    <View style={[kit.cover, { paddingHorizontal: side, paddingTop: Math.max(insets.top, 10) }]}>
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={onBack}>
-          <Text style={styles.backTxt}>◀ {tr('BACK')}</Text>
-        </Pressable>
-        <Text style={styles.title}>{tr('SELECT FIGHTER')} • {tr(mode === 'versus' ? 'VERSUS CPU' : mode.toUpperCase())}</Text>
-        <Pressable style={styles.startBtn} onPress={handleStart}>
-          <Text style={styles.startTxt}>{tr('START')} ▶</Text>
-        </Pressable>
+        <Btn label={`◀ ${tr('BACK')}`} onPress={onBack} />
+        <View style={[kit.panel, styles.title]}>
+          <Txt size={9} color={C.cream}>
+            {tr(mode === 'versus' ? 'VERSUS CPU' : mode.toUpperCase())}
+          </Txt>
+        </View>
+        <Btn label={`${tr('START')} ▶`} color={C.gold} dark size={11} onPress={onStart} />
       </View>
 
-      <View style={styles.body}>
-        {/* Roster Grid */}
-        <View style={styles.rosterCol}>
-          <View style={styles.grid}>
+      <View style={styles.middle} pointerEvents="none">
+        <Info f={FIGHTERS[picks.p1]} />
+        {pickRival && <Info f={FIGHTERS[picks.p2]} />}
+      </View>
+
+      <View style={[styles.strip, { height: STRIP_H + insets.bottom * 0.5, left: 0, right: 0, paddingHorizontal: side }]}>
+        <View style={styles.tabs}>
+          {pickRival ? (
+            tabs.map(([id, name, value]) => (
+              <Pressable key={id} accessibilityRole="tab" accessibilityLabel={`${tr(name)}: ${value}`} onPress={() => setSlot(id)} hitSlop={4} style={[styles.tab, slot === id && styles.tabOn]}>
+                <Txt size={7} color={slot === id ? C.ink : C.soft}>
+                  {tr(name)}
+                </Txt>
+                <Txt size={7} color={slot === id ? '#7a2a10' : C.text}>
+                  {value}
+                </Txt>
+              </Pressable>
+            ))
+          ) : (
+            <Txt size={8} color={hint ? C.red : C.cream}>
+              {hint ? tr('Clear the arcade to play as Umbra') : tr('SELECT FIGHTER')}
+            </Txt>
+          )}
+        </View>
+        {pickRival && hint && (
+          <Txt size={7} color={C.red} style={{ textAlign: 'center' }}>
+            {tr('Clear the arcade to play as Umbra')}
+          </Txt>
+        )}
+        {slot === 'stage' ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
+            {STAGES.map((s) => (
+              <Pressable
+                key={s.id}
+                accessibilityRole="button"
+                accessibilityLabel={tr(s.name)}
+                onPress={() => choose(s.index)}
+                style={[styles.world, { borderColor: picks.stage === s.index ? C.gold : C.ink, backgroundColor: s.accent }]}
+              >
+                <Txt size={7} color={C.ink}>
+                  {s.code}
+                </Txt>
+                <Txt size={7} color={C.ink}>
+                  {tr(s.name)}
+                </Txt>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.tiles}>
             {FIGHTERS.map((f) => {
-              const locked = f.boss && umbraLocked;
-              const selected = p1 === f.index;
+              const no = slot === 'p1' && locked(f);
+              const mine = picks[slot] === f.index;
               return (
                 <Pressable
                   key={f.id}
-                  style={[
-                    styles.card,
-                    { borderColor: selected ? f.accent : '#334155', backgroundColor: selected ? '#1e293b' : '#0f172a' },
-                    locked && styles.cardLocked,
-                  ]}
-                  onPress={() => {
-                    if (!locked) setP1(f.index);
-                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={no ? `${f.name}, ${tr('LOCKED')}` : f.name}
+                  onPress={() => choose(f.index)}
+                  style={[styles.tile, { borderColor: mine ? C.gold : C.ink }, mine && styles.tileOn]}
                 >
-                  <View style={[styles.swatch, { backgroundColor: f.accent }]} />
-                  <Text style={styles.cardName}>{locked ? '🔒 UMBRA' : f.name}</Text>
-                  <Text style={styles.cardSub}>{tr(f.title)}</Text>
+                  <Face id={f.id} size={tile} dim={no} />
+                  {no && (
+                    <View style={[kit.cover, styles.lock]} pointerEvents="none">
+                      <Txt size={14}>🔒</Txt>
+                    </View>
+                  )}
                 </Pressable>
               );
             })}
+            <Pressable accessibilityRole="button" accessibilityLabel={tr('RANDOM')} onPress={random} style={[styles.tile, { borderColor: C.ink, backgroundColor: '#2c3270', width: tile + 6, height: tile + 6, alignItems: 'center', justifyContent: 'center' }]}>
+              <Txt size={20} color={C.gold}>
+                ?
+              </Txt>
+            </Pressable>
           </View>
-
-          {needsOpp && (
-            <View style={styles.extraRow}>
-              <Pressable style={styles.pickerChip} onPress={() => setP2((p2 + 1) % FIGHTERS.length)}>
-                <Text style={styles.pickerLabel}>{tr('SELECT OPPONENT')}:</Text>
-                <Text style={[styles.pickerVal, { color: FIGHTERS[p2].accent }]}>{FIGHTERS[p2].name}</Text>
-              </Pressable>
-              <Pressable style={styles.pickerChip} onPress={() => setStage((stage + 1) % STAGES.length)}>
-                <Text style={styles.pickerLabel}>{tr('SELECT WORLD')}:</Text>
-                <Text style={[styles.pickerVal, { color: STAGES[stage].accent }]}>{STAGES[stage].code} {tr(STAGES[stage].name)}</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-
-        {/* Selected Fighter Details */}
-        <View style={[styles.detailBox, { borderColor: f1.accent }]}>
-          <Text style={[styles.detailName, { color: f1.accent }]}>{f1.name}</Text>
-          <Text style={styles.detailTitle}>{tr(f1.title)} • {tr(f1.style)}</Text>
-          <View style={styles.statLine}>
-            <Text style={styles.statKey}>PWR</Text>
-            <Text style={styles.statBars}>{'█'.repeat(f1.power)}{'░'.repeat(5 - f1.power)}</Text>
-          </View>
-          <View style={styles.statLine}>
-            <Text style={styles.statKey}>SPD</Text>
-            <Text style={styles.statBars}>{'█'.repeat(f1.speed)}{'░'.repeat(5 - f1.speed)}</Text>
-          </View>
-          <View style={styles.statLine}>
-            <Text style={styles.statKey}>RCH</Text>
-            <Text style={styles.statBars}>{'█'.repeat(f1.reach)}{'░'.repeat(5 - f1.reach)}</Text>
-          </View>
-          <View style={styles.moveBox}>
-            <Text style={styles.moveLabel}>X {tr('SPECIAL')}: {tr(f1.specialName)}</Text>
-            <Text style={styles.moveLabel}>★ {tr('SUPER')}: {tr(f1.superName)}</Text>
-          </View>
-          {umbraLocked && <Text style={styles.unlockHint}>🔒 {tr('LOCKED — BEAT ARCADE')}</Text>}
-        </View>
+        )}
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  root: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(7, 10, 24, 0.94)',
-    padding: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  backBtn: {
-    backgroundColor: '#1e293b',
-    borderWidth: 1.5,
-    borderColor: '#64748b',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  backTxt: {
-    color: '#e2e8f0',
-    fontSize: 8.5,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  title: {
-    color: '#fef08a',
-    fontSize: 11,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  startBtn: {
-    backgroundColor: '#eab308',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  startTxt: {
-    color: '#0f172a',
-    fontSize: 9,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  body: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: 14,
-  },
-  rosterCol: {
-    flex: 1.5,
-    justifyContent: 'space-between',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  card: {
-    width: '31%',
-    borderWidth: 2,
-    borderRadius: 10,
-    padding: 9,
-  },
-  cardLocked: {
-    opacity: 0.48,
-  },
-  swatch: {
-    width: '100%',
-    height: 6,
-    borderRadius: 3,
-    marginBottom: 6,
-  },
-  cardName: {
-    color: '#ffffff',
-    fontSize: 8.5,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  cardSub: {
-    color: '#94a3b8',
-    fontSize: 6.5,
-    fontFamily: 'PressStart2P_400Regular',
-    marginTop: 4,
-  },
-  extraRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  pickerChip: {
-    flex: 1,
-    backgroundColor: '#111827',
-    borderWidth: 1.5,
-    borderColor: '#475569',
-    borderRadius: 8,
-    padding: 8,
-  },
-  pickerLabel: {
-    color: '#94a3b8',
-    fontSize: 6.5,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  pickerVal: {
-    fontSize: 8,
-    fontFamily: 'PressStart2P_400Regular',
-    marginTop: 4,
-  },
-  detailBox: {
-    flex: 1,
-    backgroundColor: '#0f172a',
-    borderWidth: 2,
-    borderRadius: 12,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  detailName: {
-    fontSize: 16,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  detailTitle: {
-    color: '#cbd5e1',
-    fontSize: 7.5,
-    fontFamily: 'PressStart2P_400Regular',
-    marginBottom: 8,
-  },
-  statLine: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 2,
-  },
-  statKey: {
-    color: '#94a3b8',
-    fontSize: 8,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  statBars: {
-    color: '#facc15',
-    fontSize: 9,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  moveBox: {
-    marginTop: 10,
-    backgroundColor: '#1e293b',
-    borderRadius: 8,
-    padding: 8,
-    gap: 6,
-  },
-  moveLabel: {
-    color: '#f8fafc',
-    fontSize: 7,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  unlockHint: {
-    color: '#fb7185',
-    fontSize: 6.5,
-    fontFamily: 'PressStart2P_400Regular',
-    marginTop: 6,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { paddingHorizontal: 16, paddingVertical: 7 },
+  middle: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  info: { width: 202, padding: 11 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 3 },
+  pip: { width: 17, height: 7, borderWidth: 1, borderColor: C.ink },
+  strip: { position: 'absolute', bottom: 0, backgroundColor: '#12132e', borderTopWidth: 3, borderTopColor: C.gold, paddingTop: 6 },
+  tabs: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, height: 22, marginBottom: 5 },
+  tab: { flexDirection: 'row', gap: 7, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: '#262a55' },
+  tabOn: { backgroundColor: C.gold },
+  tiles: { flexDirection: 'row', justifyContent: 'center', gap: 7, flexGrow: 1 },
+  tile: { borderWidth: 3, borderRadius: 4, overflow: 'hidden', backgroundColor: C.ink },
+  tileOn: { transform: [{ translateY: -4 }] },
+  lock: { alignItems: 'center', justifyContent: 'center' },
+  world: { borderWidth: 3, borderRadius: 5, paddingHorizontal: 11, paddingVertical: 9, justifyContent: 'center', gap: 3, height: 52 },
 });

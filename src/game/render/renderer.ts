@@ -1,466 +1,490 @@
 // ============================================================================
-// 60 FPS Skia fighting arena renderer: parallax stages, pixel-art fighters,
-// projectiles, impact sparks, super freeze spotlight, and arcade fighting HUD.
-// Logical viewport is 780x360 scaled cleanly to any landscape screen.
+// Draws a match: arena with parallax, fighters, effects and the HUD.
+// Everything is laid out on a stage 360 units tall that scales evenly to the
+// screen; wider screens see more of the arena, taller ones more sky.
 // ============================================================================
 
-import { PaintStyle, Skia, type SkCanvas, type SkFont, type SkPaint } from '@shopify/react-native-skia';
+import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { tr } from '../../i18n';
-import { FIGHTERS, STAGES, type FighterView, type MatchView, type StageMeta } from '../types';
-import { getRenderAssets } from './assets';
-import type { PoseName } from '../sprites/fightersArt';
+import { FOOT, frameOf } from '../sprites/fightersArt';
+import { FX_FRAMES } from '../sprites/fxArt';
+import { FLOOR_H, FLOOR_W, SKY_W, STAGE_H, STAGE_W } from '../sprites/stageArt';
+import { FIGHTERS, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView } from '../types';
+import { getFx, getPaints, getPortrait, getPose, getSheet, getStage, silhouette } from './assets';
+import { clipPoly, oval, picture, poly, rect, sprite, text, textW } from './draw';
+import { WORLD_W, type MatchScene } from './scene';
 
-export const LOGICAL_W = 780;
-export const LOGICAL_H = 360;
+const VIEW_H = 360;
+const MIN_VIEW_W = 660;
 const GROUND_Y = 296;
+const PX = 2; // one painted pixel
 
-let fill: SkPaint;
-let stroke: SkPaint;
-let ready = false;
-
-function initPaints(): void {
-  if (ready) return;
-  fill = Skia.Paint();
-  fill.setStyle(PaintStyle.Fill);
-  fill.setAntiAlias(false);
-  stroke = Skia.Paint();
-  stroke.setStyle(PaintStyle.Stroke);
-  stroke.setAntiAlias(true);
-  ready = true;
+export interface HudInfo {
+  /** Over the timer: "STAGE 2/6", "WIN STREAK: 3"... */
+  label: string;
+  /** Screen pixels covered by notches. */
+  insetLeft: number;
+  insetRight: number;
+  insetTop: number;
+  training: boolean;
 }
 
-const colorCache = new Map<string, Float32Array>();
-function col(hexStr: string): Float32Array {
-  let c = colorCache.get(hexStr);
-  if (!c) {
-    c = Skia.Color(hexStr);
-    colorCache.set(hexStr, c);
+const metaOf = (f: FighterView) => FIGHTERS.find((x) => x.id === f.kind) ?? FIGHTERS[0];
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** Scale and visible size of the arena for a screen. */
+export function viewport(viewW: number, viewH: number): { s: number; vw: number; vh: number } {
+  const s = Math.max(Math.min(viewH / VIEW_H, viewW / MIN_VIEW_W), viewW / 1010);
+  return { s, vw: viewW / s, vh: viewH / s };
+}
+
+// ------------------------------------------------------------------- arena
+
+/** Drifting details, `front` ones go over the fighters. */
+function ambience(c: SkCanvas, id: string, t: number, vw: number, cam: number, front: boolean): void {
+  const drift = (i: number, speed: number, width: number) => {
+    const x = (i * 97.3 + t * speed - cam * (front ? 1.15 : 0.5)) % width;
+    return (x < 0 ? x + width : x) - 20;
+  };
+  const w = vw + 40;
+  switch (id) {
+    case 'sky_pagoda':
+    case 'root_village':
+      for (let i = 0; i < (front ? 5 : 9); i++) {
+        const y = ((i * 61 + t * (0.5 + (i % 3) * 0.16)) % 300) + Math.sin(t * 0.03 + i) * 8;
+        const petal = id === 'sky_pagoda' ? (i % 2 ? '#ffc2d6' : '#ff9dbd') : i % 2 ? '#d3f57f' : '#8ed46a';
+        const flip = Math.sin(t * 0.09 + i * 2) > 0;
+        rect(c, drift(i, -0.9 - (i % 3) * 0.3, w), y, flip ? 5 : 3, flip ? 3 : 5, petal, 0.9);
+      }
+      break;
+    case 'molten_anvil':
+      for (let i = 0; i < (front ? 8 : 16); i++) {
+        const life = (t * (0.9 + (i % 4) * 0.3) + i * 43) % 260;
+        rect(c, drift(i, Math.sin(i) * 0.4, w) + Math.sin(t * 0.05 + i) * 10, GROUND_Y - life, i % 3 ? 2 : 4, i % 3 ? 2 : 4, life < 90 ? '#fff0a0' : life < 170 ? '#ffb52e' : '#f2541b', 1 - life / 270);
+      }
+      break;
+    case 'cyber_rooftop':
+      for (let i = 0; i < (front ? 12 : 26); i++) {
+        const y = ((i * 71 + t * (front ? 15 : 10)) % (VIEW_H + 40)) - 30;
+        rect(c, drift(i, -2, w), y, front ? 2 : 1, front ? 18 : 11, '#9fdcff', front ? 0.28 : 0.35);
+      }
+      break;
+    case 'coral_harbor':
+      if (front) break;
+      for (let i = 0; i < 4; i++) {
+        const x = drift(i * 3, 0.7, w + 60);
+        const y = 70 + i * 17 + Math.sin(t * 0.03 + i) * 7;
+        const up = Math.sin(t * 0.16 + i * 2) * 4;
+        rect(c, x - 7, y - up, 6, 2, '#ffffff');
+        rect(c, x - 2, y, 4, 3, '#ffffff');
+        rect(c, x + 1, y - up, 6, 2, '#ffffff');
+      }
+      break;
+    case 'amber_observatory':
+      for (let i = 0; i < (front ? 6 : 12); i++) {
+        const glow = 0.35 + 0.45 * Math.sin(t * 0.05 + i * 1.7);
+        if (glow > 0) rect(c, drift(i, 0.25, w), 60 + ((i * 47) % 210) + Math.sin(t * 0.02 + i) * 12, 2, 2, '#ffe9a8', glow);
+      }
+      break;
+    default:
+      for (let i = 0; i < (front ? 7 : 13); i++) {
+        const y = GROUND_Y - ((t * 0.6 + i * 37) % 280);
+        rect(c, drift(i, Math.sin(i * 3) * 0.3, w), y, 3, 3, i % 3 ? '#b69cff' : '#ff5f86', 0.25 + 0.4 * Math.abs(Math.sin(t * 0.04 + i)));
+      }
   }
-  return c;
 }
 
-function rect(c: SkCanvas, x: number, y: number, w: number, h: number, hexStr: string, alpha = 1): void {
-  fill.setColor(col(hexStr));
-  fill.setAlphaf(alpha);
-  c.drawRect(Skia.XYWHRect(x, y, w, h), fill);
-  fill.setAlphaf(1);
+function drawStage(c: SkCanvas, m: MatchView, vw: number, up: number, down: number, cam: number): void {
+  const st = getStage(m.stage);
+  rect(c, -20, -up - 20, vw + 40, up + 22, st.top);
+  for (let x = -20; x < vw + 20; x += SKY_W * PX) picture(c, st.sky, x, 0, SKY_W * PX, STAGE_H * PX);
+  const layer = (parallax: number, w: number) => vw / 2 - w + (WORLD_W / 2 - cam) * parallax;
+  picture(c, st.far, layer(0.22, STAGE_W), 0, STAGE_W * PX, STAGE_H * PX);
+  ambience(c, m.stage, m.frame, vw, cam, false);
+  picture(c, st.mid, layer(0.55, STAGE_W), 0, STAGE_W * PX, STAGE_H * PX);
+  const y = GROUND_Y - 2;
+  picture(c, st.floor, layer(1, FLOOR_W), y, FLOOR_W * PX, FLOOR_H * PX);
+  if (down > 0) rect(c, -20, y + FLOOR_H * PX - 1, vw + 40, down + 30, st.bottom);
 }
 
-function circle(c: SkCanvas, x: number, y: number, r: number, hexStr: string, alpha = 1): void {
-  fill.setColor(col(hexStr));
-  fill.setAlphaf(alpha);
-  c.drawCircle(x, y, r, fill);
-  fill.setAlphaf(1);
+// ---------------------------------------------------------------- fighters
+
+function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): void {
+  const f = m.fighters[i];
+  const sheet = getSheet(f.kind, scene.looks[i]);
+  if (!sheet) {
+    // Still being painted: standing still will do
+    const p = getPose(f.kind, scene.looks[i], 'idle0', 1);
+    const x = f.facing < 0 ? f.x - (p.w - FOOT[0]) * PX : f.x - FOOT[0] * PX;
+    picture(c, p, x, f.y - FOOT[1] * PX, p.w * PX, p.h * PX, 1, f.facing < 0);
+    return;
+  }
+  const { sprite: paint } = getPaints();
+  const name = frameOf(f, m.frame);
+  const flip = f.facing < 0;
+
+  let x = f.x;
+  if (m.hitstop > 0 && (f.action === 'hitstun' || f.action === 'knockdown' || f.action === 'block')) x += m.hitstop % 2 ? 3 : -3;
+
+  // Vesper melts into the air halfway through her step
+  const melting = f.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
+  const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'skill' && f.action !== 'dash' && m.frame % 4 < 2;
+  paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
+  sprite(c, sheet, name, x, f.y, PX, flip, paint);
+  paint.setAlphaf(1);
+
+  const tint = (color: string, alpha: number) => {
+    const p = silhouette(color);
+    p.setAlphaf(alpha);
+    sprite(c, sheet, name, x, f.y, PX, flip, p);
+  };
+  if (f.flash > 0) tint('#ffffff', Math.min(0.9, f.flash * 0.16));
+  else if (f.armor > 0) tint('#ffb52e', 0.3 + 0.2 * Math.sin(m.frame * 0.9));
+  else if (f.action === 'parry' && f.actionFrame <= 10) tint('#8ff2ff', 0.42);
+  else if (f.action === 'super' && m.superFreeze > 0) tint('#fff6b8', 0.25 + 0.2 * Math.sin(m.frame * 0.8));
+  else if (melting) tint(metaOf(f).accent, 0.6);
 }
 
-function drawText(
-  c: SkCanvas,
-  font: SkFont | null | undefined,
-  txt: string,
-  x: number,
-  y: number,
-  hexStr: string,
-  scale = 0.7,
-  shadow = true
-): void {
-  if (!font || !txt) return;
-  const s = tr(txt);
+function drawShadow(c: SkCanvas, f: FighterView): void {
+  const k = clamp(1 - (GROUND_Y - f.y) / 240, 0.35, 1);
+  const wide = f.down ? 44 : 30;
+  oval(c, f.x, GROUND_Y + 1, wide * k, 6 * k, '#08081a', 0.42 * k);
+}
+
+function drawGhosts(c: SkCanvas, scene: MatchScene): void {
+  for (const g of scene.ghosts) {
+    const sheet = getSheet(g.frameOf.kind, scene.looks[g.who]);
+    if (!sheet) continue;
+    const p = silhouette(metaOf(g.frameOf).accent);
+    p.setAlphaf(0.42 * (1 - g.age / 12));
+    sprite(c, sheet, frameOf(g.frameOf, g.clock), g.frameOf.x, g.frameOf.y, PX, g.frameOf.facing < 0, p);
+  }
+}
+
+// ----------------------------------------------------------------- effects
+
+/** Marks the ground where a pillar is about to rise. */
+function drawWarning(c: SkCanvas, p: ProjectileView, color: string, t: number): void {
+  const k = clamp(p.age / Math.max(1, p.delay), 0, 1);
+  const w = (p.w / 2 + 6) * (1.5 - k * 0.5);
+  oval(c, p.x, GROUND_Y + 1, w, 6, color, 0.25 + 0.35 * k);
+  oval(c, p.x, GROUND_Y + 1, w * k, 4, '#ffffff', 0.65);
+  for (let i = 0; i < 4; i++) {
+    const y = ((t * 3 + i * 19) % 64) * k;
+    rect(c, p.x + (i - 1.5) * (p.w / 4), GROUND_Y - y - 8, 2, 8, color, 0.7 * (1 - y / 70));
+  }
+}
+
+function drawProjectile(c: SkCanvas, p: ProjectileView, t: number): void {
+  const fx = getFx();
+  const { sprite: paint } = getPaints();
+  const kind = SHOTS[p.kind] ?? 'orb';
+  const n = FX_FRAMES[kind];
+  const name = `${kind}${Math.floor(t / 3) % n}`;
+  const flip = p.vx < 0;
+  if (kind === 'pillar' || kind === 'lava' || kind === 'well') {
+    const color = kind === 'pillar' ? '#ffd83d' : kind === 'lava' ? '#ff8a1f' : '#b07bff';
+    if (p.age < p.delay) {
+      drawWarning(c, p, color, t);
+      if (kind !== 'well') return;
+    }
+    const open = clamp((p.age - (kind === 'well' ? 0 : p.delay)) / (kind === 'well' ? p.delay || 1 : 4), 0.1, 1);
+    const close = clamp(p.life / 5, 0, 1);
+    if (kind === 'well') {
+      paint.setAlphaf(p.age < p.delay ? 0.75 : 1);
+      sprite(c, fx, name, p.x, p.y, PX * (0.3 + 0.7 * open) * close, false, paint);
+      paint.setAlphaf(1);
+    } else sprite(c, fx, name, p.x, GROUND_Y + 4, PX, false, paint, PX * open * close);
+    return;
+  }
+  if (kind === 'tide') {
+    // A big wave with a smaller one behind it
+    const dir = flip ? -1 : 1;
+    paint.setAlphaf(0.6);
+    sprite(c, fx, `tide${(Math.floor(t / 3) + 1) % n}`, p.x - dir * 38, GROUND_Y + 4, PX * 0.7, flip, paint);
+    paint.setAlphaf(1);
+    sprite(c, fx, name, p.x, GROUND_Y + 4, PX, flip, paint);
+    return;
+  }
+  oval(c, p.x, GROUND_Y + 1, p.w * 0.6, 4, '#08081a', 0.3);
+  if (kind === 'pulse' || kind === 'orb' || kind === 'gear') {
+    paint.setAlphaf(0.3);
+    sprite(c, fx, name, p.x - Math.sign(p.vx) * 13, p.y, PX * 0.8, flip, paint);
+    paint.setAlphaf(1);
+  }
+  sprite(c, fx, name, p.x, p.y, PX, flip, paint);
+}
+
+const SPARKS = ['hit', 'heavy', 'block', 'parry', 'dust', 'super', 'counter'];
+
+function drawSpark(c: SkCanvas, m: MatchView, s: SparkView): void {
+  const kind = SPARKS[s.kind] ?? 'hit';
+  const n = FX_FRAMES[kind];
+  const t = 1 - s.life / Math.max(1, s.maxLife);
+  const [a, b] = m.fighters;
+  const near = Math.abs(a.x - s.x) < Math.abs(b.x - s.x) ? a : b;
+  sprite(c, getFx(), `${kind}${Math.min(n - 1, Math.floor(t * n))}`, s.x, kind === 'dust' ? GROUND_Y + 5 : s.y, PX, s.x < near.x, getPaints().sprite);
+}
+
+/** "COUNTER", "PARRY!"... over the head of whoever did it. */
+function drawNote(c: SkCanvas, font: SkFont | null | undefined, f: FighterView, left: number, right: number): void {
+  if (!f.note || f.noteTimer <= 0) return;
+  const label = NOTES[f.note] ?? '';
+  const color = ['', '#ff8fa8', '#a8f6ff', '#d3f57f', '#ffb347', '#ffd84a', '#ffffff'][f.note] ?? '#ffffff';
+  const half = textW(label, 0.5) / 2 + 4;
+  const up = f.low || f.down ? 84 : 112;
+  text(c, font, label, clamp(f.x, left + half, right - half), f.y - up - Math.min(10, (50 - Math.min(50, f.noteTimer)) * 0.6), color, 0.5, 0.5, '#0a0a18', clamp(f.noteTimer / 10, 0, 1));
+}
+
+// -------------------------------------------------------------------- HUD
+
+function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number, left: number, right: number, top: number): void {
+  const mid = vw / 2;
+  const P = 46; // Portrait
+  for (const i of [0, 1]) {
+    const f = m.fighters[i];
+    const meta = metaOf(f);
+    const s = i === 0 ? 1 : -1; // Direction from the edge to the middle
+    const edge = i === 0 ? left : vw - right;
+    const at = (x: number, w: number) => (i === 0 ? edge + x : edge - x - w);
+    const shake = f.flash > 0 ? (m.frame % 2 ? 2 : -2) : 0;
+
+    rect(c, at(0, P) - 2, top - 2, P + 4, P + 4, '#0a0a18');
+    rect(c, at(0, P) - 1, top - 1, P + 2, P + 2, meta.accent);
+    picture(c, getPortrait(f.kind, scene.looks[i]), at(0, P) + shake, top, P, P, 1, i === 1);
+    if (f.hp <= 0) rect(c, at(0, P), top, P, P, '#0a0a18', 0.55);
+
+    // Life: full next to the timer, empties toward it
+    const x = P + 6;
+    const w = Math.max(60, (i === 0 ? mid - left : vw - right - mid) - x - 34);
+    const hp = clamp(f.hp / f.maxHp, 0, 1);
+    const trail = clamp(scene.trail[i] / f.maxHp, 0, 1);
+    const low = hp < 0.25;
+    const slant = 7;
+    const strip = (from: number, to: number, y: number, h: number, color: string, alpha = 1) => {
+      if (to - from < 0.2) return;
+      const k0 = (slant * (y - top)) / 15;
+      const k1 = (slant * (y + h - top)) / 15;
+      const X = (v: number) => (i === 0 ? edge + v : edge - v);
+      poly(c, [X(from - k0), y, X(to - k0), y, X(to - k1), y + h, X(from - k1), y + h], color, alpha);
+    };
+    const x0 = x + slant;
+    const x1 = x0 + w - slant;
+    strip(x0 - 2, x1 + 2, top - 2, 19, '#0a0a18');
+    strip(x0, x1, top, 15, '#3a1626');
+    const span = x1 - x0;
+    strip(x1 - span * trail, x1, top, 15, '#ffe9a8');
+    const main = low ? (m.frame % 16 < 8 ? '#ff4d4d' : '#ff8a5c') : hp < 0.5 ? '#ffb52e' : '#3ddc84';
+    strip(x1 - span * hp, x1, top, 15, main);
+    strip(x1 - span * hp, x1, top, 5, '#ffffff', 0.42);
+    strip(x1 - span * hp, x1, top + 11, 4, '#0a0a18', 0.22);
+
+    // Super meter under it, in quarters
+    const my = top + 21;
+    const mw = Math.min(w * 0.72, 210);
+    const full = f.meter >= 100;
+    rect(c, at(x - 2, mw + 4), my - 2, mw + 4, 11, '#0a0a18');
+    rect(c, at(x, mw), my, mw, 7, '#232a4a');
+    const mf = (mw * f.meter) / 100;
+    rect(c, at(x, mf), my, mf, 7, full ? (m.frame % 12 < 6 ? '#ffd83d' : '#ff9a2e') : '#4fb4ff');
+    rect(c, at(x, mf), my, mf, 2, '#ffffff', 0.5);
+    for (let q = 1; q < 4; q++) rect(c, at(x + (mw * q) / 4, 1), my, 1, 7, '#0a0a18', 0.6);
+    if (full) text(c, font, 'MAX', at(x, 0) + s * (mw + 8), my + 8, m.frame % 12 < 6 ? '#ffd83d' : '#ffffff', 0.5, i);
+
+    text(c, font, meta.name, at(x, 0), my + 21, '#ffffff', 0.5, i);
+    // Rounds won
+    for (let r = 0; r < 2; r++) {
+      const px = at(x + w - 12 - r * 15, 10);
+      rect(c, px - 1, my - 1, 12, 12, '#0a0a18');
+      rect(c, px + 1, my + 1, 8, 8, f.wins > r ? '#ffd83d' : '#39406a');
+      if (f.wins > r) rect(c, px + 1, my + 1, 8, 3, '#fff6b8');
+    }
+  }
+}
+
+function drawCombo(c: SkCanvas, scene: MatchScene, font: SkFont | null | undefined, vw: number, left: number, right: number, top: number): void {
+  // The combo of a side is what the other one is taking
+  for (const i of [0, 1]) {
+    const k = scene.combo[1 - i];
+    if (k.hits < 2 || k.age > 60) continue;
+    const alpha = clamp((60 - k.age) / 14, 0, 1);
+    const pop = k.age < 6 ? 1 + (6 - k.age) * 0.09 : 1;
+    const x = i === 0 ? left + 4 : vw - right - 4;
+    const color = k.hits >= 8 ? '#ff5f86' : k.hits >= 5 ? '#ff9a2e' : '#ffd83d';
+    text(c, font, `${k.hits} HITS`, x, top + 84, color, pop, i, '#0a0a18', alpha);
+    text(c, font, `${k.dmg} DMG`, x, top + 98, '#ffffff', 0.5, i, '#0a0a18', alpha);
+  }
+}
+
+function drawBanner(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number): void {
+  if (!m.banner) return;
+  const age = scene.bannerAge;
+  const big = m.banner.length <= 7 ? 2.5 : m.banner.length <= 13 ? 1.75 : 1.25;
+  const size = Math.min(big, (vw - 60) / textW(m.banner, 1));
+  const pop = age < 7 ? 1 + (7 - age) * 0.13 : 1;
+  const y = 122;
+  const hot = m.banner.includes('K.O.');
+  const half = (size * 11 + 13) * clamp(age / 5, 0.1, 1);
+  poly(c, [-10, y - half + 7, vw + 10, y - half - 7, vw + 10, y + half - 7, -10, y + half + 7], '#0a0a18', 0.78);
+  poly(c, [-10, y - half + 7, vw + 10, y - half - 7, vw + 10, y - half - 3, -10, y - half + 11], hot ? '#ff4d4d' : '#ffd83d');
+  poly(c, [-10, y + half + 3, vw + 10, y + half - 11, vw + 10, y + half - 7, -10, y + half + 7], hot ? '#ff4d4d' : '#ffd83d');
+  text(c, font, m.banner, vw / 2, y + size * pop * 8, hot ? '#ffe9a8' : '#ffffff', size * pop, 0.5, hot ? '#a11d1d' : '#c4431f');
+}
+
+/** The band with the portrait that crosses the screen before a super. */
+function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number): void {
+  const i = m.superOwner === 1 ? 1 : 0;
+  const meta = metaOf(m.fighters[i]);
+  const t = scene.superAge;
+  const inn = 1 - Math.pow(1 - clamp(t / 9, 0, 1), 3);
+  const out = clamp((m.superFreeze - 1) / 5, 0, 1);
+  const h = 58 * inn * out;
+  if (h < 1) return;
+  const y = 128;
+  const band = [-10, y - h + 12, vw + 10, y - h - 12, vw + 10, y + h - 12, -10, y + h + 12];
   c.save();
-  c.translate(x, y);
-  c.scale(scale, scale);
-  if (shadow) {
-    fill.setColor(col('#06070f'));
-    c.drawText(s, 2, 2, fill, font);
+  clipPoly(c, band);
+  rect(c, 0, 0, vw, 300, '#0d0a24');
+  for (let k = 0; k < 16; k++) {
+    const x = ((k * 137 + t * (34 + (k % 4) * 9)) % (vw + 260)) - 130;
+    rect(c, i === 0 ? x : vw - x - 130, y - 62 + k * 8, 130, 3, k % 3 ? meta.accent : '#ffffff', 0.6);
   }
-  fill.setColor(col(hexStr));
-  c.drawText(s, 0, 0, fill, font);
+  const size = 150;
+  const slide = (1 - inn) * 260 - t * 0.8;
+  const px = i === 0 ? 34 - slide : vw - 34 - size + slide;
+  picture(c, getPortrait(m.fighters[i].kind, scene.looks[i], true), px, y - 84, size, size, 1, i === 1);
+  const label = tr(meta.superName).toUpperCase();
+  const room = vw - size - 70;
+  const scale = Math.min(1.5, room / textW(label, 1));
+  const tx = i === 0 ? size + 48 + room / 2 : 22 + room / 2;
+  text(c, font, label, tx + (i === 0 ? 1 : -1) * (1 - inn) * 200, y + scale * 8, '#ffe9a8', scale, 0.5, '#a11d1d', out);
+  c.restore();
+  poly(c, [band[0], band[1], band[2], band[3], band[2], band[3] + 4, band[0], band[1] + 4], '#ffffff');
+  poly(c, [band[6], band[7], band[4], band[5], band[4], band[5] - 4, band[6], band[7] - 4], '#ffffff');
+}
+
+function drawHud(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number, info: HudInfo, s: number): void {
+  const left = 12 + info.insetLeft / s;
+  const right = 12 + info.insetRight / s;
+  const top = 12 + info.insetTop / s;
+  drawBars(c, m, scene, font, vw, left, right, top);
+
+  // Timer
+  const mid = vw / 2;
+  rect(c, mid - 26, top - 5, 52, 34, '#0a0a18');
+  rect(c, mid - 24, top - 3, 48, 30, '#2a2f55');
+  rect(c, mid - 24, top - 3, 48, 3, '#6a74b8');
+  const urgent = m.timerSec <= 10 && !info.training;
+  text(c, font, info.training ? '--' : String(m.timerSec).padStart(2, '0'), mid + 1, top + 24, urgent && m.frame % 30 < 15 ? '#ff6b6b' : '#ffe9a8', 1.25, 0.5);
+  if (info.label) text(c, font, info.label, mid, top + 41, '#ffffff', 0.5, 0.5);
+
+  drawCombo(c, scene, font, vw, left, right, top);
+}
+
+// ------------------------------------------------------------------- match
+
+export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: number, viewH: number, font: SkFont | null | undefined, info: HudInfo | null): void {
+  const { s, vw, vh } = viewport(viewW, viewH);
+  const extra = vh - VIEW_H;
+  const up = Math.max(0, extra * 0.55);
+  const down = Math.max(0, extra - up);
+  const half = vw / 2;
+  const cam = vw >= WORLD_W ? WORLD_W / 2 : clamp(scene.camX, half, WORLD_W - half);
+
+  c.save();
+  c.scale(s, s);
+  c.save();
+  c.translate(0, up);
+  if (scene.zoom > 1.002) {
+    // Get closer without showing what is past the walls
+    const zx = clamp(scene.zoomX - cam + half, 0, vw);
+    c.translate(zx, 316);
+    c.scale(scene.zoom, scene.zoom);
+    c.translate(-zx, -316);
+  }
+  if (m.shake > 0) c.translate(Math.sin(m.frame * 2.1) * m.shake * 0.8, Math.cos(m.frame * 2.7) * m.shake * 0.5);
+
+  drawStage(c, m, vw, up, down, cam);
+  if (m.superFreeze > 0) rect(c, -60, -up - 60, vw + 120, vh + 120, '#07051a', 0.62 * clamp(scene.superAge / 5, 0, 1));
+
+  c.save();
+  c.translate(half - cam, 0);
+  for (const f of m.fighters) drawShadow(c, f);
+  drawGhosts(c, scene);
+  const wells = m.projectiles.filter((p) => SHOTS[p.kind] === 'well');
+  for (const p of wells) drawProjectile(c, p, m.frame);
+  // Whoever attacks goes in front
+  const passive = ['hitstun', 'knockdown', 'thrown', 'block', 'defeat', 'idle', 'crouch', 'stagger'];
+  const first = passive.includes(m.fighters[0].action) && !passive.includes(m.fighters[1].action) ? 0 : 1;
+  drawFighter(c, m, scene, first);
+  drawFighter(c, m, scene, 1 - first);
+  for (const p of m.projectiles) if (!wells.includes(p)) drawProjectile(c, p, m.frame);
+  for (const sp of m.sparks) drawSpark(c, m, sp);
+  for (const f of m.fighters) drawNote(c, font, f, cam - half, cam + half);
+  c.restore();
+  ambience(c, m.stage, m.frame, vw, cam, true);
+  c.restore();
+
+  if (scene.flash > 0) rect(c, 0, 0, vw, vh, '#ffffff', scene.flash / 11);
+  if (info) {
+    c.save();
+    c.translate(0, up * 0.8);
+    if (m.superFreeze > 0) drawCutIn(c, m, scene, font, vw);
+    drawBanner(c, m, scene, font, vw);
+    c.restore();
+    drawHud(c, m, scene, font, vw, info, s);
+  }
   c.restore();
 }
 
-function textW(font: SkFont | null | undefined, txt: string, scale = 0.7): number {
-  if (!font || !txt) return 0;
-  return font.measureText(tr(txt)).width * scale;
-}
+// ------------------------------------------------------------------ versus
 
-function poseForFighter(f: FighterView, frame: number): PoseName {
-  switch (f.action) {
-    case 'walk':
-      return Math.floor(frame / 8) % 2 === 0 ? 'walk0' : 'walk1';
-    case 'crouch':
-      return 'crouch';
-    case 'jump':
-    case 'dash':
-      return 'jump';
-    case 'block':
-    case 'parry':
-      return 'block';
-    case 'light':
-      return 'light';
-    case 'heavy':
-      return 'heavy';
-    case 'special':
-      return 'special';
-    case 'super':
-      return 'super';
-    case 'hitstun':
-      return 'hit';
-    case 'knockdown':
-    case 'defeat':
-      return 'ko';
-    case 'victory':
-      return 'win';
-    default:
-      return Math.floor(frame / 18) % 2 === 0 ? 'idle0' : 'idle1';
-  }
-}
-
-function drawStage(c: SkCanvas, stage: StageMeta, frame: number, camX: number): void {
-  const a = getRenderAssets();
-  const bands = stage.sky;
-  const bandH = Math.ceil((GROUND_Y + 4) / bands.length);
-  for (let i = 0; i < bands.length; i++) {
-    rect(c, 0, i * bandH, LOGICAL_W, bandH + 1, bands[i]);
-  }
-
-  // Signature celestial / atmospheric centerpiece per stage
-  if (stage.id === 'sky_pagoda') {
-    circle(c, 580 - camX * 0.05, 86, 44, '#fef9c3', 0.25);
-    circle(c, 580 - camX * 0.05, 86, 26, '#fffbeb');
-    for (let i = 0; i < 4; i++) {
-      const cx = ((i * 220 + frame * 0.22 - camX * 0.1) % (LOGICAL_W + 120)) - 60;
-      rect(c, cx, 56 + (i % 2) * 34, 72, 14, '#ffffff', 0.55);
-      rect(c, cx + 14, 48 + (i % 2) * 34, 42, 10, '#ffffff', 0.65);
-    }
-  } else if (stage.id === 'molten_anvil') {
-    // Rising furnace embers
-    for (let i = 0; i < 18; i++) {
-      const ex = (i * 47 + Math.sin(frame * 0.04 + i) * 16) % LOGICAL_W;
-      const ey = GROUND_Y - ((frame * (1 + (i % 3) * 0.4) + i * 33) % 220);
-      rect(c, ex, ey, 3, 3, i % 2 === 0 ? '#fde047' : '#fb923c', 0.85);
-    }
-  } else if (stage.id === 'cyber_rooftop') {
-    // Giant neon moon + rain streaks
-    circle(c, 390 - camX * 0.06, 94, 48, '#e879f9', 0.22);
-    circle(c, 390 - camX * 0.06, 94, 32, '#f5d0fe', 0.85);
-    for (let i = 0; i < 24; i++) {
-      const rx = (i * 37 + frame * 2) % LOGICAL_W;
-      const ry = (i * 53 + frame * 9) % GROUND_Y;
-      rect(c, rx, ry, 1.5, 11, '#22d3ee', 0.35);
-    }
-  } else if (stage.id === 'coral_harbor') {
-    circle(c, 190 - camX * 0.05, 82, 34, '#fef08a');
-    for (let i = 0; i < 3; i++) {
-      const gx = ((i * 260 + frame * 0.4) % (LOGICAL_W + 80)) - 40;
-      rect(c, gx, 64 + i * 18, 12, 2, '#ffffff');
-    }
-  } else if (stage.id === 'amber_observatory') {
-    // Rotating golden astrolabe ring
-    const ox = 390 - camX * 0.08;
-    const oy = 112;
-    stroke.setColor(col('#facc15'));
-    stroke.setStrokeWidth(2);
-    stroke.setAlphaf(0.45);
-    c.drawCircle(ox, oy, 64, stroke);
-    c.drawCircle(ox, oy, 44, stroke);
-    const a1 = frame * 0.012;
-    circle(c, ox + Math.cos(a1) * 64, oy + Math.sin(a1) * 64, 5, '#fef08a');
-    circle(c, ox + Math.cos(-a1 * 1.6) * 44, oy + Math.sin(-a1 * 1.6) * 44, 4, '#38bdf8');
-    stroke.setAlphaf(1);
-  } else {
-    // Clockwork Sanctum pulsing arcane halo
-    const cx = 390 - camX * 0.06;
-    circle(c, cx, 128, 72 + Math.sin(frame * 0.06) * 5, '#7c3aed', 0.18);
-    stroke.setColor(col('#f43f5e'));
-    stroke.setStrokeWidth(2);
-    stroke.setAlphaf(0.45);
-    c.drawCircle(cx, 128, 56, stroke);
-    stroke.setAlphaf(1);
-  }
-
-  // Pixel-art midground backdrop scaled 2x with subtle parallax
-  const layer = a.bg.get(`bg_${stage.id}`);
-  if (layer) {
-    const scale = 2;
-    const drawW = layer.w * scale;
-    const drawH = layer.h * scale;
-    const offX = -(((camX * 0.25) % drawW) + drawW) % drawW;
-    for (let x = offX - drawW; x < LOGICAL_W + drawW; x += drawW) {
-      c.drawImageRectOptions(
-        layer.image,
-        Skia.XYWHRect(0, 0, layer.w, layer.h),
-        Skia.XYWHRect(Math.round(x), GROUND_Y - drawH, drawW, drawH),
-        a.sampling.filter,
-        a.sampling.mipmap,
-        a.spritePaint
-      );
-    }
-  }
-
-  // Arena floor with perspective pixel tiles
-  rect(c, 0, GROUND_Y, LOGICAL_W, 5, stage.floorTrim);
-  rect(c, 0, GROUND_Y + 5, LOGICAL_W, 10, stage.floorTop);
-  rect(c, 0, GROUND_Y + 15, LOGICAL_W, LOGICAL_H - GROUND_Y - 15, stage.floorBody);
-  for (let i = -2; i < 20; i++) {
-    const tx = i * 48 - ((camX * 0.6) % 48);
-    rect(c, tx, GROUND_Y + 5, 2, 10, stage.floorBody, 0.45);
-    rect(c, tx - 6, GROUND_Y + 15, 2, 50, '#000000', 0.2);
-  }
-}
-
-function drawFighter(c: SkCanvas, f: FighterView, frame: number): void {
-  const a = getRenderAssets();
-  const pose = poseForFighter(f, frame);
-  const mirror = f.facing < 0 ? '_l' : '';
-  const fr = a.frames.get(`f_${f.kind}_${pose}${mirror}`) ?? a.frames.get(`f_${f.kind}_idle0${mirror}`);
-  if (!fr) return;
-
-  // Ground contact shadow
-  const airRatio = Math.max(0.35, 1 - (GROUND_Y - f.y) / 220);
-  fill.setColor(col('#000000'));
-  fill.setAlphaf(0.42 * airRatio);
-  c.drawOval(Skia.XYWHRect(f.x - 28 * airRatio, GROUND_Y - 3, 56 * airRatio, 10), fill);
-  fill.setAlphaf(1);
-
-  // Parry / Invuln / Super aura ring
-  if (f.action === 'parry') {
-    stroke.setColor(col('#38bdf8'));
-    stroke.setStrokeWidth(3);
-    c.drawCircle(f.x, f.y - 44, 42, stroke);
-  } else if (f.action === 'super') {
-    circle(c, f.x, f.y - 44, 48, '#fde047', 0.25);
-  }
-
-  const scale = 3;
-  const dw = fr.w * scale;
-  const dh = fr.h * scale;
-  // Center horizontally around fighter torso (sprite center x=17..26 depending on facing)
-  const dx = Math.round(f.x - (f.facing > 0 ? 17 * scale : (fr.w - 17) * scale));
-  const dy = Math.round(f.y - 31 * scale);
-
-  if (f.invuln > 0 && Math.floor(frame / 2) % 2 === 0 && f.action !== 'super') {
-    a.spritePaint.setAlphaf(0.6);
-  } else {
-    a.spritePaint.setAlphaf(1);
-  }
-  c.drawImageRectOptions(
-    a.atlas,
-    fr.src,
-    Skia.XYWHRect(dx, dy, dw, dh),
-    a.sampling.filter,
-    a.sampling.mipmap,
-    a.spritePaint
-  );
-  a.spritePaint.setAlphaf(1);
-
-  // Bright white hit-flash silhouette overlay
-  if (f.flash > 0 && f.flash % 2 === 0) {
-    circle(c, f.x, f.y - 44, 24, '#ffffff', 0.45);
-  }
-}
-
-function drawHud(c: SkCanvas, m: MatchView, font: SkFont | null | undefined, trailHp: [number, number]): void {
-  const f0 = m.fighters[0];
-  const f1 = m.fighters[1];
-  const meta0 = FIGHTERS.find((x) => x.id === f0.kind) ?? FIGHTERS[0];
-  const meta1 = FIGHTERS.find((x) => x.id === f1.kind) ?? FIGHTERS[1];
-  const a = getRenderAssets();
-
-  // Top bar frame
-  const barW = 286;
-  const barH = 18;
-  const topY = 18;
-
-  // Portraits
-  const p0 = a.frames.get(`portrait_${f0.kind}`);
-  if (p0) {
-    c.drawImageRectOptions(a.atlas, p0.src, Skia.XYWHRect(14, 12, 42, 42), a.sampling.filter, a.sampling.mipmap, a.spritePaint);
-  }
-  const p1 = a.frames.get(`portrait_${f1.kind}`);
-  if (p1) {
-    c.drawImageRectOptions(a.atlas, p1.src, Skia.XYWHRect(LOGICAL_W - 56, 12, 42, 42), a.sampling.filter, a.sampling.mipmap, a.spritePaint);
-  }
-
-  // P1 HP bar (drains right-to-left toward center? Standard arcade drains toward center!)
-  const p1X = 62;
-  rect(c, p1X - 2, topY - 2, barW + 4, barH + 4, '#090b16');
-  rect(c, p1X, topY, barW, barH, '#2a121b');
-  const t0Ratio = Math.max(0, Math.min(1, trailHp[0] / Math.max(1, f0.maxHp)));
-  const h0Ratio = Math.max(0, Math.min(1, f0.hp / Math.max(1, f0.maxHp)));
-  rect(c, p1X + barW * (1 - t0Ratio), topY, barW * t0Ratio, barH, '#ef4444');
-  rect(c, p1X + barW * (1 - h0Ratio), topY, barW * h0Ratio, barH, h0Ratio < 0.25 ? '#f97316' : '#22c55e');
-  rect(c, p1X + barW * (1 - h0Ratio), topY, barW * h0Ratio, 4, '#bbf7d0', 0.55);
-
-  // P2 HP bar (drains toward center)
-  const p2X = LOGICAL_W - 62 - barW;
-  rect(c, p2X - 2, topY - 2, barW + 4, barH + 4, '#090b16');
-  rect(c, p2X, topY, barW, barH, '#2a121b');
-  const t1Ratio = Math.max(0, Math.min(1, trailHp[1] / Math.max(1, f1.maxHp)));
-  const h1Ratio = Math.max(0, Math.min(1, f1.hp / Math.max(1, f1.maxHp)));
-  rect(c, p2X, topY, barW * t1Ratio, barH, '#ef4444');
-  rect(c, p2X, topY, barW * h1Ratio, barH, h1Ratio < 0.25 ? '#f97316' : '#38bdf8');
-  rect(c, p2X, topY, barW * h1Ratio, 4, '#e0f2fe', 0.55);
-
-  // Center timer box
-  rect(c, LOGICAL_W / 2 - 30, 10, 60, 38, '#0b1024');
-  stroke.setColor(col('#facc15'));
-  stroke.setStrokeWidth(2);
-  c.drawRect(Skia.XYWHRect(LOGICAL_W / 2 - 30, 10, 60, 38), stroke);
-  const timerStr = m.mode === 3 ? 'INF' : String(m.timerSec).padStart(2, '0');
-  const tw = textW(font, timerStr, 0.85);
-  drawText(c, font, timerStr, LOGICAL_W / 2 - tw / 2, 36, m.timerSec <= 15 && m.mode !== 3 ? '#f87171' : '#fef08a', 0.85);
-
-  // Fighter names & Round Win Stars
-  drawText(c, font, meta0.name, p1X, topY + barH + 15, meta0.accent, 0.52);
-  for (let i = 0; i < 2; i++) {
-    circle(c, p1X + barW - 10 - i * 16, topY + barH + 10, 5, f0.wins > i ? '#facc15' : '#334155');
-  }
-  const n1w = textW(font, meta1.name, 0.52);
-  drawText(c, font, meta1.name, p2X + barW - n1w, topY + barH + 15, meta1.accent, 0.52);
-  for (let i = 0; i < 2; i++) {
-    circle(c, p2X + 10 + i * 16, topY + barH + 10, 5, f1.wins > i ? '#facc15' : '#334155');
-  }
-
-  // Bottom Super Gauges
-  const mW = 186;
-  const mY = LOGICAL_H - 22;
-  // P1 meter
-  rect(c, 16, mY - 2, mW + 4, 14, '#090b16');
-  rect(c, 18, mY, mW, 10, '#1e293b');
-  const p1Max = f0.meter >= 100;
-  rect(c, 18, mY, (mW * f0.meter) / 100, 10, p1Max ? (Math.floor(m.frame / 5) % 2 === 0 ? '#fde047' : '#f97316') : '#38bdf8');
-  drawText(c, font, p1Max ? 'SUPER READY!' : `SUPER ${f0.meter}%`, 18, mY - 6, p1Max ? '#fde047' : '#94a3b8', 0.42);
-
-  // P2 meter
-  const m2X = LOGICAL_W - 18 - mW;
-  rect(c, m2X - 2, mY - 2, mW + 4, 14, '#090b16');
-  rect(c, m2X, mY, mW, 10, '#1e293b');
-  const p2Max = f1.meter >= 100;
-  const fill2 = (mW * f1.meter) / 100;
-  rect(c, m2X + mW - fill2, mY, fill2, 10, p2Max ? '#f43f5e' : '#a78bfa');
-
-  // Combo Counters!
-  if (f1.comboHits >= 2 && f1.comboTimer > 0) {
-    drawText(c, font, `${f1.comboHits} HITS!`, 28, 102, '#fde047', 0.85);
-    drawText(c, font, 'COMBO', 28, 118, '#fb923c', 0.45);
-  }
-  if (f0.comboHits >= 2 && f0.comboTimer > 0) {
-    const cw = textW(font, `${f0.comboHits} HITS!`, 0.85);
-    drawText(c, font, `${f0.comboHits} HITS!`, LOGICAL_W - 28 - cw, 102, '#f43f5e', 0.85);
-  }
-
-  // Training mode hint
-  if (m.mode === 3) {
-    const txt = 'TRAINING • HOLD BACK: BLOCK • Y: PARRY/DASH';
-    const w = textW(font, txt, 0.36);
-    drawText(c, font, txt, LOGICAL_W / 2 - w / 2, LOGICAL_H - 12, '#cbd5e1', 0.36);
-  }
-
-  // Center dramatic round/KO banner
-  if (m.banner) {
-    rect(c, 0, LOGICAL_H / 2 - 34, LOGICAL_W, 64, '#06070f', 0.72);
-    rect(c, 0, LOGICAL_H / 2 - 34, LOGICAL_W, 3, '#facc15');
-    rect(c, 0, LOGICAL_H / 2 + 27, LOGICAL_W, 3, '#facc15');
-    const bw = textW(font, m.banner, 1.25);
-    drawText(c, font, m.banner, LOGICAL_W / 2 - bw / 2, LOGICAL_H / 2 + 10, '#fef08a', 1.25);
-  }
-}
-
-export function drawMatch(
+/** Both fighters face to face while their sprites are painted. */
+export function drawVersus(
   c: SkCanvas,
-  m: MatchView,
+  a: number,
+  b: number,
+  stage: number,
+  label: string,
   viewW: number,
   viewH: number,
   font: SkFont | null | undefined,
-  trailHp: [number, number]
+  t: number,
+  progress: number
 ): void {
-  initPaints();
-  const stage = STAGES.find((s) => s.id === m.stage) ?? STAGES[0];
-  const scaleX = viewW / LOGICAL_W;
-  const scaleY = viewH / LOGICAL_H;
-
+  const { s, vw, vh } = viewport(viewW, viewH);
+  const [fa, fb, st] = [FIGHTERS[a], FIGHTERS[b], STAGES[stage]];
+  const inn = 1 - Math.pow(1 - clamp(t / 16, 0, 1), 3);
+  const lean = 46;
+  const mid = vw / 2;
   c.save();
-  c.scale(scaleX, scaleY);
-
-  // Screen shake
-  if (m.shake > 0) {
-    const amp = m.shake * 0.9;
-    c.translate(Math.sin(m.frame * 2.1) * amp, Math.cos(m.frame * 2.7) * amp * 0.6);
-  }
-
-  const camX = (m.fighters[0].x + m.fighters[1].x) * 0.5 - LOGICAL_W * 0.5;
-  drawStage(c, stage, m.frame, camX);
-
-  // Super Freeze cinematic darken + spotlight speedlines!
-  if (m.superFreeze > 0) {
-    rect(c, 0, 0, LOGICAL_W, LOGICAL_H, '#050314', 0.68);
-    const owner = m.fighters[m.superOwner] ?? m.fighters[0];
-    const meta = FIGHTERS.find((x) => x.id === owner.kind) ?? FIGHTERS[0];
-    circle(c, owner.x, owner.y - 44, 68, meta.accent, 0.35);
-    for (let i = 0; i < 10; i++) {
-      const sy = 36 + i * 32;
-      rect(c, (m.frame * 28 + i * 97) % LOGICAL_W, sy, 120, 2, meta.accent, 0.45);
+  c.scale(s, s);
+  rect(c, 0, 0, vw, vh, '#0a0a18');
+  for (const i of [0, 1]) {
+    const meta = i === 0 ? fa : fb;
+    const slide = (1 - inn) * vw * 0.6 * (i === 0 ? -1 : 1);
+    c.save();
+    c.translate(slide, 0);
+    const side = i === 0 ? [0, 0, mid + lean - 4, 0, mid - lean - 4, vh, 0, vh] : [mid + lean + 4, 0, vw, 0, vw, vh, mid - lean + 4, vh];
+    clipPoly(c, side);
+    rect(c, 0, 0, vw, vh, '#14122e');
+    rect(c, 0, 0, vw, vh, meta.accent, 0.42);
+    for (let k = 0; k < 22; k++) {
+      const x = ((k * 173 + t * (9 + (k % 5) * 4)) % (vw + 300)) - 150;
+      rect(c, i === 0 ? x : vw - x, (k * 53) % vh, 150, k % 3 ? 2 : 4, k % 4 ? meta.accent : '#ffffff', 0.4);
     }
-    const label = meta.superName.toUpperCase() + '!';
-    const lw = textW(font, label, 0.95);
-    drawText(c, font, label, LOGICAL_W / 2 - lw / 2, 114, '#fde047', 0.95);
+    const size = Math.min(vh * 0.72, mid * 0.86);
+    const cx = i === 0 ? mid * 0.44 : vw - mid * 0.44;
+    picture(c, getPortrait(meta.id, i === 1 && a === b ? 1 : 0, true), cx - size / 2, vh * 0.5 - size * 0.56, size, size, 1, i === 1);
+    rect(c, 0, vh - 84, vw, 84, '#0a0a18', 0.72);
+    text(c, font, meta.name, cx, vh - 48, '#ffffff', 1.5, 0.5, meta.accent);
+    text(c, font, meta.title, cx, vh - 28, meta.accent, 0.5, 0.5);
+    c.restore();
   }
-
-  // Fighters
-  drawFighter(c, m.fighters[1], m.frame);
-  drawFighter(c, m.fighters[0], m.frame);
-
-  // Projectiles
-  for (const pr of m.projectiles) {
-    const colOuter =
-      pr.kind === 0
-        ? '#22d3ee'
-        : pr.kind === 1
-          ? '#facc15'
-          : pr.kind === 2
-            ? '#c084fc'
-            : pr.kind === 3
-              ? '#2dd4bf'
-              : '#fde047';
-    circle(c, pr.x, pr.y, pr.w * 0.65, colOuter, 0.35);
-    circle(c, pr.x, pr.y, pr.w * 0.42, colOuter);
-    circle(c, pr.x, pr.y, pr.w * 0.2, '#ffffff');
-  }
-
-  // Hit / Block / Parry / Dust Sparks
-  for (const sp of m.sparks) {
-    const t = 1 - sp.life / Math.max(1, sp.maxLife);
-    const rad = 8 + t * (sp.kind === 5 ? 44 : sp.kind === 3 ? 34 : 24);
-    const hexStr =
-      sp.kind === 0
-        ? '#fde047'
-        : sp.kind === 1
-          ? '#fb923c'
-          : sp.kind === 2
-            ? '#38bdf8'
-            : sp.kind === 3
-              ? '#a5f3fc'
-              : sp.kind === 4
-                ? '#e2e8f0'
-                : '#f43f5e';
-    stroke.setColor(col(hexStr));
-    stroke.setStrokeWidth(sp.kind === 3 || sp.kind === 5 ? 4 : 2.5);
-    stroke.setAlphaf(1 - t);
-    c.drawCircle(sp.x, sp.y, rad, stroke);
-    if (sp.kind === 1 || sp.kind === 3 || sp.kind === 5) {
-      for (let k = 0; k < 4; k++) {
-        const ang = k * (Math.PI / 2) + t * 0.7;
-        c.drawLine(
-          sp.x + Math.cos(ang) * (rad * 0.4),
-          sp.y + Math.sin(ang) * (rad * 0.4),
-          sp.x + Math.cos(ang) * (rad * 1.3),
-          sp.y + Math.sin(ang) * (rad * 1.3),
-          stroke
-        );
-      }
-    }
-    stroke.setAlphaf(1);
-  }
-
-  drawHud(c, m, font, trailHp);
+  const pop = t < 22 ? clamp((t - 10) / 6, 0, 1) * (1 + Math.max(0, 22 - t) * 0.08) : 1;
+  if (pop > 0) text(c, font, 'VS', mid + 2, vh * 0.5 + 20 * pop, '#ffd83d', 2.75 * pop, 0.5, '#c4431f');
+  if (label) text(c, font, label, mid, 30, '#ffffff', 0.75, 0.5);
+  text(c, font, st.name, mid, vh - 12, '#ffe9a8', 0.5, 0.5);
+  rect(c, 0, vh - 4, vw * clamp(progress, 0, 1), 4, '#ffd83d');
   c.restore();
 }

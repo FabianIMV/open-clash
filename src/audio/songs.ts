@@ -1,5 +1,5 @@
 // ============================================================================
-// Original 4-channel chiptune soundtrack for Open Clash (9 fighting themes).
+// Original 4-channel chiptune soundtrack for Open Clash (10 themes).
 // ============================================================================
 
 import { noteToMidi, seq, type Instrument, type Song } from './chiptune';
@@ -259,6 +259,36 @@ function clockworkSanctumSong(): Song {
   };
 }
 
+function rootVillageSong(): Song {
+  const ch = ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C', 'D', 'G'];
+  const lead = bars(
+    'D5 . B4 D5 G5 . . F#5 E5 . D5 . B4 . D5 .',
+    'A4 . . D5 F#5 . E5 . D5 . . . A4 . . .',
+    'G5 . E5 G5 B5 . . A5 G5 . E5 . B4 . E5 .',
+    'C5 . E5 . G5 . . . E5 . D5 . C5 . . .',
+    'D5 . B4 D5 G5 . . A5 B5 . A5 . G5 . D5 .',
+    'F#5 . . A5 D6 . . . C6 . B5 . A5 . F#5 .',
+    'E5 . G5 . C6 . B5 . A5 . G5 . E5 . . .',
+    'F#5 . . E5 D5 . . . - . . . . . . .',
+    'B5 . B5 . G5 . E5 . B5 . . A5 G5 . . .',
+    'C6 . . B5 A5 . G5 . E5 . . . G5 . . .',
+    'D6 . . B5 G5 . . . B5 . A5 . G5 . D5 .',
+    'A5 . . . F#5 . D5 . A5 . . B5 A5 . . .',
+    'B5 . B5 . G5 . E5 . G5 . . A5 B5 . . .',
+    'C6 . D6 . E6 . D6 . C6 . B5 . A5 . G5 .',
+    'F#5 . A5 . D6 . C6 . B5 . A5 . F#5 . A5 .',
+    'G5 . . . D5 . B4 . G5 . . . - . . .'
+  );
+  return {
+    bpm: 148,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0 . 1 2 . 1 0+ . 2 . 1 2 . 0+ 2 1', 4) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R . . R 5 . R . 8 . . 8 5 . 5 .') },
+    drums: { steps: drumLoop('K . H . S . H K . K H . S . H H', 16, 'K . H . S . S . K S . S S S S S'), gain: 0.07 },
+  };
+}
+
 function victorySong(): Song {
   const ch = ['C', 'G', 'Am', 'F', 'C', 'G', 'C', 'C'];
   const lead = bars(
@@ -290,6 +320,7 @@ const BUILDERS: Record<BgmTrackId, () => Song> = {
   coral_harbor: coralHarborSong,
   amber_observatory: amberObservatorySong,
   clockwork_sanctum: clockworkSanctumSong,
+  root_village: rootVillageSong,
   victory: victorySong,
 };
 

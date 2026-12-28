@@ -1,233 +1,242 @@
 // ============================================================================
-// Landscape arcade fighting touch controls (multi-touch D-pad + 4 buttons +
-// glowing SUPER button when meter reaches 100%).
+// Touch controls. The left side of the screen is one big pad that follows the
+// thumb; on the right, every touch belongs to the nearest button, so thumbs
+// can slide from one to another and miss by a little.
 // ============================================================================
 
-import React, { useRef } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { tr } from '../i18n';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { type EdgeInsets } from 'react-native-safe-area-context';
 import type { InputState } from '../game/types';
+import { tr } from '../i18n';
+import { C, Txt } from '../ui/kit';
 
 interface Props {
   inputRef: React.MutableRefObject<InputState>;
   superReady: boolean;
+  width: number;
+  height: number;
+  insets: EdgeInsets;
   onPause: () => void;
 }
 
-const PAD_SIZE = 136;
+type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove';
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, onPause }) => {
-  const padOrigin = useRef({ x: 0, y: 0 });
+interface Button {
+  key: Key;
+  letter: string;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  r: number;
+}
 
-  const updateDpad = (e: GestureResponderEvent) => {
-    const t = e.nativeEvent;
-    const dx = t.locationX - PAD_SIZE / 2;
-    const dy = t.locationY - PAD_SIZE / 2;
-    const dead = 14;
-    inputRef.current.left = dx < -dead;
-    inputRef.current.right = dx > dead;
-    inputRef.current.up = dy < -24;
-    inputRef.current.down = dy > 22;
+const DEAD = 11;
+
+export const FightTouchControls: React.FC<Props> = ({ inputRef, superReady, width, height, insets, onPause }) => {
+  const k = Math.max(0.85, Math.min(1.35, height / 390));
+  const padR = 62 * k;
+  const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
+
+  // ------------------------------------------------------------------ pad
+  const origin = useRef(home);
+  const cx = useSharedValue(home.x);
+  const cy = useSharedValue(home.y);
+  const knobX = useSharedValue(0);
+  const knobY = useSharedValue(0);
+  const padTouch = useRef<string | null>(null);
+
+  const steer = useCallback(
+    (px: number, py: number) => {
+      const dx = px - origin.current.x;
+      const dy = py - origin.current.y;
+      const d = Math.hypot(dx, dy);
+      const i = inputRef.current;
+      const on = d > DEAD;
+      const c = on ? dx / d : 0;
+      const s = on ? dy / d : 0;
+      i.left = c < -0.4;
+      i.right = c > 0.4;
+      i.up = s < -0.55; // A bit stricter: nobody likes jumping by accident
+      i.down = s > 0.42;
+      const reach = Math.min(d, padR * 0.6);
+      knobX.value = c * reach;
+      knobY.value = s * reach;
+    },
+    [inputRef, knobX, knobY, padR]
+  );
+
+  const letGo = useCallback(() => {
+    padTouch.current = null;
+    const i = inputRef.current;
+    i.left = i.right = i.up = i.down = false;
+    origin.current = home;
+    cx.value = home.x;
+    cy.value = home.y;
+    knobX.value = 0;
+    knobY.value = 0;
+  }, [cx, cy, home, inputRef, knobX, knobY]);
+
+  useEffect(letGo, [letGo]);
+
+  const padStart = (e: GestureResponderEvent) => {
+    if (padTouch.current !== null) return;
+    const t = e.nativeEvent.changedTouches[0] ?? e.nativeEvent;
+    padTouch.current = String(t.identifier);
+    // Outside the drawn pad, the pad comes to the thumb
+    if (Math.hypot(t.pageX - home.x, t.pageY - home.y) > padR * 1.15) {
+      origin.current = { x: Math.max(padR * 0.7, t.pageX), y: Math.min(height - padR * 0.5, t.pageY) };
+      cx.value = origin.current.x;
+      cy.value = origin.current.y;
+    }
+    steer(t.pageX, t.pageY);
+  };
+  const padMove = (e: GestureResponderEvent) => {
+    for (const t of e.nativeEvent.changedTouches) if (String(t.identifier) === padTouch.current) steer(t.pageX, t.pageY);
+  };
+  const padEnd = (e: GestureResponderEvent) => {
+    for (const t of e.nativeEvent.changedTouches) if (String(t.identifier) === padTouch.current) letGo();
   };
 
-  const releaseDpad = () => {
-    inputRef.current.left = false;
-    inputRef.current.right = false;
-    inputRef.current.up = false;
-    inputRef.current.down = false;
+  // -------------------------------------------------------------- buttons
+  const buttons: Button[] = useMemo(() => {
+    const right = width - Math.max(insets.right, 10);
+    const bottom = height - Math.max(insets.bottom, 8);
+    const r = 31 * k;
+    const g = 70 * k;
+    const x = right - r - 8 * k;
+    const y = bottom - r - 10 * k;
+    return [
+      { key: 'light', letter: 'A', name: 'LIGHT', color: '#1f86d6', x: x - g * 1.04, y, r },
+      { key: 'heavy', letter: 'B', name: 'HEAVY', color: '#e0641f', x, y: y - g * 0.34, r },
+      { key: 'special', letter: 'X', name: 'SPECIAL', color: '#8443d6', x: x - g * 1.04, y: y - g, r },
+      { key: 'dash', letter: 'Y', name: 'PARRY', color: '#1f9d63', x, y: y - g * 1.34, r },
+      { key: 'superMove', letter: '★', name: 'SUPER', color: '#e0a012', x: x - g * 2.02, y: y - g * 0.42, r: r * 0.92 },
+    ];
+  }, [width, height, insets.right, insets.bottom, k]);
+
+  const held = useRef(new Map<string, Key>());
+  const [down, setDown] = useState('');
+  const refresh = () => {
+    const keys = new Set(held.current.values());
+    for (const b of buttons) inputRef.current[b.key] = keys.has(b.key);
+    const next = [...keys].sort().join();
+    setDown((prev) => (prev === next ? prev : next));
+  };
+  const nearest = (px: number, py: number): Key | null => {
+    let best: Button | null = null;
+    let bd = 1.75; // In radii
+    for (const b of buttons) {
+      const d = Math.hypot(px - b.x, py - b.y) / b.r;
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best?.key ?? null;
+  };
+  const press = (e: GestureResponderEvent) => {
+    for (const t of e.nativeEvent.changedTouches) {
+      const key = nearest(t.pageX, t.pageY);
+      if (key) held.current.set(String(t.identifier), key);
+      else held.current.delete(String(t.identifier));
+    }
+    refresh();
+  };
+  const release = (e: GestureResponderEvent) => {
+    for (const t of e.nativeEvent.changedTouches) held.current.delete(String(t.identifier));
+    refresh();
   };
 
-  const bindBtn = (key: keyof InputState) => ({
-    onTouchStart: () => {
-      inputRef.current[key] = true;
+  // Nothing stays pressed when the controls go away
+  useEffect(
+    () => () => {
+      const i = inputRef.current;
+      (Object.keys(i) as Array<keyof InputState>).forEach((key) => {
+        i[key] = false;
+      });
     },
-    onTouchEnd: () => {
-      inputRef.current[key] = false;
-    },
-    onTouchCancel: () => {
-      inputRef.current[key] = false;
-    },
-  });
+    [inputRef]
+  );
+
+  const padStyle = useAnimatedStyle(() => ({ transform: [{ translateX: cx.value - padR }, { translateY: cy.value - padR }] }));
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
+  const knob = padR * 0.78;
+  const pauseTop = Math.max(insets.top, 0) + 62 * k;
 
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
-      {/* Top-center subtle Pause trigger right below timer */}
-      <Pressable style={styles.pauseBtn} onPress={onPause}>
-        <Text style={styles.pauseTxt}>❚❚</Text>
-      </Pressable>
-
-      {/* Left thumb: Multi-directional Fighting D-Pad */}
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View
-        style={styles.dpadWrap}
-        onLayout={(ev) => {
-          padOrigin.current = { x: ev.nativeEvent.layout.x, y: ev.nativeEvent.layout.y };
-        }}
-        onTouchStart={updateDpad}
-        onTouchMove={updateDpad}
-        onTouchEnd={releaseDpad}
-        onTouchCancel={releaseDpad}
-      >
-        <View style={styles.dpadRing}>
-          <Text style={[styles.arrow, styles.arrowUp]}>▲</Text>
-          <Text style={[styles.arrow, styles.arrowDown]}>▼</Text>
-          <Text style={[styles.arrow, styles.arrowLeft]}>◀</Text>
-          <Text style={[styles.arrow, styles.arrowRight]}>▶</Text>
-          <View style={styles.dpadCenter} />
-        </View>
-      </View>
+        testID="pad"
+        style={[styles.zone, { left: 0, width: width * 0.45, top: height * 0.3 }]}
+        onTouchStart={padStart}
+        onTouchMove={padMove}
+        onTouchEnd={padEnd}
+        onTouchCancel={padEnd}
+      />
+      <View testID="buttons" style={[styles.zone, { right: 0, width: width * 0.45, top: height * 0.3 }]} onTouchStart={press} onTouchMove={press} onTouchEnd={release} onTouchCancel={release} />
 
-      {/* Right thumb: Fighting action diamond + SUPER trigger */}
-      <View style={styles.actionsWrap} pointerEvents="box-none">
-        {superReady && (
-          <View style={[styles.btn, styles.btnSuper]} {...bindBtn('superMove')}>
-            <Text style={styles.superTitle}>★ {tr('SUPER')}</Text>
+      <Animated.View pointerEvents="none" style={[styles.pad, { width: padR * 2, height: padR * 2, borderRadius: padR }, padStyle]}>
+        {(['▲', '▼', '◀', '▶'] as const).map((a, i) => (
+          <Txt
+            key={a}
+            size={12 * k}
+            color="rgba(255,255,255,0.75)"
+            style={[styles.arrow, i === 0 && { top: 5 }, i === 1 && { bottom: 5 }, i === 2 && { left: 8 }, i === 3 && { right: 8 }]}
+          >
+            {a}
+          </Txt>
+        ))}
+        <Animated.View style={[styles.knob, { width: knob, height: knob, borderRadius: knob / 2 }, knobStyle]} />
+      </Animated.View>
+
+      {buttons.map((b) => {
+        const on = down.includes(b.key);
+        const off = b.key === 'superMove' && !superReady;
+        return (
+          <View
+            key={b.key}
+            pointerEvents="none"
+            style={[
+              styles.btn,
+              { left: b.x - b.r, top: b.y - b.r + (on ? 3 : 0), width: b.r * 2, height: b.r * 2, borderRadius: b.r, backgroundColor: b.color, opacity: off ? 0.28 : on ? 1 : 0.74 },
+              b.key === 'superMove' && superReady && styles.ready,
+            ]}
+          >
+            <Txt size={14 * k}>{b.letter}</Txt>
+            <Txt size={5.5 * k} lines={1}>
+              {tr(b.name)}
+            </Txt>
           </View>
-        )}
-        <View style={styles.rowTop}>
-          <View style={[styles.btn, styles.btnSpecial]} {...bindBtn('special')}>
-            <Text style={styles.btnLetter}>X</Text>
-            <Text style={styles.btnSub}>{tr('SPECIAL')}</Text>
-          </View>
-          <View style={[styles.btn, styles.btnParry]} {...bindBtn('dash')}>
-            <Text style={styles.btnLetter}>Y</Text>
-            <Text style={styles.btnSub}>{tr('PARRY')}</Text>
-          </View>
-        </View>
-        <View style={styles.rowBot}>
-          <View style={[styles.btn, styles.btnLight]} {...bindBtn('light')}>
-            <Text style={styles.btnLetter}>A</Text>
-            <Text style={styles.btnSub}>{tr('LIGHT')}</Text>
-          </View>
-          <View style={[styles.btn, styles.btnHeavy]} {...bindBtn('heavy')}>
-            <Text style={styles.btnLetter}>B</Text>
-            <Text style={styles.btnSub}>{tr('HEAVY')}</Text>
-          </View>
-        </View>
+        );
+      })}
+
+      <View accessibilityRole="button" accessibilityLabel={tr('PAUSE')} testID="pause" style={[styles.pause, { top: pauseTop, left: width / 2 - 24 }]} onTouchEnd={onPause}>
+        <View style={styles.pauseBar} />
+        <View style={styles.pauseBar} />
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
+  zone: { position: 'absolute', bottom: 0 },
+  pad: {
     position: 'absolute',
-    top: 0,
     left: 0,
-    right: 0,
-    bottom: 0,
-    justifyContent: 'flex-end',
-  },
-  pauseBtn: {
-    position: 'absolute',
-    top: 52,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    borderColor: 'rgba(250, 204, 21, 0.65)',
-    borderWidth: 1.5,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  pauseTxt: {
-    color: '#fef08a',
-    fontSize: 10,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  dpadWrap: {
-    position: 'absolute',
-    left: 22,
-    bottom: 24,
-    width: PAD_SIZE,
-    height: PAD_SIZE,
+    top: 0,
+    backgroundColor: 'rgba(10, 10, 24, 0.36)',
+    borderWidth: 3,
+    borderColor: 'rgba(255, 255, 255, 0.32)',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  dpadRing: {
-    width: PAD_SIZE,
-    height: PAD_SIZE,
-    borderRadius: PAD_SIZE / 2,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    borderWidth: 2,
-    borderColor: 'rgba(148, 163, 184, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dpadCenter: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  arrow: {
-    position: 'absolute',
-    color: 'rgba(248, 250, 252, 0.8)',
-    fontSize: 18,
-  },
-  arrowUp: { top: 10 },
-  arrowDown: { bottom: 10 },
-  arrowLeft: { left: 12 },
-  arrowRight: { right: 12 },
-  actionsWrap: {
-    position: 'absolute',
-    right: 22,
-    bottom: 22,
-    alignItems: 'center',
-    gap: 8,
-  },
-  rowTop: {
-    flexDirection: 'row',
-    gap: 14,
-  },
-  rowBot: {
-    flexDirection: 'row',
-    gap: 14,
-    marginRight: 20,
-  },
-  btn: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  btnLight: {
-    backgroundColor: 'rgba(14, 165, 233, 0.48)',
-    borderColor: '#7dd3fc',
-  },
-  btnHeavy: {
-    backgroundColor: 'rgba(249, 115, 22, 0.5)',
-    borderColor: '#fdba74',
-  },
-  btnSpecial: {
-    backgroundColor: 'rgba(147, 51, 234, 0.5)',
-    borderColor: '#d8b4fe',
-  },
-  btnParry: {
-    backgroundColor: 'rgba(16, 185, 129, 0.48)',
-    borderColor: '#6ee7b7',
-  },
-  btnSuper: {
-    width: 132,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(234, 179, 8, 0.85)',
-    borderColor: '#fef08a',
-  },
-  btnLetter: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  btnSub: {
-    color: '#f8fafc',
-    fontSize: 6,
-    marginTop: 2,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  superTitle: {
-    color: '#0f172a',
-    fontSize: 9,
-    fontFamily: 'PressStart2P_400Regular',
-  },
+  arrow: { position: 'absolute' },
+  knob: { backgroundColor: 'rgba(255, 255, 255, 0.3)', borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.55)' },
+  btn: { position: 'absolute', borderWidth: 3, borderColor: 'rgba(255, 255, 255, 0.6)', alignItems: 'center', justifyContent: 'center' },
+  ready: { borderColor: C.cream, borderWidth: 4 },
+  pause: { position: 'absolute', width: 48, height: 34, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
+  pauseBar: { width: 6, height: 16, backgroundColor: 'rgba(255, 255, 255, 0.8)', borderWidth: 1, borderColor: C.ink },
 });

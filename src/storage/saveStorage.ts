@@ -4,6 +4,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GameSettings, SaveProgress } from '../game/types';
+import type { Lang } from '../i18n';
 
 const PROGRESS_KEY = '@open_clash_progress_v1';
 const SETTINGS_KEY = '@open_clash_settings_v1';
@@ -47,10 +48,11 @@ export async function saveProgress(prog: SaveProgress): Promise<void> {
   } catch {}
 }
 
-export async function loadSettings(): Promise<GameSettings> {
+/** `phoneLanguage` is only asked on the very first start (nothing saved yet). */
+export async function loadSettings(phoneLanguage: () => Lang = () => 'en'): Promise<GameSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return { ...DEFAULT_SETTINGS, language: phoneLanguage() };
     const s = JSON.parse(raw) as Partial<GameSettings>;
     return {
       soundEnabled: s.soundEnabled !== false,

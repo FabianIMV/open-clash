@@ -2,13 +2,22 @@
 // Core data types, fighter specs, frame data, and constants for Open Clash.
 // ============================================================================
 
-pub const ARENA_LEFT: f32 = 56.0;
-pub const ARENA_RIGHT: f32 = 724.0;
+/// The arena is wider than the screen: the client's camera follows the fight.
+pub const WORLD_W: f32 = 1080.0;
+pub const ARENA_LEFT: f32 = 44.0;
+pub const ARENA_RIGHT: f32 = WORLD_W - 44.0;
+/// The two fighters can never be further apart than this, so both fit on screen.
+pub const MAX_SEPARATION: f32 = 600.0;
+pub const START_P1: f32 = 420.0;
+pub const START_P2: f32 = 660.0;
 pub const GROUND_Y: f32 = 296.0;
 pub const GRAVITY: f32 = 0.68;
 pub const FIGHTER_W: f32 = 44.0;
 pub const FIGHTER_H: f32 = 76.0;
 pub const CROUCH_H: f32 = 50.0;
+pub const AIR_H: f32 = 62.0;
+/// Half the width of the hurtbox.
+pub const HURT_W: f32 = 20.0;
 pub const ROUND_TIME_FRAMES: u32 = 99 * 60;
 
 // Input bitmask
@@ -21,6 +30,19 @@ pub const IN_HEAVY: u32 = 1 << 5;
 pub const IN_SPECIAL: u32 = 1 << 6;
 pub const IN_DASH: u32 = 1 << 7;
 pub const IN_SUPER: u32 = 1 << 8;
+pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER;
+/// Passed instead of a bitmask: the CPU plays that fighter.
+pub const IN_CPU: u32 = 0xFFFF_FFFF;
+
+/// A press is remembered this many frames, also during hitstop, so a tap made
+/// a little early still comes out.
+pub const BUFFER_FRAMES: u8 = 9;
+pub const B_LIGHT: usize = 0;
+pub const B_HEAVY: usize = 1;
+pub const B_SPECIAL: usize = 2;
+pub const B_DASH: usize = 3;
+pub const B_SUPER: usize = 4;
+pub const B_UP: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -31,18 +53,20 @@ pub enum FighterKind {
     Cora = 3,   // Tide Lancer (Coral Harbor)
     Solis = 4,  // Sun Alchemist (Amber Observatory)
     Umbra = 5,  // Shadow Automaton (Clockwork Sanctum)
+    Rumbo = 6,  // Realm Explorer, the hero of Open Realms (Root Village)
 }
 
 impl FighterKind {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 7;
     pub fn from_u8(v: u8) -> Self {
-        match v % 6 {
+        match v % 7 {
             0 => Self::Kairo,
             1 => Self::Bram,
             2 => Self::Vesper,
             3 => Self::Cora,
             4 => Self::Solis,
-            _ => Self::Umbra,
+            5 => Self::Umbra,
+            _ => Self::Rumbo,
         }
     }
     pub fn id_str(self) -> &'static str {
@@ -53,35 +77,36 @@ impl FighterKind {
             Self::Cora => "cora",
             Self::Solis => "solis",
             Self::Umbra => "umbra",
+            Self::Rumbo => "rumbo",
         }
     }
     pub fn spec(self) -> FighterSpec {
         match self {
             Self::Kairo => FighterSpec {
-                max_hp: 1000,
+                max_hp: 1050,
                 walk_speed: 4.8,
                 jump_vy: -13.6,
                 dash_speed: 9.8,
-                light_dmg: 52,
-                light_range: 54.0,
-                heavy_dmg: 105,
-                heavy_range: 66.0,
-                special_dmg: 120,
-                special_range: 74.0,
+                light_dmg: 60,
+                light_range: 58.0,
+                heavy_dmg: 120,
+                heavy_range: 72.0,
+                special_dmg: 140,
+                special_range: 82.0,
                 special_projectile: false,
                 special_lunge: 6.8,
                 super_dmg: 230,
                 super_projectile: false,
             },
             Self::Bram => FighterSpec {
-                max_hp: 1150,
+                max_hp: 1090,
                 walk_speed: 3.7,
                 jump_vy: -12.4,
                 dash_speed: 7.8,
-                light_dmg: 62,
+                light_dmg: 59,
                 light_range: 56.0,
-                heavy_dmg: 130,
-                heavy_range: 72.0,
+                heavy_dmg: 118,
+                heavy_range: 71.0,
                 special_dmg: 145,
                 special_range: 84.0,
                 special_projectile: false,
@@ -90,15 +115,15 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Vesper => FighterSpec {
-                max_hp: 940,
+                max_hp: 990,
                 walk_speed: 5.2,
                 jump_vy: -14.2,
                 dash_speed: 11.0,
-                light_dmg: 48,
-                light_range: 52.0,
-                heavy_dmg: 96,
-                heavy_range: 64.0,
-                special_dmg: 88,
+                light_dmg: 54,
+                light_range: 57.0,
+                heavy_dmg: 112,
+                heavy_range: 71.0,
+                special_dmg: 94,
                 special_range: 50.0,
                 special_projectile: true,
                 special_lunge: 0.0,
@@ -130,7 +155,7 @@ impl FighterKind {
                 light_range: 54.0,
                 heavy_dmg: 104,
                 heavy_range: 68.0,
-                special_dmg: 96,
+                special_dmg: 90,
                 special_range: 50.0,
                 special_projectile: true,
                 special_lunge: 0.0,
@@ -138,19 +163,35 @@ impl FighterKind {
                 super_projectile: true,
             },
             Self::Umbra => FighterSpec {
-                max_hp: 1080,
+                max_hp: 1050,
                 walk_speed: 4.6,
                 jump_vy: -13.6,
                 dash_speed: 10.2,
                 light_dmg: 58,
                 light_range: 62.0,
                 heavy_dmg: 118,
-                heavy_range: 76.0,
+                heavy_range: 73.0,
                 special_dmg: 110,
                 special_range: 60.0,
                 special_projectile: true,
                 special_lunge: 3.5,
                 super_dmg: 260,
+                super_projectile: false,
+            },
+            Self::Rumbo => FighterSpec {
+                max_hp: 990,
+                walk_speed: 4.7,
+                jump_vy: -14.0,
+                dash_speed: 10.0,
+                light_dmg: 50,
+                light_range: 54.0,
+                heavy_dmg: 106,
+                heavy_range: 70.0,
+                special_dmg: 72,
+                special_range: 50.0,
+                special_projectile: true,
+                special_lunge: 0.0,
+                super_dmg: 235,
                 super_projectile: false,
             },
         }
@@ -184,17 +225,23 @@ pub enum StageKind {
     CoralHarbor = 3,
     AmberObservatory = 4,
     ClockworkSanctum = 5,
+    RootVillage = 6, // R-1 of Open Realms
+}
+
+impl StageKind {
+    pub const COUNT: usize = 7;
 }
 
 impl StageKind {
     pub fn from_u8(v: u8) -> Self {
-        match v % 6 {
+        match v % 7 {
             0 => Self::SkyPagoda,
             1 => Self::MoltenAnvil,
             2 => Self::CyberRooftop,
             3 => Self::CoralHarbor,
             4 => Self::AmberObservatory,
-            _ => Self::ClockworkSanctum,
+            5 => Self::ClockworkSanctum,
+            _ => Self::RootVillage,
         }
     }
     pub fn id_str(self) -> &'static str {
@@ -205,6 +252,7 @@ impl StageKind {
             Self::CoralHarbor => "coral_harbor",
             Self::AmberObservatory => "amber_observatory",
             Self::ClockworkSanctum => "clockwork_sanctum",
+            Self::RootVillage => "root_village",
         }
     }
 }
@@ -247,6 +295,15 @@ pub enum Action {
     Knockdown = 12,
     Victory = 13,
     Defeat = 14,
+    Low = 15,      // Crouching light: has to be blocked low
+    Sweep = 16,    // Crouching heavy: low, knocks down, punishable
+    AirLight = 17, // Jumping attacks: have to be blocked standing
+    AirHeavy = 18,
+    Skill = 19, // Down + Special: the second signature move
+    Throw = 20,
+    Thrown = 21,
+    Getup = 22,
+    Stagger = 23, // Parried: wide open
 }
 
 impl Action {
@@ -267,6 +324,15 @@ impl Action {
             Self::Knockdown => "knockdown",
             Self::Victory => "victory",
             Self::Defeat => "defeat",
+            Self::Low => "low",
+            Self::Sweep => "sweep",
+            Self::AirLight => "air_light",
+            Self::AirHeavy => "air_heavy",
+            Self::Skill => "skill",
+            Self::Throw => "throw",
+            Self::Thrown => "thrown",
+            Self::Getup => "getup",
+            Self::Stagger => "stagger",
         }
     }
 }
@@ -291,6 +357,16 @@ impl MatchPhase {
     }
 }
 
+/// Short callouts shown next to a fighter.
+pub mod note {
+    pub const COUNTER: u8 = 1;
+    pub const PARRY: u8 = 2;
+    pub const TECH: u8 = 3;
+    pub const PUNISH: u8 = 4;
+    pub const ARMOR: u8 = 5;
+    pub const FIRST_HIT: u8 = 6;
+}
+
 #[derive(Clone, Debug)]
 pub struct Fighter {
     pub kind: FighterKind,
@@ -305,18 +381,42 @@ pub struct Fighter {
     pub action: Action,
     pub action_frame: u16,
     pub action_total: u16,
+    /// Goes up with every new move, so the CPU decides once per move.
+    pub serial: u32,
     pub hit_mask: u8,
+    /// The current move touched the rival and can be cancelled into another.
+    pub cancel_ok: bool,
+    /// ...and it was a clean hit, not a block.
+    pub landed: bool,
+    /// Lights chained in a row.
+    pub chain: u8,
+    pub air_used: bool,
     pub stun: u16,
+    /// Lying on the ground after a knockdown.
+    pub down: bool,
+    /// Hits taken in the air since the launch.
+    pub juggle: u8,
     pub invuln: u16,
+    pub armor: u8,
     pub parry_window: u16,
     pub dash_cool: u16,
     pub special_cool: u16,
+    pub throw_dir: i8,
     pub combo_hits: u16,
+    pub combo_dmg: i32,
     pub combo_timer: u16,
     pub last_hit_dmg: i32,
     pub wins: u8,
     pub flash: u8,
+    pub note: u8,
+    pub note_timer: u8,
+    pub low_guard: bool,
     pub prev_input: u32,
+    pub buf: [u8; 6],
+    pub tap_dir: i8,
+    pub tap_timer: u8,
+    pub dash_dir: i8,
+    pub dash_buf: u8,
 }
 
 impl Fighter {
@@ -335,18 +435,36 @@ impl Fighter {
             action: Action::Idle,
             action_frame: 0,
             action_total: 0,
+            serial: 0,
             hit_mask: 0,
+            cancel_ok: false,
+            landed: false,
+            chain: 0,
+            air_used: false,
             stun: 0,
+            down: false,
+            juggle: 0,
             invuln: 0,
+            armor: 0,
             parry_window: 0,
             dash_cool: 0,
             special_cool: 0,
+            throw_dir: 0,
             combo_hits: 0,
+            combo_dmg: 0,
             combo_timer: 0,
             last_hit_dmg: 0,
             wins: 0,
             flash: 0,
+            note: 0,
+            note_timer: 0,
+            low_guard: false,
             prev_input: 0,
+            buf: [0; 6],
+            tap_dir: 0,
+            tap_timer: 0,
+            dash_dir: 0,
+            dash_buf: 0,
         }
     }
 
@@ -354,8 +472,15 @@ impl Fighter {
         self.y >= GROUND_Y - 0.5 && self.vy >= 0.0
     }
 
+    pub fn crouching(&self) -> bool {
+        matches!(self.action, Action::Crouch | Action::Low | Action::Sweep)
+            || (self.action == Action::Block && self.low_guard)
+    }
+
     pub fn height(&self) -> f32 {
-        if self.action == Action::Crouch || self.action == Action::Knockdown {
+        if !self.on_ground() {
+            AIR_H
+        } else if self.crouching() {
             CROUCH_H
         } else {
             FIGHTER_H
@@ -365,15 +490,50 @@ impl Fighter {
     pub fn is_attacking(&self) -> bool {
         matches!(
             self.action,
-            Action::Light | Action::Heavy | Action::Special | Action::Super
+            Action::Light
+                | Action::Heavy
+                | Action::Low
+                | Action::Sweep
+                | Action::AirLight
+                | Action::AirHeavy
+                | Action::Special
+                | Action::Skill
+                | Action::Super
         )
     }
 
     pub fn can_act(&self) -> bool {
         matches!(
             self.action,
-            Action::Idle | Action::Walk | Action::Crouch | Action::Jump | Action::Block
+            Action::Idle | Action::Walk | Action::Crouch | Action::Jump
         )
+    }
+
+    /// Stunned by a hit: the next one continues the combo.
+    pub fn reeling(&self) -> bool {
+        matches!(self.action, Action::Hitstun | Action::Knockdown | Action::Thrown | Action::Stagger)
+    }
+
+    pub fn hittable(&self) -> bool {
+        self.invuln == 0
+            && !matches!(self.action, Action::Getup | Action::Thrown | Action::Victory | Action::Defeat)
+            && !(self.action == Action::Knockdown && (self.down || self.juggle >= MAX_JUGGLE))
+    }
+
+    pub fn set_action(&mut self, action: Action, total: u16) {
+        self.action = action;
+        self.action_frame = 0;
+        self.action_total = total;
+        self.hit_mask = 0;
+        self.cancel_ok = false;
+        self.landed = false;
+        self.armor = 0;
+        self.serial = self.serial.wrapping_add(1);
+    }
+
+    pub fn say(&mut self, note: u8) {
+        self.note = note;
+        self.note_timer = 54;
     }
 
     pub fn add_meter(&mut self, delta: i32) {
@@ -381,28 +541,81 @@ impl Fighter {
     }
 }
 
+pub const MAX_JUGGLE: u8 = 4;
+
+/// What a projectile is. The numbers are what the client draws.
+pub mod shot {
+    pub const PULSE: u8 = 0;
+    pub const ORB: u8 = 1;
+    pub const GEAR: u8 = 2;
+    pub const TIDE: u8 = 3;
+    pub const ECLIPSE: u8 = 4;
+    pub const SUN_PILLAR: u8 = 5;
+    pub const GRAVITY_WELL: u8 = 6;
+    pub const BOOMERANG: u8 = 7;
+    pub const LAVA_PILLAR: u8 = 8;
+}
+
 #[derive(Clone, Debug)]
 pub struct Projectile {
     pub owner: u8,
-    pub kind: u8, // 0 pulse, 1 solar orb, 2 shadow wave, 3 tidal wave, 4 eclipse beam
+    pub kind: u8,
     pub x: f32,
     pub y: f32,
     pub vx: f32,
-    pub vy: f32,
     pub w: f32,
     pub h: f32,
     pub dmg: i32,
     pub life: u16,
+    pub age: u16,
+    /// Frames of warning before it can hit.
+    pub delay: u16,
+    /// Hits it still has, and frames until the next one.
+    pub hits: u8,
+    pub cool: u8,
     pub is_super: bool,
+}
+
+impl Projectile {
+    /// Flies across the screen (it can be cancelled out by another one).
+    pub fn travels(&self) -> bool {
+        !matches!(self.kind, shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR)
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct Spark {
-    pub kind: u8, // 0 hit, 1 heavy/crit, 2 block, 3 parry, 4 dust, 5 super
+    pub kind: u8, // 0 hit, 1 heavy, 2 block, 3 parry, 4 dust, 5 super, 6 counter
     pub x: f32,
     pub y: f32,
     pub life: u8,
     pub max_life: u8,
+}
+
+/// What the training dummy does.
+pub mod dummy {
+    pub const STAND: u8 = 0;
+    pub const CROUCH: u8 = 1;
+    pub const JUMP: u8 = 2;
+    pub const GUARD: u8 = 3;
+    pub const CPU: u8 = 4;
+}
+
+/// What the CPU remembers between frames, one per fighter.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Brain {
+    pub last: u32,
+    pub wait: u16,
+    pub hold: u32,
+    pub hold_timer: u16,
+    pub guard_timer: u16,
+    pub guard_low: bool,
+    pub seen_attack: u32,
+    pub seen_jump: u32,
+    pub seen_punish: u32,
+    pub seen_shot: u32,
+    pub combo_serial: u32,
+    pub jump_attack: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -410,6 +623,11 @@ pub struct MatchWorld {
     pub mode: GameMode,
     pub stage: StageKind,
     pub difficulty: u8, // 0 easy, 1 normal, 2 hard
+    /// 0 to 8: difficulty plus how far the arcade ladder or survival run is.
+    pub cpu_level: u8,
+    /// Tests only: a CPU level for each side.
+    pub level_override: Option<[u8; 2]>,
+    pub dummy: u8,
     pub fighters: [Fighter; 2],
     pub projectiles: Vec<Projectile>,
     pub sparks: Vec<Spark>,
@@ -419,14 +637,15 @@ pub struct MatchWorld {
     pub timer: u32,
     pub frame: u32,
     pub hitstop: u8,
+    pub slowmo: u8,
     pub shake: u8,
     pub super_freeze: u8,
     pub super_owner: u8,
+    pub first_hit: bool,
     pub banner: String,
-    pub winner: i8, // -1 none, 0 p1, 1 p2, 2 draw
+    pub winner: i8, // -1 none, 0 p1, 1 p2
     pub score: u32,
     pub rng: u32,
-    pub ai_plan: u8,
-    pub ai_timer: u16,
+    pub brains: [Brain; 2],
     pub events: Vec<&'static str>,
 }

@@ -1,21 +1,25 @@
 // ============================================================================
-// Main Open Clash game shell: 60 Hz Rust simulation, Skia canvas rendering,
-// arcade ladder / survival progression, audio, haptics, pause & rematch modals.
+// Game shell: runs the Rust engine at 60 Hz, draws it, and moves between the
+// title, the selection, the versus screen, the match and its results.
 // ============================================================================
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Canvas, Picture, createPicture, useFont } from '@shopify/react-native-skia';
 import { PressStart2P_400Regular, useFonts } from '@expo-google-fonts/press-start-2p';
 import * as Haptics from 'expo-haptics';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { soundManager } from './audio/soundManager';
 import { FightTouchControls } from './controls/FightTouchControls';
-import { clashEngine } from './engine/jsEngine';
-import { drawMatch } from './game/render/renderer';
+import { clashEngine, CPU_INPUT } from './engine/jsEngine';
+import { prepare } from './game/render/assets';
+import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
+import { MatchScene } from './game/render/scene';
+import { showcase } from './game/render/showcase';
 import {
   FIGHTERS,
   STAGES,
@@ -25,339 +29,454 @@ import {
   type InputState,
   type MatchView,
   type SaveProgress,
+  type SfxId,
 } from './game/types';
-import { setLang, tr } from './i18n';
-import {
-  DEFAULT_PROGRESS,
-  DEFAULT_SETTINGS,
-  loadProgress,
-  loadSettings,
-  saveProgress,
-  saveSettings,
-} from './storage/saveStorage';
-import { SelectScreen } from './ui/SelectScreen';
-import { TitleScreen } from './ui/TitleScreen';
+import { setLang } from './i18n';
+import { phoneLanguage } from './i18n/phoneLanguage';
+import { DEFAULT_PROGRESS, DEFAULT_SETTINGS, loadProgress, loadSettings, saveProgress, saveSettings } from './storage/saveStorage';
+import { PauseMenu, ResultPanel, type MatchResult } from './ui/Overlays';
+import { SelectScreen, STRIP_H, type Picks } from './ui/SelectScreen';
+import { TitleScreen, TITLE_STRIP_H } from './ui/TitleScreen';
 
-type ScreenState = 'title' | 'select' | 'fight';
+type Screen = 'title' | 'select' | 'versus' | 'fight';
 
-function emptyInput(): InputState {
-  return { left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false };
+const STEP = 1 / 60;
+const VERSUS_FRAMES = 100;
+const MODE_CODES: Record<GameModeId, number> = { arcade: 0, versus: 1, survival: 2, training: 3 };
+const UMBRA = FIGHTERS.findIndex((f) => f.boss);
+
+const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst'];
+const MEDIUM: SfxId[] = ['hit_heavy', 'parry', 'counter', 'thud', 'armor'];
+const LIGHT: SfxId[] = ['hit_light', 'block', 'tech'];
+
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false });
+const anySeed = () => Math.floor(Math.random() * 0x10000);
+
+function shuffled(list: number[]): number[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
-function modeToCode(m: GameModeId): number {
-  return m === 'arcade' ? 0 : m === 'versus' ? 1 : m === 'survival' ? 2 : 3;
+/** The match on the canvas, whoever plays it. */
+interface Session {
+  handle: number;
+  view: MatchView;
+  scene: MatchScene;
+  p1: number;
+  p2: number;
+  stage: number;
+  mode: GameModeId;
+  label: string;
+  ready: boolean;
+  recorded: boolean;
+}
+
+/** An arcade ladder or a survival streak. */
+interface Run {
+  rivals: number[];
+  at: number;
+  score: number;
+  streak: number;
 }
 
 export const GameView: React.FC = () => {
   useKeepAwake();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   useFonts({ PressStart2P_400Regular });
   const pixelFont = useFont(PressStart2P_400Regular, 16);
 
-  const [screen, setScreen] = useState<ScreenState>('title');
+  const [screen, setScreen] = useState<Screen>('title');
   const [mode, setMode] = useState<GameModeId>('arcade');
+  const [picks, setPicks] = useState<Picks>({ p1: 0, p2: 1, stage: 0 });
   const [paused, setPaused] = useState(false);
+  const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
-  const [matchResult, setMatchResult] = useState<{ winner: number; score: number; arcadeDone?: boolean; unlockedUmbra?: boolean } | null>(null);
-  const [arcadeStageIdx, setArcadeStageIdx] = useState(0);
-  const [survivalStreak, setSurvivalStreak] = useState(0);
+  const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
 
-  const handleRef = useRef<number>(0);
-  const matchRef = useRef<MatchView | null>(null);
+  // The loop reads these without restarting
+  const session = useRef<Session | null>(null);
+  const run = useRef<Run>({ rivals: [], at: 0, score: 0, streak: 0 });
   const inputRef = useRef<InputState>(emptyInput());
-  const trailHpRef = useRef<[number, number]>([1000, 1000]);
-  const ladderRef = useRef<number[]>([]);
-  const activeFightRef = useRef({ p1: 0, p2: 1, stage: 0, mode: 'arcade' as GameModeId });
-  const resultRecordedRef = useRef(false);
+  const progressRef = useRef(progress);
+  const settingsRef = useRef(settings);
+  const screenRef = useRef(screen);
+  const pausedRef = useRef(paused);
+  const picksRef = useRef({ ...picks, a: 999, b: 999 });
+  const pickRival = mode === 'versus' || mode === 'training';
+  const pickRivalRef = useRef(pickRival);
+  const versusAge = useRef(0);
+  screenRef.current = screen;
+  pausedRef.current = paused;
+  pickRivalRef.current = pickRival;
   const picture = useSharedValue(createPicture(() => {}));
 
   useEffect(() => {
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
-    void soundManager.init();
     void (async () => {
-      const [p, s] = await Promise.all([loadProgress(), loadSettings()]);
+      const [p, s] = await Promise.all([loadProgress(), loadSettings(phoneLanguage)]);
+      progressRef.current = p;
+      settingsRef.current = s;
+      setLang(s.language);
       setProgress(p);
       setSettings(s);
-      setLang(s.language);
       soundManager.setConfig(s.soundEnabled, s.musicEnabled);
       soundManager.playBgm('title');
     })();
   }, []);
 
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      setLang(next.language);
-      soundManager.setConfig(next.soundEnabled, next.musicEnabled);
-      void saveSettings(next);
-      return next;
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setLang(next.language);
+    soundManager.setConfig(next.soundEnabled, next.musicEnabled);
+    soundManager.playSfx('menu_move');
+    void saveSettings(next);
+    setSettings(next);
+  }, []);
+
+  // ------------------------------------------------------------- matches
+
+  const open = useCallback((p1: number, p2: number, stage: number, m: GameModeId, difficulty: number, rung: number, label: string, hp?: number) => {
+    if (session.current) clashEngine.destroy(session.current.handle);
+    const handle = clashEngine.create(p1, p2, stage, MODE_CODES[m], difficulty, rung, anySeed());
+    if (hp) clashEngine.setP1Hp(handle, hp);
+    const view = clashEngine.snapshot(handle);
+    session.current = { handle, view, scene: new MatchScene(view), p1, p2, stage, mode: m, label, ready: false, recorded: false };
+  }, []);
+
+  const openDemo = useCallback(() => {
+    const [a, b] = shuffled(FIGHTERS.map((f) => f.index));
+    open(a, b, Math.floor(Math.random() * STAGES.length), 'versus', 1, 0, '');
+  }, [open]);
+
+  const launch = useCallback(
+    (p1: number, p2: number, stage: number, m: GameModeId, hp?: number) => {
+      const r = run.current;
+      const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : '';
+      open(p1, p2, stage, m, settingsRef.current.difficulty, m === 'arcade' ? r.at : m === 'survival' ? r.streak : 0, label, hp);
+      inputRef.current = emptyInput();
+      versusAge.current = 0;
+      setResult(null);
+      setPaused(false);
+      setSuperReady(false);
+      setDummy(0);
+      setScreen('versus');
+      soundManager.setPaused(false);
+      soundManager.playBgm(STAGES[stage].music);
+    },
+    [open]
+  );
+
+  const startRun = useCallback(
+    (p1: number, m: 'arcade' | 'survival') => {
+      const others = shuffled(FIGHTERS.filter((f) => f.index !== p1 && !f.boss).map((f) => f.index));
+      // Umbra waits at the end of the ladder, unless you are Umbra
+      const rivals = p1 === UMBRA ? others : m === 'arcade' ? [...others, UMBRA] : shuffled([...others, UMBRA]);
+      run.current = { rivals, at: 0, score: 0, streak: 0 };
+      launch(p1, rivals[0], FIGHTERS[rivals[0]].homeStage, m);
+    },
+    [launch]
+  );
+
+  const start = () => {
+    soundManager.playSfx('menu_select');
+    if (mode === 'arcade' || mode === 'survival') startRun(picks.p1, mode);
+    else launch(picks.p1, picks.p2, picks.stage, mode);
+  };
+
+  const next = () => {
+    const s = session.current;
+    if (!s) return;
+    soundManager.playSfx('menu_select');
+    const r = run.current;
+    r.at++;
+    const rival = r.rivals[r.at % r.rivals.length];
+    const me = s.view.fighters[0];
+    const healed = s.mode === 'survival' ? Math.min(me.maxHp, Math.max(1, me.hp) + Math.round(me.maxHp * 0.35)) : undefined;
+    launch(s.p1, rival, FIGHTERS[rival].homeStage, s.mode, healed);
+  };
+
+  const rematch = () => {
+    const s = session.current;
+    if (!s) return;
+    soundManager.playSfx('menu_select');
+    if (s.mode === 'survival') return startRun(s.p1, 'survival');
+    if (s.mode === 'arcade') run.current.score = 0; // Continues cost the score
+    launch(s.p1, s.p2, s.stage, s.mode);
+  };
+
+  const goTo = useCallback(
+    (to: 'title' | 'select') => {
+      soundManager.playSfx('menu_move');
+      soundManager.setPaused(false);
+      soundManager.playBgm(to);
+      setResult(null);
+      setPaused(false);
+      if (to === 'title') openDemo();
+      setScreen(to);
+    },
+    [openDemo]
+  );
+
+  const pause = useCallback((on: boolean) => {
+    setPaused(on);
+    soundManager.setPaused(on);
+    soundManager.playSfx('menu_move');
+  }, []);
+
+  useEffect(() => {
+    openDemo();
+    return () => {
+      if (session.current) clashEngine.destroy(session.current.handle);
+      session.current = null;
+    };
+  }, [openDemo]);
+
+  // The app goes to the background: the match waits
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      const s = session.current;
+      if (state === 'active') {
+        if (!pausedRef.current) soundManager.setPaused(false);
+        return;
+      }
+      soundManager.setPaused(true);
+      if (screenRef.current === 'fight' && s && !s.recorded) setPaused(true);
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Android's back button
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen === 'title') return false;
+      if (screen === 'select' || result) goTo('title');
+      else if (screen === 'fight') pause(!paused);
+      return true;
+    });
+    return () => sub.remove();
+  }, [screen, paused, result, goTo, pause]);
+
+  // ------------------------------------------------------------- results
+
+  const finish = useCallback((s: Session) => {
+    s.recorded = true;
+    const won = s.view.winner === 0;
+    const r = run.current;
+    const before = progressRef.current;
+    if (won) soundManager.playBgm('victory');
+    if (won && s.mode === 'survival') r.streak++;
+    if (s.mode === 'arcade') r.score += s.view.score;
+    const arcadeDone = won && s.mode === 'arcade' && r.at >= r.rivals.length - 1;
+    const score = s.mode === 'arcade' ? r.score : s.view.score;
+    const after: SaveProgress = {
+      arcadeClears: arcadeDone ? { ...before.arcadeClears, [FIGHTERS[s.p1].id]: true } : before.arcadeClears,
+      bestArcadeScore: s.mode === 'arcade' ? Math.max(before.bestArcadeScore, score) : before.bestArcadeScore,
+      bestSurvivalStreak: s.mode === 'survival' ? Math.max(before.bestSurvivalStreak, r.streak) : before.bestSurvivalStreak,
+      totalWins: before.totalWins + (won && s.mode !== 'training' ? 1 : 0),
+      umbraUnlocked: before.umbraUnlocked || arcadeDone,
+    };
+    progressRef.current = after;
+    setProgress(after);
+    void saveProgress(after);
+    setResult({
+      won,
+      mode: s.mode,
+      p1: s.p1,
+      p2: s.p2,
+      looks: s.scene.looks,
+      score,
+      streak: r.streak,
+      record: (after.bestArcadeScore > before.bestArcadeScore && (arcadeDone || !won)) || after.bestSurvivalStreak > before.bestSurvivalStreak,
+      arcadeDone,
+      unlockedUmbra: after.umbraUnlocked && !before.umbraUnlocked,
     });
   }, []);
 
-  const launchMatch = useCallback(
-    (p1: number, p2: number, stageIdx: number, m: GameModeId, carryHp?: number) => {
-      if (handleRef.current) clashEngine.destroy(handleRef.current);
-      const h = clashEngine.create(p1, p2, stageIdx, modeToCode(m), settings.difficulty);
-      if (carryHp && carryHp > 0) clashEngine.setP1Hp(h, carryHp);
-      handleRef.current = h;
-      const snap = clashEngine.snapshot(h);
-      matchRef.current = snap;
-      trailHpRef.current = [snap.fighters[0].hp, snap.fighters[1].hp];
-      activeFightRef.current = { p1, p2, stage: stageIdx, mode: m };
-      resultRecordedRef.current = false;
-      inputRef.current = emptyInput();
-      setMatchResult(null);
-      setPaused(false);
-      setSuperReady(snap.fighters[0].meter >= 100);
-      setScreen('fight');
-      soundManager.playBgm(STAGES[stageIdx % STAGES.length].music);
-    },
-    [settings.difficulty]
-  );
+  const react = useCallback((events: SfxId[]) => {
+    for (const e of events) soundManager.playSfx(e);
+    if (!settingsRef.current.hapticsEnabled) return;
+    const style = events.some((e) => HEAVY.includes(e))
+      ? Haptics.ImpactFeedbackStyle.Heavy
+      : events.some((e) => MEDIUM.includes(e))
+        ? Haptics.ImpactFeedbackStyle.Medium
+        : events.some((e) => LIGHT.includes(e))
+          ? Haptics.ImpactFeedbackStyle.Light
+          : null;
+    if (style) void Haptics.impactAsync(style).catch(() => {});
+  }, []);
 
-  // Start attract-mode demo fight when on Title screen
-  useEffect(() => {
-    if (screen === 'title') {
-      if (handleRef.current) clashEngine.destroy(handleRef.current);
-      const h = clashEngine.create(0, 2, 0, 1, 1);
-      handleRef.current = h;
-      const snap = clashEngine.snapshot(h);
-      matchRef.current = snap;
-      trailHpRef.current = [snap.fighters[0].hp, snap.fighters[1].hp];
-      soundManager.playBgm('title');
-    } else if (screen === 'select') {
-      soundManager.playBgm('select');
-    }
-  }, [screen]);
+  // ---------------------------------------------------------------- loop
 
-  // 60 Hz simulation & Skia draw loop
   useEffect(() => {
+    if (width <= 0 || height <= 0) return;
     let raf = 0;
     let last = performance.now();
     let acc = 0;
+    let frame = 0;
+    let shown: Screen | null = null;
+    let select: { key: string; scene: MatchScene } | null = null;
+
+    const cast = (s: Session) => s.view.fighters.map((f, i) => [f.kind, s.scene.looks[i]] as [typeof f.kind, 0 | 1]);
+
+    const stepMatch = (s: Session, playing: boolean) => {
+      s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) : CPU_INPUT, CPU_INPUT);
+      s.scene.update(s.view);
+      if (!playing) {
+        if (s.view.phase === 'match_end') openDemo();
+        return;
+      }
+      if (s.view.events.length > 0) react(s.view.events);
+      const full = s.view.fighters[0].meter >= 100;
+      setSuperReady((prev) => (prev === full ? prev : full));
+      if (s.view.phase === 'match_end' && !s.recorded) finish(s);
+    };
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      acc += dt;
-
-      const h = handleRef.current;
-      if (h && !paused) {
-        while (acc >= 1 / 60) {
-          acc -= 1 / 60;
-          const p1Bits = screen === 'fight' ? packInput(inputRef.current) : 0;
-          const view = clashEngine.step(h, p1Bits, 0xffffffff);
-          matchRef.current = view;
-
-          // Smooth trailing damage bar
-          for (let i = 0; i < 2; i++) {
-            const hp = view.fighters[i].hp;
-            if (trailHpRef.current[i] > hp) {
-              trailHpRef.current[i] = Math.max(hp, trailHpRef.current[i] - 5);
-            } else {
-              trailHpRef.current[i] = hp;
-            }
-          }
-
-          if (screen === 'fight') {
-            for (const sfx of view.events) {
-              soundManager.playSfx(sfx);
-              if (settings.hapticsEnabled && (sfx === 'hit_heavy' || sfx === 'hit_super' || sfx === 'parry' || sfx === 'ko')) {
-                void Haptics.impactAsync(sfx === 'ko' || sfx === 'hit_super' ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
-              }
-            }
-            const readyNow = view.fighters[0].meter >= 100;
-            setSuperReady((prev) => (prev === readyNow ? prev : readyNow));
-
-            if (view.phase === 'match_end' && !resultRecordedRef.current) {
-              resultRecordedRef.current = true;
-              const won = view.winner === 0;
-              if (won) soundManager.playBgm('victory');
-              const cur = activeFightRef.current;
-              let arcadeDone = false;
-              let unlockedUmbra = false;
-
-              if (won) {
-                const nextStreak = cur.mode === 'survival' ? survivalStreak + 1 : survivalStreak;
-                if (cur.mode === 'survival') setSurvivalStreak(nextStreak);
-                if (cur.mode === 'arcade' && arcadeStageIdx >= ladderRef.current.length - 1) {
-                  arcadeDone = true;
-                }
-                setProgress((prev) => {
-                  unlockedUmbra = arcadeDone && !prev.umbraUnlocked;
-                  const next: SaveProgress = {
-                    arcadeClears: arcadeDone ? { ...prev.arcadeClears, [FIGHTERS[cur.p1].id]: true } : prev.arcadeClears,
-                    bestArcadeScore: Math.max(prev.bestArcadeScore, view.score),
-                    bestSurvivalStreak: Math.max(prev.bestSurvivalStreak, nextStreak),
-                    totalWins: prev.totalWins + 1,
-                    umbraUnlocked: prev.umbraUnlocked || arcadeDone,
-                  };
-                  void saveProgress(next);
-                  return next;
-                });
-              }
-              setMatchResult({ winner: view.winner, score: view.score, arcadeDone, unlockedUmbra });
-            }
-          } else if (view.phase === 'match_end') {
-            // Restart attract demo loop seamlessly
-            clashEngine.destroy(h);
-            const pA = Math.floor(Math.random() * FIGHTERS.length);
-            const pB = (pA + 1 + Math.floor(Math.random() * (FIGHTERS.length - 1))) % FIGHTERS.length;
-            const st = Math.floor(Math.random() * STAGES.length);
-            handleRef.current = clashEngine.create(pA, pB, st, 1, 1);
-            break;
-          }
-        }
-      }
-
-      const m = matchRef.current;
-      if (m && width > 0 && height > 0) {
-        const tHp: [number, number] = [trailHpRef.current[0], trailHpRef.current[1]];
-        picture.value = createPicture((canvas) => {
-          drawMatch(canvas, m, width, height, pixelFont, tHp);
-        });
-      }
-
       raf = requestAnimationFrame(tick);
+      acc = Math.min(acc + Math.min(0.1, (now - last) / 1000), STEP * 4);
+      last = now;
+      let steps = 0;
+      while (acc >= STEP) {
+        acc -= STEP;
+        steps++;
+      }
+      const scr = screenRef.current;
+      if (steps === 0 && scr === shown) return;
+      shown = scr;
+      const s = session.current;
+      frame += steps;
+
+      if (scr === 'select') {
+        const p = picksRef.current;
+        p.a += steps;
+        p.b += steps;
+        const rival = pickRivalRef.current ? p.p2 : null;
+        const view = showcase(p.p1, rival, p.stage, frame, p.a, p.b);
+        const key = `${p.p1}/${rival}`;
+        if (!select || select.key !== key) select = { key, scene: new MatchScene(view) };
+        const { scene } = select;
+        scene.camX = 540;
+        scene.zoom = 1.3;
+        scene.zoomX = 540;
+        prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
+        picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null));
+        return;
+      }
+      if (!s) return;
+
+      if (scr === 'versus') {
+        versusAge.current += steps;
+        const age = versusAge.current;
+        const done = prepare(9, STAGES[s.stage].id, cast(s));
+        s.ready = done >= 1;
+        if (s.ready && age >= VERSUS_FRAMES) setScreen('fight');
+        const shownProgress = Math.min(done, age / VERSUS_FRAMES);
+        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress));
+        return;
+      }
+
+      const playing = scr === 'fight';
+      if (!s.ready) {
+        // Demo: the last picture stays until the next pair is painted
+        s.ready = prepare(5, STAGES[s.stage].id, cast(s)) >= 1;
+        if (!s.ready) return;
+      }
+      if (!(playing && pausedRef.current)) for (let i = 0; i < steps; i++) stepMatch(s, playing);
+      const cur = session.current;
+      if (!cur || !cur.ready) return;
+      const info: HudInfo | null = playing
+        ? { label: cur.label, insetLeft: insets.left, insetRight: insets.right, insetTop: insets.top, training: cur.mode === 'training' }
+        : null;
+      picture.value = createPicture((c) => {
+        drawMatch(c, cur.view, cur.scene, width, playing ? height : height - TITLE_STRIP_H, pixelFont, info);
+      });
     };
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [screen, paused, width, height, pixelFont, picture, settings.hapticsEnabled, arcadeStageIdx, survivalStreak]);
+  }, [width, height, insets.left, insets.right, insets.top, pixelFont, picture, finish, openDemo, react]);
 
-  const handleStartFromSelect = (p1: number, p2: number, stageIdx: number) => {
+  const pick = useCallback((p: Picks, changed: 'p1' | 'p2' | 'stage') => {
+    soundManager.playSfx('menu_move');
+    const old = picksRef.current;
+    picksRef.current = { ...p, a: changed === 'p1' ? 0 : old.a, b: changed === 'p2' ? 0 : old.b };
+    setPicks(p);
+  }, []);
+
+  const chooseMode = (m: GameModeId) => {
     soundManager.playSfx('menu_select');
-    if (mode === 'arcade') {
-      const others = FIGHTERS.filter((f) => f.index !== p1 && !f.boss).map((f) => f.index);
-      const ladder = [...others, 5]; // 5 challengers + Umbra final boss!
-      ladderRef.current = ladder;
-      setArcadeStageIdx(0);
-      const firstOpp = ladder[0];
-      launchMatch(p1, firstOpp, FIGHTERS[firstOpp].homeStage, 'arcade');
-    } else if (mode === 'survival') {
-      setSurvivalStreak(0);
-      const opp = (p1 + 1) % FIGHTERS.length;
-      launchMatch(p1, opp, FIGHTERS[opp].homeStage, 'survival');
-    } else {
-      launchMatch(p1, p2, stageIdx, mode);
-    }
+    soundManager.playBgm('select');
+    // Umbra may not be available in this mode
+    const p1 = picks.p1 === UMBRA && !progress.umbraUnlocked && m !== 'training' ? 0 : picks.p1;
+    pick({ ...picks, p1 }, 'p1');
+    setMode(m);
+    setScreen('select');
   };
 
-  const handleNextChallenger = () => {
-    const cur = activeFightRef.current;
-    if (cur.mode === 'arcade') {
-      const nextIdx = arcadeStageIdx + 1;
-      if (nextIdx < ladderRef.current.length) {
-        setArcadeStageIdx(nextIdx);
-        const opp = ladderRef.current[nextIdx];
-        launchMatch(cur.p1, opp, FIGHTERS[opp].homeStage, 'arcade');
-        return;
-      }
-      setScreen('title');
-      return;
-    }
-    if (cur.mode === 'survival') {
-      const m = matchRef.current;
-      const curHp = m ? m.fighters[0].hp : 500;
-      const maxHp = m ? m.fighters[0].maxHp : 1000;
-      const healed = Math.min(maxHp, curHp + Math.round(maxHp * 0.35));
-      const nextOpp = (cur.p2 + 1) % FIGHTERS.length;
-      launchMatch(cur.p1, nextOpp, FIGHTERS[nextOpp].homeStage, 'survival', healed);
-    }
-  };
-
-  const handleRematch = () => {
-    const cur = activeFightRef.current;
-    if (cur.mode === 'survival') setSurvivalStreak(0);
-    launchMatch(cur.p1, cur.p2, cur.stage, cur.mode);
-  };
-
-  return (
-    <View style={styles.root}>
+  const canvas = useMemo(
+    () => (
       <Canvas style={StyleSheet.absoluteFill}>
         <Picture picture={picture} />
       </Canvas>
+    ),
+    [picture]
+  );
 
-      {screen === 'fight' && !paused && !matchResult && (
-        <FightTouchControls inputRef={inputRef} superReady={superReady} onPause={() => setPaused(true)} />
-      )}
+  const s = session.current;
+  return (
+    <View style={styles.root}>
+      {canvas}
 
       {screen === 'title' && (
-        <TitleScreen
-          progress={progress}
-          settings={settings}
-          onSelectMode={(m) => {
-            soundManager.playSfx('menu_select');
-            setMode(m);
-            setScreen('select');
-          }}
-          onUpdateSettings={updateSettings}
-        />
+        <TitleScreen progress={progress} settings={settings} insets={insets} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} />
       )}
 
       {screen === 'select' && (
-        <SelectScreen
-          mode={mode}
-          progress={progress}
-          onBack={() => {
-            soundManager.playSfx('menu_move');
-            setScreen('title');
+        <SelectScreen mode={mode} progress={progress} insets={insets} width={width} picks={picks} onPick={pick} onBack={() => goTo('title')} onStart={start} />
+      )}
+
+      {screen === 'versus' && (
+        <Pressable
+          accessibilityLabel="VS"
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            versusAge.current = Math.max(versusAge.current, VERSUS_FRAMES);
           }}
-          onStartMatch={handleStartFromSelect}
         />
       )}
 
-      {/* Pause Modal */}
-      {screen === 'fight' && paused && (
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>{tr('PAUSE')}</Text>
-            <Pressable style={styles.modalBtn} onPress={() => setPaused(false)}>
-              <Text style={styles.modalBtnTxt}>{tr('RESUME')}</Text>
-            </Pressable>
-            <Pressable style={styles.modalBtn} onPress={handleRematch}>
-              <Text style={styles.modalBtnTxt}>{tr('REMATCH')}</Text>
-            </Pressable>
-            <Pressable style={[styles.modalBtn, styles.modalBtnExit]} onPress={() => { setPaused(false); setScreen('title'); }}>
-              <Text style={styles.modalBtnTxt}>{tr('MAIN MENU')}</Text>
-            </Pressable>
-          </View>
-        </View>
+      {screen === 'fight' && !paused && !result && (
+        <FightTouchControls inputRef={inputRef} superReady={superReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
       )}
 
-      {/* Post-Match Overlay */}
-      {screen === 'fight' && matchResult && (
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>
-              {matchResult.arcadeDone
-                ? `👑 ${tr('ARCADE CHAMPION!')}`
-                : matchResult.winner === 0
-                  ? tr('YOU WIN!')
-                  : tr('DEFEAT')}
-            </Text>
-            {matchResult.unlockedUmbra && <Text style={styles.unlockBanner}>★ {tr('UMBRA UNLOCKED!')}</Text>}
-            <Text style={styles.scoreSub}>
-              {tr('SCORE')}: {matchResult.score}
-              {activeFightRef.current.mode === 'survival' ? ` • ${tr('WIN STREAK')}: ${survivalStreak}` : ''}
-            </Text>
-            {matchResult.winner === 0 &&
-              ((activeFightRef.current.mode === 'arcade' && !matchResult.arcadeDone) ||
-                activeFightRef.current.mode === 'survival') && (
-                <Pressable style={[styles.modalBtn, styles.modalBtnGold]} onPress={handleNextChallenger}>
-                  <Text style={[styles.modalBtnTxt, { color: '#0f172a' }]}>{tr('NEXT CHALLENGER')} ▶</Text>
-                </Pressable>
-              )}
-            <Pressable style={styles.modalBtn} onPress={handleRematch}>
-              <Text style={styles.modalBtnTxt}>{tr('REMATCH')}</Text>
-            </Pressable>
-            <Pressable style={[styles.modalBtn, styles.modalBtnExit]} onPress={() => setScreen('title')}>
-              <Text style={styles.modalBtnTxt}>{tr('MAIN MENU')}</Text>
-            </Pressable>
-          </View>
-        </View>
+      {screen === 'fight' && paused && !result && s && (
+        <PauseMenu
+          fighter={s.p1}
+          mode={s.mode}
+          dummy={dummy}
+          height={height}
+          onDummy={(d) => {
+            soundManager.playSfx('menu_move');
+            clashEngine.setDummy(s.handle, d);
+            setDummy(d);
+          }}
+          onResume={() => pause(false)}
+          onRematch={rematch}
+          onFighters={() => goTo('select')}
+          onExit={() => goTo('title')}
+        />
+      )}
+
+      {screen === 'fight' && result && (
+        <ResultPanel result={result} onNext={next} onRematch={rematch} onFighters={() => goTo('select')} onExit={() => goTo('title')} />
       )}
     </View>
   );
@@ -366,64 +485,6 @@ export const GameView: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#070914',
-  },
-  modalBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(6, 8, 22, 0.78)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalBox: {
-    width: 340,
-    backgroundColor: '#0f172a',
-    borderWidth: 2,
-    borderColor: '#facc15',
-    borderRadius: 14,
-    padding: 18,
-    alignItems: 'center',
-    gap: 10,
-  },
-  modalTitle: {
-    color: '#fef08a',
-    fontSize: 13,
-    fontFamily: 'PressStart2P_400Regular',
-    textAlign: 'center',
-  },
-  unlockBanner: {
-    color: '#c084fc',
-    fontSize: 9,
-    fontFamily: 'PressStart2P_400Regular',
-  },
-  scoreSub: {
-    color: '#cbd5e1',
-    fontSize: 8,
-    fontFamily: 'PressStart2P_400Regular',
-    marginBottom: 4,
-  },
-  modalBtn: {
-    width: '100%',
-    backgroundColor: '#1e293b',
-    borderWidth: 1.5,
-    borderColor: '#38bdf8',
-    borderRadius: 8,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  modalBtnGold: {
-    backgroundColor: '#facc15',
-    borderColor: '#fef08a',
-  },
-  modalBtnExit: {
-    borderColor: '#64748b',
-  },
-  modalBtnTxt: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontFamily: 'PressStart2P_400Regular',
+    backgroundColor: '#0a0a18',
   },
 });

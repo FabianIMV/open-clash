@@ -234,5 +234,82 @@ export function synthesizeSfxWav(id: SfxId): Uint8Array {
         })),
         0.66
       );
+    case 'throw':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.05, freqStart: 1200, gain: 0.2 },
+          { wave: 'pulse25', startSec: 0.03, durSec: 0.2, freqStart: 180, freqEnd: 620, gain: 0.16 },
+          { wave: 'noise', startSec: 0.06, durSec: 0.16, freqStart: 2600, freqEnd: 900, gain: 0.13 },
+        ],
+        0.25
+      );
+    case 'tech':
+      return renderToneEvents(
+        [
+          { wave: 'pulse12', startSec: 0, durSec: 0.07, freqStart: midiFreq(88), gain: 0.2 },
+          { wave: 'pulse12', startSec: 0.06, durSec: 0.12, freqStart: midiFreq(81), gain: 0.2 },
+          { wave: 'noise', startSec: 0, durSec: 0.06, freqStart: 4200, gain: 0.2 },
+        ],
+        0.2
+      );
+    case 'armor':
+      return renderToneEvents(
+        [
+          { wave: 'triangle', startSec: 0, durSec: 0.22, freqStart: 520, freqEnd: 470, gain: 0.28 },
+          { wave: 'pulse12', startSec: 0, durSec: 0.14, freqStart: 1310, freqEnd: 1180, gain: 0.14 },
+          { wave: 'noise', startSec: 0, durSec: 0.04, freqStart: 5200, gain: 0.2 },
+        ],
+        0.24
+      );
+    case 'warp':
+      return renderToneEvents(
+        [
+          { wave: 'pulse25', startSec: 0, durSec: 0.1, freqStart: 1200, freqEnd: 260, gain: 0.15 },
+          { wave: 'pulse25', startSec: 0.1, durSec: 0.12, freqStart: 300, freqEnd: 1500, gain: 0.15 },
+        ],
+        0.24
+      );
+    case 'drill':
+      return renderToneEvents(
+        [
+          ...[0, 1, 2, 3, 4, 5].map((i) => ({
+            wave: 'pulse50' as WaveKind,
+            startSec: i * 0.035,
+            durSec: 0.032,
+            freqStart: 150 + i * 26,
+            freqEnd: 220 + i * 26,
+            gain: 0.14,
+          })),
+          { wave: 'noise', startSec: 0, durSec: 0.21, freqStart: 2600, gain: 0.08 },
+        ],
+        0.23
+      );
+    case 'burst':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.32, freqStart: 3000, freqEnd: 300, gain: 0.26 },
+          { wave: 'triangle', startSec: 0, durSec: 0.3, freqStart: 110, freqEnd: 330, gain: 0.3 },
+          { wave: 'pulse25', startSec: 0.02, durSec: 0.2, freqStart: 260, freqEnd: 760, gain: 0.12 },
+        ],
+        0.34
+      );
+    case 'thud':
+      return renderToneEvents(
+        [
+          { wave: 'triangle', startSec: 0, durSec: 0.16, freqStart: 130, freqEnd: 40, gain: 0.42 },
+          { wave: 'noise', startSec: 0, durSec: 0.09, freqStart: 900, gain: 0.18 },
+        ],
+        0.18
+      );
+    case 'counter':
+      return renderToneEvents(
+        [
+          { wave: 'pulse12', startSec: 0, durSec: 0.06, freqStart: midiFreq(86), gain: 0.2 },
+          { wave: 'pulse12', startSec: 0.05, durSec: 0.2, freqStart: midiFreq(93), gain: 0.22 },
+          { wave: 'noise', startSec: 0, durSec: 0.12, freqStart: 4600, freqEnd: 900, gain: 0.26 },
+          { wave: 'triangle', startSec: 0, durSec: 0.18, freqStart: 240, freqEnd: 60, gain: 0.34 },
+        ],
+        0.28
+      );
   }
 }

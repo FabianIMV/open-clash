@@ -1,397 +1,206 @@
 // ============================================================================
-// Original 16-bit pixel-art fighter sprites & stage parallax backgrounds.
-// Each of the 6 fighters has bespoke headgear/silhouettes, weapons, and
-// 13 distinct combat poses (idle, walk, crouch, jump, block, light, heavy,
-// special, super, hit, ko, win) + portraits.
+// Fighter sheets, portraits, and which frame goes with each moment of a move.
 // ============================================================================
 
-import { FIGHTERS, type FighterMeta } from '../types';
+import type { FighterId, FighterView } from '../types';
 import { AtlasBuilder, type AtlasData } from './atlas';
-import { hex, mix, PixelCanvas, type RGBA } from './pixels';
+import { COLORS, FOOT, FRAME_H, FRAME_W, paintFighter } from './costumes';
+import { hex, mix, PixelCanvas } from './pixels';
+import { FRAME_NAMES, IDLE_FRAMES, poseOf, WALK_FRAMES, type FrameName } from './poses';
 
-export type PoseName =
-  | 'idle0'
-  | 'idle1'
-  | 'walk0'
-  | 'walk1'
-  | 'crouch'
-  | 'jump'
-  | 'block'
-  | 'light'
-  | 'heavy'
-  | 'special'
-  | 'super'
-  | 'hit'
-  | 'ko'
-  | 'win';
+export type Look = 0 | 1;
 
-const OUTLINE = hex('#0c0a14');
-const WHITE = hex('#ffffff');
+/** Paints a fighter's sheet a few frames at a time, so the app never freezes. */
+export class FighterSheetJob {
+  private ab = new AtlasBuilder();
+  private next = 0;
 
-function drawFighterPose(meta: FighterMeta, pose: PoseName): PixelCanvas {
-  const pc = new PixelCanvas(44, 34);
-  const p = meta.palette;
-  const skin = hex(p.skin);
-  const skinD = hex(p.skinShade);
-  const pri = hex(p.primary);
-  const priD = hex(p.primaryDark);
-  const sec = hex(p.secondary);
-  const acc = hex(p.accent);
-  const hair = hex(p.hair);
-  const boot = hex(p.boot);
-  const wep = hex(p.weapon);
+  constructor(
+    readonly id: FighterId,
+    readonly look: Look
+  ) {}
 
-  // Base center x=18, ground y=31
-  const cx = 17;
-  const gy = 31;
-
-  if (pose === 'ko') {
-    // Flat on the ground
-    pc.rect(6, 25, 22, 5, pri);
-    pc.rect(8, 26, 18, 3, priD);
-    pc.rect(28, 24, 7, 6, skin);
-    pc.rect(28, 24, 7, 2, hair);
-    pc.rect(3, 26, 4, 4, boot);
-    pc.outline(OUTLINE);
-    return pc;
+  get progress(): number {
+    return this.next / FRAME_NAMES.length;
   }
 
-  const bob = pose === 'idle1' ? 1 : pose === 'walk0' ? -1 : 0;
-  const crouchY = pose === 'crouch' ? 7 : 0;
-  const leanX =
-    pose === 'light' || pose === 'heavy' || pose === 'special' || pose === 'super'
-      ? 2
-      : pose === 'hit'
-        ? -3
-        : pose === 'block'
-          ? -1
-          : 0;
-
-  const bx = cx + leanX;
-  const by = gy + bob + crouchY;
-
-  // Flowing scarf / cape / hair tail behind fighter
-  const capeWave = pose === 'idle1' || pose === 'walk1' || pose === 'special' || pose === 'super' ? 2 : 0;
-  if (meta.id === 'kairo' || meta.id === 'vesper' || meta.id === 'solis' || meta.id === 'umbra') {
-    pc.rect(bx - 10 - capeWave, by - 19, 7 + capeWave, 3, acc);
-    pc.rect(bx - 12 - capeWave, by - 16, 5, 2, priD);
-  }
-
-  // Legs
-  const leftLegX = pose === 'walk0' ? bx - 5 : pose === 'walk1' ? bx - 1 : pose === 'jump' ? bx - 4 : bx - 4;
-  const rightLegX =
-    pose === 'walk0'
-      ? bx + 2
-      : pose === 'walk1'
-        ? bx + 5
-        : pose === 'special' && meta.id === 'kairo'
-          ? bx + 10
-          : bx + 2;
-  const legTop = by - (pose === 'crouch' ? 7 : 10);
-  const legH = pose === 'crouch' ? 5 : pose === 'jump' ? 6 : 8;
-
-  // Back leg
-  pc.rect(leftLegX, legTop, 4, legH, priD);
-  pc.rect(leftLegX - 1, legTop + legH - 2, 5, 3, boot);
-  // Front leg (or flying kick for Kairo special!)
-  if (pose === 'special' && meta.id === 'kairo') {
-    pc.rect(bx + 2, by - 14, 14, 4, pri);
-    pc.rect(bx + 14, by - 15, 5, 5, boot);
-    pc.line(bx + 10, by - 17, bx + 22, by - 13, wep);
-    pc.line(bx + 12, by - 11, bx + 23, by - 11, WHITE);
-  } else {
-    pc.rect(rightLegX, legTop, 4, legH, pri);
-    pc.rect(rightLegX, legTop + legH - 2, 5, 3, boot);
-  }
-
-  // Torso (Bram is wider & armored)
-  const tw = meta.id === 'bram' ? 12 : 10;
-  const tx = bx - Math.floor(tw / 2);
-  const ty = by - (pose === 'crouch' ? 15 : 19);
-  pc.rect(tx, ty, tw, 10, pri);
-  pc.rect(tx + 1, ty + 1, tw - 2, 8, pri);
-  pc.rect(tx, ty + 6, tw, 3, priD);
-  // Belt / sash
-  pc.rect(tx, ty + 8, tw, 2, acc);
-  // Chest emblem / armor plate
-  pc.rect(tx + 2, ty + 2, tw - 4, 4, sec);
-  if (meta.id === 'umbra') {
-    pc.disc(bx, ty + 4, 2, acc); // glowing clockwork core
-  }
-
-  // Head
-  const hx = bx - 4;
-  const hy = ty - 8;
-  pc.rect(hx, hy, 8, 8, skin);
-  pc.rect(hx, hy + 6, 8, 2, skinD);
-  // Eyes
-  const eyeColor = meta.id === 'umbra' ? acc : meta.id === 'vesper' ? hex('#22d3ee') : OUTLINE;
-  if (pose === 'hit') {
-    pc.set(hx + 5, hy + 3, OUTLINE);
-    pc.set(hx + 6, hy + 4, OUTLINE);
-  } else {
-    pc.rect(hx + 5, hy + 3, 2, 2, eyeColor);
-    pc.set(hx + 5, hy + 3, WHITE);
-  }
-
-  // Unique headgear / hair per fighter
-  if (meta.id === 'kairo') {
-    pc.rect(hx - 1, hy - 1, 10, 3, hair);
-    pc.rect(hx - 1, hy + 1, 10, 2, acc); // wind headband
-  } else if (meta.id === 'bram') {
-    pc.rect(hx - 1, hy - 2, 10, 4, sec); // horned iron helm
-    pc.rect(hx + 2, hy - 4, 4, 2, acc);
-    pc.rect(hx + 4, hy + 2, 4, 2, priD);
-  } else if (meta.id === 'vesper') {
-    pc.rect(hx - 2, hy - 2, 11, 3, hair); // spiked cyber hair + visor
-    pc.rect(hx + 3, hy + 2, 6, 2, hex('#22d3ee'));
-  } else if (meta.id === 'cora') {
-    pc.rect(hx - 1, hy - 2, 10, 4, hair); // sea crest crown
-    pc.rect(hx + 2, hy - 4, 2, 2, acc);
-    pc.rect(hx + 5, hy - 3, 2, 2, acc);
-  } else if (meta.id === 'solis') {
-    pc.rect(hx - 2, hy - 2, 12, 3, pri); // alchemist sun hood/halo
-    pc.rect(hx, hy - 4, 8, 2, acc);
-  } else {
-    // Umbra automaton crown
-    pc.rect(hx - 1, hy - 3, 10, 4, priD);
-    pc.rect(hx + 1, hy - 5, 2, 2, acc);
-    pc.rect(hx + 5, hy - 5, 2, 2, acc);
-    pc.rect(hx + 1, hy + 1, 6, 5, pri);
-    pc.rect(hx + 4, hy + 3, 3, 2, acc);
-  }
-
-  // Arms & Attacks
-  if (pose === 'block') {
-    // Crossed guard arms + glowing shield arc
-    pc.rect(bx + 2, ty + 1, 5, 7, sec);
-    pc.rect(bx + 3, ty + 2, 3, 5, acc);
-  } else if (pose === 'win') {
-    // Victory fist raised high!
-    pc.rect(bx - 6, ty - 6, 4, 9, pri);
-    pc.rect(bx - 6, ty - 8, 4, 3, skin);
-    pc.rect(bx + 4, ty - 7, 4, 10, pri);
-    pc.rect(bx + 4, ty - 9, 4, 3, acc);
-  } else if (pose === 'light') {
-    // Fast punch / jab forward
-    pc.rect(bx + 3, ty + 2, 11, 3, skin);
-    pc.rect(bx + 12, ty + 1, 4, 5, acc);
-    pc.line(bx + 16, ty + 3, bx + 21, ty + 3, WHITE);
-  } else if (pose === 'heavy') {
-    // Big weapon swing or power strike
-    pc.rect(bx + 3, ty + 1, 10, 4, pri);
-    pc.rect(bx + 12, ty, 5, 5, skin);
-    if (meta.id === 'cora') {
-      // Long coral lance thrust
-      pc.rect(bx + 8, ty + 2, 22, 2, wep);
-      pc.rect(bx + 26, ty + 1, 6, 4, acc);
-    } else if (meta.id === 'bram') {
-      // Heavy forge hammer
-      pc.rect(bx + 12, ty - 2, 12, 3, sec);
-      pc.rect(bx + 20, ty - 6, 8, 10, acc);
-      pc.rect(bx + 22, ty - 4, 4, 6, wep);
-    } else {
-      // Wide glowing slash arc
-      pc.rect(bx + 14, ty - 4, 8, 11, wep);
-      pc.rect(bx + 18, ty - 2, 6, 7, WHITE);
+  /** Works for about `ms`. Returns the sheet once it is complete. */
+  step(ms: number): AtlasData | null {
+    const end = Date.now() + ms;
+    while (this.next < FRAME_NAMES.length) {
+      const name = FRAME_NAMES[this.next];
+      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name), this.next).out, FOOT[0], FOOT[1]);
+      this.next++;
+      if (Date.now() >= end) return null;
     }
-  } else if (pose === 'special' || pose === 'super') {
-    const glow = pose === 'super' ? WHITE : wep;
-    pc.rect(bx + 3, ty + 1, 12, 4, acc);
-    pc.disc(bx + 18, ty + 3, pose === 'super' ? 6 : 4, wep);
-    pc.disc(bx + 18, ty + 3, pose === 'super' ? 3 : 2, glow);
-    if (pose === 'super') {
-      // Energetic super aura around body
-      for (let i = 0; i < 6; i++) {
-        pc.set(bx - 8 + i * 4, ty - 6 - (i % 2) * 3, acc);
-        pc.set(bx - 6 + i * 4, by - 4, glow);
-      }
-    }
-  } else {
-    // Fighting guard stance arms
-    pc.rect(bx - 6, ty + 2, 3, 6, priD);
-    pc.rect(bx + 4, ty + 2, 4, 5, skin);
-    pc.rect(bx + 6, ty + 1, 3, 4, acc);
+    return this.ab.build(512);
   }
-
-  pc.outline(OUTLINE);
-  return pc;
 }
 
-function drawPortrait(meta: FighterMeta): PixelCanvas {
-  const pc = new PixelCanvas(28, 28);
-  const p = meta.palette;
-  const bg0 = hex(p.primaryDark);
-  const bg1 = hex(p.primary);
-  for (let y = 0; y < 28; y++) {
-    pc.rect(0, y, 28, 1, mix(bg0, bg1, y / 28));
-  }
-  const skin = hex(p.skin);
-  const skinD = hex(p.skinShade);
-  const hair = hex(p.hair);
-  const acc = hex(p.accent);
-  const sec = hex(p.secondary);
-  // Shoulders
-  pc.rect(4, 20, 20, 8, hex(p.primaryDark));
-  pc.rect(7, 21, 14, 7, sec);
-  // Head
-  pc.rect(8, 7, 12, 13, skin);
-  pc.rect(8, 17, 12, 3, skinD);
-  // Hair/helm
-  pc.rect(6, 4, 16, 5, hair);
-  pc.rect(6, 7, 16, 2, acc);
-  // Eyes
-  const eye = meta.id === 'umbra' ? acc : meta.id === 'vesper' ? hex('#22d3ee') : OUTLINE;
-  pc.rect(10, 12, 3, 2, eye);
-  pc.rect(16, 12, 3, 2, eye);
-  pc.set(10, 12, WHITE);
-  pc.set(16, 12, WHITE);
-  // Border
-  pc.rect(0, 0, 28, 1, acc);
-  pc.rect(0, 27, 28, 1, acc);
-  pc.rect(0, 0, 1, 28, acc);
-  pc.rect(27, 0, 1, 28, acc);
-  return pc;
+/** Any pose, any size: menus and splash screens. */
+export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: number): PixelCanvas {
+  return paintFighter(id, look, poseOf(id, frame), 0, zoom).out;
 }
 
-export function buildClashAtlas(): AtlasData {
-  const ab = new AtlasBuilder();
-  const poses: PoseName[] = [
-    'idle0',
-    'idle1',
-    'walk0',
-    'walk1',
-    'crouch',
-    'jump',
-    'block',
-    'light',
-    'heavy',
-    'special',
-    'super',
-    'hit',
-    'ko',
-    'win',
-  ];
-  for (const f of FIGHTERS) {
-    for (const pose of poses) {
-      ab.addMirrored(`f_${f.id}_${pose}`, drawFighterPose(f, pose));
+export const PORTRAIT = 72;
+
+/** Head and shoulders, over the fighter's colors or cut out (`bust`). */
+export function paintPortrait(id: FighterId, look: Look, bust = false): PixelCanvas {
+  const z = 4;
+  const out = new PixelCanvas(PORTRAIT, PORTRAIT);
+  const c = COLORS[id][look];
+  const night = hex('#0b0f24');
+  const a = mix(hex(c.primary), night, 0.25);
+  const b = mix(hex(c.primary), night, 0.78);
+  for (let y = 0; y < PORTRAIT && !bust; y++) {
+    for (let x = 0; x < PORTRAIT; x++) {
+      const t = (x + y) / (PORTRAIT * 2);
+      out.set(x, y, mix(a, b, Math.min(1, Math.floor((t + (((x + y * 2) % 4) - 1.5) * 0.02) * 7) / 6)));
     }
-    ab.add(`portrait_${f.id}`, drawPortrait(f));
   }
-  return ab.build(512);
-}
-
-/** Procedural pixel-art mid-ground silhouette layer for each of the 6 stages. */
-export function buildStageBackdrops(): Array<{ name: string; pc: PixelCanvas }> {
-  const W = 256;
-  const H = 96;
-  const out: Array<{ name: string; pc: PixelCanvas }> = [];
-
-  // 0. Sky Pagoda: distant cloud peaks + tiered crimson pagoda silhouettes
-  {
-    const pc = new PixelCanvas(W, H);
-    for (let x = 0; x < W; x++) {
-      const mh = 34 + Math.round(Math.sin(x * 0.04) * 14 + Math.cos(x * 0.09) * 8);
-      pc.rect(x, H - mh, 1, mh, hex('#1e3a8a'));
-      pc.rect(x, H - mh, 1, 2, hex('#60a5fa'));
-    }
-    for (const px of [44, 176]) {
-      for (let tier = 0; tier < 4; tier++) {
-        const tw = 34 - tier * 6;
-        const ty = H - 22 - tier * 13;
-        pc.rect(px - Math.floor(tw / 2), ty, tw, 9, hex('#7f1d1d'));
-        pc.rect(px - Math.floor(tw / 2) - 4, ty - 2, tw + 8, 3, hex('#b91c1c'));
-        pc.rect(px - 2, ty + 2, 4, 5, hex('#fde047'));
-      }
-    }
-    out.push({ name: 'bg_sky_pagoda', pc });
+  const stand = poseOf(id, 'idle0');
+  const pc = paintFighter(
+    id,
+    look,
+    // Shoulders square, weapon out of the way
+    { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
+    0,
+    z
+  ).out;
+  // Find the top of the head, and frame from there
+  const cx = (FOOT[0] + 2) * z;
+  let top = 0;
+  for (; top < pc.h; top++) {
+    let hit = false;
+    for (let x = cx - 14; x < cx + 14; x++) if (pc.alpha(x, top) > 0) hit = true;
+    if (hit) break;
   }
-
-  // 1. Molten Anvil: volcanic crags, hanging chains & glowing lava falls
-  {
-    const pc = new PixelCanvas(W, H);
-    for (let x = 0; x < W; x++) {
-      const vh = 40 + Math.round(Math.abs(Math.sin(x * 0.035)) * 28);
-      pc.rect(x, H - vh, 1, vh, hex('#291512'));
+  const dx = cx - PORTRAIT / 2;
+  const dy = top - 5;
+  for (let y = 0; y < PORTRAIT; y++) {
+    for (let x = 0; x < PORTRAIT; x++) {
+      if (pc.alpha(x + dx, y + dy) > 0) out.set(x, y, pc.get(x + dx, y + dy));
     }
-    for (const lx of [58, 148, 218]) {
-      pc.rect(lx, 24, 8, H - 24, hex('#ea580c'));
-      pc.rect(lx + 2, 24, 4, H - 24, hex('#fde047'));
-    }
-    for (const cx of [24, 108, 192]) {
-      for (let y = 0; y < 44; y += 4) pc.rect(cx, y, 2, 3, hex('#78716c'));
-    }
-    out.push({ name: 'bg_molten_anvil', pc });
   }
-
-  // 2. Cyber Rooftop: neon skyscraper skyline with lit cyan/magenta windows
-  {
-    const pc = new PixelCanvas(W, H);
-    const buildings = [
-      [4, 28, 66], [36, 22, 52], [62, 34, 78], [100, 26, 60],
-      [130, 32, 82], [168, 24, 56], [196, 36, 74], [234, 20, 48],
-    ];
-    for (const [bx, bw, bh] of buildings) {
-      pc.rect(bx, H - bh, bw, bh, hex('#0f172a'));
-      pc.rect(bx, H - bh, bw, 2, hex('#22d3ee'));
-      for (let wy = H - bh + 6; wy < H - 8; wy += 7) {
-        for (let wx = bx + 4; wx < bx + bw - 4; wx += 6) {
-          if ((wx + wy) % 3 !== 0) {
-            pc.rect(wx, wy, 3, 3, (wx * 7 + wy) % 2 === 0 ? hex('#e879f9') : hex('#38bdf8'));
-          }
-        }
-      }
-    }
-    out.push({ name: 'bg_cyber_rooftop', pc });
-  }
-
-  // 3. Coral Harbor: reef arches, distant lighthouse & sail masts
-  {
-    const pc = new PixelCanvas(W, H);
-    pc.rect(0, H - 22, W, 22, hex('#0369a1'));
-    for (let x = 0; x < W; x += 12) pc.rect(x, H - 20 + (x % 24 === 0 ? 0 : 2), 8, 2, hex('#7dd3fc'));
-    // Lighthouse
-    pc.rect(198, H - 72, 16, 52, hex('#f8fafc'));
-    pc.rect(198, H - 62, 16, 8, hex('#ef4444'));
-    pc.rect(198, H - 44, 16, 8, hex('#ef4444'));
-    pc.rect(200, H - 80, 12, 8, hex('#fde047'));
-    // Coral arches
-    pc.disc(66, H - 22, 26, hex('#fb7185'));
-    pc.disc(66, H - 18, 16, hex('#0369a1'));
-    out.push({ name: 'bg_coral_harbor', pc });
-  }
-
-  // 4. Amber Observatory: golden star domes & spinning brass astrolabe rings
-  {
-    const pc = new PixelCanvas(W, H);
-    for (const dx of [64, 192]) {
-      pc.disc(dx, H - 20, 32, hex('#78350f'));
-      pc.rect(dx - 32, H - 20, 64, 20, hex('#451a03'));
-      pc.rect(dx - 2, H - 56, 4, 24, hex('#facc15'));
-    }
-    // Starry sky sparkles
-    for (let i = 0; i < 24; i++) {
-      pc.set((i * 47 + 11) % W, (i * 23 + 7) % 52, hex('#fef08a'));
-    }
-    out.push({ name: 'bg_amber_observatory', pc });
-  }
-
-  // 5. Clockwork Sanctum: colossal brass & violet cathedral gears
-  {
-    const pc = new PixelCanvas(W, H);
-    for (const [gx, gy, gr] of [[52, 54, 30], [128, 38, 36], [208, 56, 28]]) {
-      pc.disc(gx, gy, gr, hex('#312e81'));
-      pc.disc(gx, gy, gr - 6, hex('#1e1b4b'));
-      pc.disc(gx, gy, 8, hex('#f43f5e'));
-      for (let k = 0; k < 8; k++) {
-        const ang = (k * Math.PI) / 4;
-        const tx = Math.round(gx + Math.cos(ang) * (gr + 2));
-        const ty = Math.round(gy + Math.sin(ang) * (gr + 2));
-        pc.rect(tx - 3, ty - 3, 6, 6, hex('#6366f1'));
-      }
-    }
-    out.push({ name: 'bg_clockwork_sanctum', pc });
-  }
-
   return out;
+}
+
+export { FRAME_NAMES, FRAME_W, FRAME_H, FOOT, IDLE_FRAMES };
+
+// ---------------------------------------------------------------- animation
+
+type Beat = [until: number, frame: FrameName];
+
+/** Which frame a move shows at each point: `[last engine frame, sprite]`. */
+const MOVES: Record<string, Beat[]> = {
+  light: [[2, 'light_a'], [9, 'light_c'], [99, 'light_d']],
+  low: [[3, 'low_a'], [10, 'low_c'], [99, 'low_d']],
+  heavy: [[4, 'heavy_a'], [7, 'heavy_b'], [15, 'heavy_c'], [99, 'heavy_d']],
+  sweep: [[8, 'sweep_a'], [16, 'sweep_c'], [99, 'sweep_d']],
+  air_light: [[3, 'jump_top'], [20, 'air_light_c'], [99, 'jump_fall']],
+  air_heavy: [[6, 'air_heavy_a'], [16, 'air_heavy_c'], [99, 'air_heavy_d']],
+  dash: [[99, 'dash']],
+  throw: [[7, 'throw_a'], [17, 'throw_b'], [24, 'throw_c'], [99, 'throw_d']],
+  getup: [[8, 'getup_a'], [99, 'getup_b']],
+};
+
+const SPECIAL: Record<FighterId, Beat[]> = {
+  // Fists and weapons: two blows
+  kairo: [[7, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
+  bram: [[6, 'special_a'], [8, 'special_b'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
+  cora: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
+  // Casters let go at 11
+  vesper: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  solis: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  umbra: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  rumbo: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+};
+
+const SKILL: Record<FighterId, Beat[]> = {
+  kairo: [[3, 'skill_a'], [15, 'skill_c'], [30, 'skill_d'], [99, 'skill_e']],
+  bram: [[9, 'skill_a'], [21, 'skill_c'], [99, 'skill_d']],
+  vesper: [[13, 'skill_a'], [24, 'skill_c'], [99, 'skill_e']],
+  cora: [[4, 'skill_a'], [99, 'skill_e']], // the spin in the middle is below
+  solis: [[7, 'skill_a'], [26, 'skill_c'], [99, 'skill_e']],
+  umbra: [[9, 'skill_a'], [26, 'skill_c'], [99, 'skill_e']],
+  rumbo: [[14, 'skill_a'], [60, 'skill_c']],
+};
+
+function pick(beats: Beat[], af: number): FrameName {
+  for (const b of beats) if (af <= b[0]) return b[1];
+  return beats[beats.length - 1][1];
+}
+
+/** Rush supers: first blow, gap between blows, how many. */
+const RUSH: Partial<Record<FighterId, [number, number, number]>> = {
+  kairo: [10, 6, 5],
+  vesper: [9, 7, 4],
+  umbra: [10, 9, 3],
+  rumbo: [8, 6, 5],
+};
+
+function superFrame(id: FighterId, af: number): FrameName {
+  const rush = RUSH[id];
+  if (rush) {
+    const [start, gap, hits] = rush;
+    if (af < start - 2) return 'super_a';
+    const n = Math.floor((af - start + 2) / gap);
+    if (n >= hits + 1) return 'super_e';
+    return n >= hits - 1 ? 'super_d' : n % 2 === 0 ? 'super_b' : 'super_c';
+  }
+  if (id === 'bram') return af < 5 ? 'super_a' : af < 12 ? 'super_b' : af < 26 ? 'super_c' : af < 40 ? 'super_d' : 'super_e';
+  return af < 5 ? 'super_a' : af < 13 ? 'super_b' : af < 24 ? 'super_c' : af < 34 ? 'super_d' : 'super_e';
+}
+
+/** The sprite for a fighter as the engine describes it. */
+export function frameOf(f: FighterView, clock: number): FrameName {
+  const af = f.actionFrame;
+  const air = f.y < 294;
+  switch (f.action) {
+    case 'walk': {
+      // Backwards, the steps play in reverse
+      const back = f.vx * f.facing < 0;
+      const n = Math.floor(clock / 5) % WALK_FRAMES;
+      return `walk${back ? WALK_FRAMES - 1 - n : n}`;
+    }
+    case 'crouch':
+      return af < 3 ? 'crouch_in' : 'crouch';
+    case 'jump':
+      return f.vy < -3 ? 'jump_up' : f.vy < 3.5 ? 'jump_top' : 'jump_fall';
+    case 'dash':
+      return f.vx * f.facing < 0 ? 'backdash' : 'dash';
+    case 'block':
+      return f.low ? 'block_low' : 'block';
+    case 'parry':
+      return 'parry';
+    case 'light':
+      return af > 2 && af <= 9 && f.lightHand ? 'light2_c' : pick(MOVES.light, af);
+    case 'special':
+      return pick(SPECIAL[f.kind], af);
+    case 'skill':
+      if (f.kind === 'cora' && af > 4 && af < 30) return Math.floor(af / 3) % 2 ? 'skill_c' : 'skill_d';
+      if (f.kind === 'rumbo' && !air && af > 16) return 'skill_d';
+      return pick(SKILL[f.kind], af);
+    case 'super':
+      return superFrame(f.kind, af);
+    case 'thrown':
+      return af < 11 ? 'hit_b' : 'air_a';
+    case 'hitstun':
+      if (air) return f.vy < 0 ? 'air_a' : 'air_b';
+      if (f.low) return 'hit_low';
+      return f.stun > 5 ? (f.lastHitDmg > 60 ? 'hit_b' : 'hit_a') : 'hit_c';
+    case 'stagger':
+      return 'stagger';
+    case 'knockdown':
+    case 'defeat':
+      if (air) return f.vy < 0 ? 'air_a' : 'air_b';
+      return 'down';
+    case 'victory':
+      return af < 14 ? 'win_a' : 'win_b';
+    default: {
+      const beats = MOVES[f.action];
+      if (beats) return pick(beats, af);
+      return `idle${Math.floor(clock / 7) % IDLE_FRAMES}`;
+    }
+  }
 }

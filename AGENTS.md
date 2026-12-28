@@ -9,7 +9,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 3. **Bump the Rust engine version whenever you edit `rust/clash-engine`** (`VERSION` in `rust/clash-engine/src/lib.rs`, `version` in `rust/clash-engine/Cargo.toml`, and the header in `README.md`).
 4. **Zero runtime dependencies in `rust/clash-engine`.** Everything must compile cleanly to `wasm32-unknown-unknown` and translate cleanly via `wasm2js`.
 5. **Keep all fighters, worlds, sprites, and music 100% original.**
-6. **English for game strings, comments, and commits**, with full Spanish translations in `src/i18n/index.ts`. `npm run verify` checks that every fighter and stage string has a Spanish translation.
+6. **English for game strings, comments, and commits**, with full Spanish translations in `src/i18n/index.ts`. `npm run verify` checks that every text in the menus, HUD, engine and rosters has a Spanish translation.
 7. **Do not break saved progress** in `src/storage/saveStorage.ts` (`open_clash_progress_v1`, `open_clash_settings_v1`).
 
 ## Code Map
@@ -17,18 +17,25 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | Path | Responsibility |
 |---|---|
 | `rust/clash-engine/src/types.rs` | Fighters, stats, stages, projectiles, sparks, input bitflags |
-| `rust/clash-engine/src/sim.rs` | 60 Hz fighting loop: physics, pushbox, hitboxes, cancels, guard, parry, dash, supers, AI |
+| `rust/clash-engine/src/moves.rs` | Frame data of every move |
+| `rust/clash-engine/src/sim.rs` | 60 Hz fighting loop: physics, pushbox, hits, cancels, guard, throws, parry, dash, supers, projectiles |
+| `rust/clash-engine/src/ai.rs` | CPU player and training dummies |
 | `rust/clash-engine/src/json.rs` | Compact JSON snapshot serialization |
 | `rust/clash-engine/src/lib.rs` | `ce_*` WASM/FFI exports & `VERSION` |
 | `rust/clash-engine/src/tests.rs` | Rust engine unit tests |
 | `src/engine/jsEngine.ts` | JS wrapper over `src/engine/generated/clashEngine.js` |
 | `src/game/types.ts` | Fighter/stage metadata, audio IDs, `MatchView`, save types |
-| `src/game/sprites/fightersArt.ts` | 6 fighters × 14 poses + portraits + 6 parallax backdrops |
-| `src/game/render/renderer.ts` | Skia GPU match renderer & HUD |
+| `src/game/sprites/rig.ts`, `poses.ts`, `costumes.ts`, `heads.ts` | Fighter skeleton, its poses, and what each fighter wears |
+| `src/game/sprites/fightersArt.ts` | Sprite sheets, portraits, and which frame each action shows (`frameOf`) |
+| `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 7 arenas |
+| `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`) |
+| `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
+| `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |
 | `src/audio/` | 4-channel chiptune tracker (`songs.ts`, `chiptune.ts`) + WAV SFX (`wavSynth.ts`) |
 | `src/controls/FightTouchControls.tsx` | Landscape multi-touch arcade controls |
 | `src/ui/` & `src/GameView.tsx` | Title, Character/World select, Arcade/Versus/Survival/Training loop |
 | `scripts/verify-clash.ts` | Full verification suite (`npm run verify`) |
+| `scripts/preview/` | Renders CPU matches to PNG in Node (`npm run preview`): look at them after touching art or rendering |
 | `scripts/build-icons.ts` | Procedural pixel-art app icon generator (`npm run icons:build`) |
 
 ## Verification Commands

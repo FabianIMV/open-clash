@@ -2,14 +2,15 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
-export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra';
+export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo';
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
   | 'cyber_rooftop'
   | 'coral_harbor'
   | 'amber_observatory'
-  | 'clockwork_sanctum';
+  | 'clockwork_sanctum'
+  | 'root_village';
 
 export type GameModeId = 'arcade' | 'versus' | 'survival' | 'training';
 export type Difficulty = 0 | 1 | 2;
@@ -23,6 +24,7 @@ export type BgmTrackId =
   | 'coral_harbor'
   | 'amber_observatory'
   | 'clockwork_sanctum'
+  | 'root_village'
   | 'victory';
 
 export const ALL_BGM: BgmTrackId[] = [
@@ -34,6 +36,7 @@ export const ALL_BGM: BgmTrackId[] = [
   'coral_harbor',
   'amber_observatory',
   'clockwork_sanctum',
+  'root_village',
   'victory',
 ];
 
@@ -59,7 +62,15 @@ export type SfxId =
   | 'super_flash'
   | 'ko'
   | 'victory'
-  | 'defeat';
+  | 'defeat'
+  | 'throw'
+  | 'tech'
+  | 'armor'
+  | 'warp'
+  | 'drill'
+  | 'burst'
+  | 'thud'
+  | 'counter';
 
 export const ALL_SFX: SfxId[] = [
   'menu_move',
@@ -84,6 +95,14 @@ export const ALL_SFX: SfxId[] = [
   'ko',
   'victory',
   'defeat',
+  'throw',
+  'tech',
+  'armor',
+  'warp',
+  'drill',
+  'burst',
+  'thud',
+  'counter',
 ];
 
 export interface FighterMeta {
@@ -92,7 +111,10 @@ export interface FighterMeta {
   name: string;
   title: string;
   style: string;
+  /** X */
   specialName: string;
+  /** Down + X */
+  skillName: string;
   superName: string;
   homeStage: number;
   accent: string;
@@ -100,17 +122,10 @@ export interface FighterMeta {
   speed: number; // 1..5
   reach: number; // 1..5
   boss?: boolean;
-  palette: {
-    skin: string;
-    skinShade: string;
-    primary: string;
-    primaryDark: string;
-    secondary: string;
-    accent: string;
-    hair: string;
-    boot: string;
-    weapon: string;
-  };
+  /** Said after winning. */
+  quote: string;
+  /** Shown when the arcade ladder is cleared. */
+  ending: string;
 }
 
 export const FIGHTERS: FighterMeta[] = [
@@ -121,23 +136,15 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Wind Monk',
     style: 'Rushdown',
     specialName: 'Gale Kick',
+    skillName: 'Rising Gust',
+    quote: 'The wind does not push. It waits for you to lean.',
+    ending: 'With the last gear silent, Kairo opened the pagoda doors and let the wind go wherever it wanted.',
     superName: 'Tempest Cyclone',
     homeStage: 0,
     accent: '#38bdf8',
     power: 3,
     speed: 5,
     reach: 3,
-    palette: {
-      skin: '#f4c69e',
-      skinShade: '#cc9164',
-      primary: '#0ea5e9',
-      primaryDark: '#0369a1',
-      secondary: '#f8fafc',
-      accent: '#fde047',
-      hair: '#1e293b',
-      boot: '#334155',
-      weapon: '#bae6fd',
-    },
   },
   {
     index: 1,
@@ -146,23 +153,15 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Forge Knight',
     style: 'Powerhouse',
     specialName: 'Magma Slam',
+    skillName: 'Anvil Charge',
+    quote: 'Good steel. A little more heat and you will hold.',
+    ending: 'Bram melted the crown of Umbra and forged seven bells, one for each world.',
     superName: 'Volcano Quake',
     homeStage: 1,
     accent: '#f97316',
     power: 5,
     speed: 2,
     reach: 4,
-    palette: {
-      skin: '#e0ac84',
-      skinShade: '#b57b52',
-      primary: '#dc2626',
-      primaryDark: '#7f1d1d',
-      secondary: '#64748b',
-      accent: '#fb923c',
-      hair: '#451a03',
-      boot: '#1f2937',
-      weapon: '#fde047',
-    },
   },
   {
     index: 2,
@@ -171,23 +170,15 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Neon Rogue',
     style: 'Zoner / Agile',
     specialName: 'Pulse Blade',
+    skillName: 'Shade Step',
+    quote: 'You were fighting where I used to be.',
+    ending: 'Vesper left her name in lights over the whole city. By morning, nobody could find her.',
     superName: 'Phantom Blitz',
     homeStage: 2,
     accent: '#e879f9',
     power: 3,
     speed: 5,
     reach: 4,
-    palette: {
-      skin: '#f2ccb0',
-      skinShade: '#c29274',
-      primary: '#9333ea',
-      primaryDark: '#581c87',
-      secondary: '#1e1b4b',
-      accent: '#22d3ee',
-      hair: '#f472b6',
-      boot: '#0f172a',
-      weapon: '#67e8f9',
-    },
   },
   {
     index: 3,
@@ -196,23 +187,15 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Tide Lancer',
     style: 'Long Reach',
     specialName: 'Wave Thrust',
+    skillName: 'Spiral Tide',
+    quote: 'The sea has a longer reach than you.',
+    ending: 'Cora brought the harbor clock back from the deep. The tide has been on time ever since.',
     superName: 'Tidal Surge',
     homeStage: 3,
     accent: '#2dd4bf',
     power: 4,
     speed: 4,
     reach: 5,
-    palette: {
-      skin: '#eab994',
-      skinShade: '#bd835b',
-      primary: '#0d9488',
-      primaryDark: '#115e59',
-      secondary: '#fed7aa',
-      accent: '#fb7185',
-      hair: '#0f766e',
-      boot: '#1e3a8a',
-      weapon: '#99f6e4',
-    },
   },
   {
     index: 4,
@@ -221,23 +204,15 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Sun Alchemist',
     style: 'Arcane Zoner',
     specialName: 'Solar Orb',
+    skillName: 'Sun Pillar',
+    quote: 'An excellent experiment. Shall we repeat it?',
+    ending: 'Solis charted a new star with the light he took back, and gave it no name at all.',
     superName: 'Eclipse Nova',
     homeStage: 4,
     accent: '#facc15',
     power: 4,
     speed: 3,
     reach: 5,
-    palette: {
-      skin: '#d99e73',
-      skinShade: '#a86c43',
-      primary: '#d97706',
-      primaryDark: '#92400e',
-      secondary: '#fef3c7',
-      accent: '#facc15',
-      hair: '#fef9c3',
-      boot: '#451a03',
-      weapon: '#fef08a',
-    },
   },
   {
     index: 5,
@@ -246,6 +221,9 @@ export const FIGHTERS: FighterMeta[] = [
     title: 'Clockwork Boss',
     style: 'All-Rounder Boss',
     specialName: 'Gear Slash',
+    skillName: 'Gravity Well',
+    quote: 'Your time ran out long before the bell.',
+    ending: 'Umbra stopped the great clock with one hand. For the first time, it was he who chose the hour.',
     superName: 'Void Rend',
     homeStage: 5,
     accent: '#a78bfa',
@@ -253,17 +231,23 @@ export const FIGHTERS: FighterMeta[] = [
     speed: 4,
     reach: 4,
     boss: true,
-    palette: {
-      skin: '#94a3b8',
-      skinShade: '#475569',
-      primary: '#312e81',
-      primaryDark: '#1e1b4b',
-      secondary: '#cbd5e1',
-      accent: '#f43f5e',
-      hair: '#e2e8f0',
-      boot: '#0f172a',
-      weapon: '#c084fc',
-    },
+  },
+  {
+    index: 6,
+    id: 'rumbo',
+    name: 'RUMBO',
+    title: 'Realm Explorer',
+    style: 'Tricky All-Rounder',
+    specialName: 'Boomerang',
+    skillName: 'Drill Drop',
+    quote: 'Great match! Which way to the next world?',
+    ending: 'Rumbo went home to Root Village with a new story, and a new door to look behind.',
+    superName: 'Prism Rush',
+    homeStage: 6,
+    accent: '#ff7051',
+    power: 3,
+    speed: 4,
+    reach: 3,
   },
 ];
 
@@ -275,10 +259,6 @@ export interface StageMeta {
   subtitle: string;
   music: BgmTrackId;
   accent: string;
-  sky: string[];
-  floorTop: string;
-  floorBody: string;
-  floorTrim: string;
 }
 
 export const STAGES: StageMeta[] = [
@@ -290,10 +270,6 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Cloudtop Shrine of the Wind',
     music: 'sky_pagoda',
     accent: '#38bdf8',
-    sky: ['#1d4ed8', '#2563eb', '#38bdf8', '#7dd3fc', '#e0f2fe'],
-    floorTop: '#cbd5e1',
-    floorBody: '#475569',
-    floorTrim: '#f59e0b',
   },
   {
     index: 1,
@@ -303,10 +279,6 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Volcanic Foundry of Brass',
     music: 'molten_anvil',
     accent: '#f97316',
-    sky: ['#1c0b0b', '#450a0a', '#7c2d12', '#c2410c', '#ea580c'],
-    floorTop: '#57534e',
-    floorBody: '#292524',
-    floorTrim: '#fb923c',
   },
   {
     index: 2,
@@ -316,10 +288,6 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Midnight Neon Skyline',
     music: 'cyber_rooftop',
     accent: '#e879f9',
-    sky: ['#09071a', '#1e1b4b', '#3b0764', '#581c87', '#701a75'],
-    floorTop: '#334155',
-    floorBody: '#0f172a',
-    floorTrim: '#22d3ee',
   },
   {
     index: 3,
@@ -329,10 +297,6 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Sunlit Pier & Reef Arch',
     music: 'coral_harbor',
     accent: '#2dd4bf',
-    sky: ['#0369a1', '#0284c7', '#0ea5e9', '#38bdf8', '#99f6e4'],
-    floorTop: '#d97706',
-    floorBody: '#78350f',
-    floorTrim: '#2dd4bf',
   },
   {
     index: 4,
@@ -342,10 +306,6 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Golden Dome Under the Stars',
     music: 'amber_observatory',
     accent: '#facc15',
-    sky: ['#1e1b4b', '#312e81', '#5b21b6', '#92400e', '#d97706'],
-    floorTop: '#eab308',
-    floorBody: '#451a03',
-    floorTrim: '#fef08a',
   },
   {
     index: 5,
@@ -355,10 +315,15 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Final Arena of Infinite Gears',
     music: 'clockwork_sanctum',
     accent: '#a78bfa',
-    sky: ['#09090b', '#18181b', '#27272a', '#312e81', '#4c1d95'],
-    floorTop: '#6366f1',
-    floorBody: '#1e1b4b',
-    floorTrim: '#f43f5e',
+  },
+  {
+    index: 6,
+    id: 'root_village',
+    code: 'W-7',
+    name: 'ROOT VILLAGE',
+    subtitle: 'Where the Open Realms Begin',
+    music: 'root_village',
+    accent: '#84cc16',
   },
 ];
 
@@ -402,20 +367,49 @@ export interface FighterView {
   actionFrame: number;
   actionTotal: number;
   comboHits: number;
+  comboDmg: number;
   comboTimer: number;
   lastHitDmg: number;
   wins: number;
   flash: number;
   invuln: number;
+  /** Shrugs off the next hit while above 0. */
+  armor: number;
+  /** 1 while crouching (guard, hitstun). */
+  low: number;
+  /** 1 while lying on the ground. */
+  down: number;
+  stun: number;
+  /** Where a throw sends the rival: -1 or 1. */
+  throwDir: number;
+  /** Floating note: 0 none, or an index of NOTES. */
+  note: number;
+  noteTimer: number;
+  /** Set by the renderer: chained light attacks change hands. */
+  lightHand?: boolean;
 }
+
+/** What `note` says (see `note` in the Rust engine). */
+export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
+
+/** Projectile kinds, in the order of the Rust engine. */
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava'] as const;
+
+/** What the training dummy does, in the order of the Rust engine. */
+export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;
 
 export interface ProjectileView {
   owner: number;
   kind: number;
   x: number;
   y: number;
+  vx: number;
   w: number;
   h: number;
+  age: number;
+  /** Frames before it can hit (pillars, wells). */
+  delay: number;
+  life: number;
   super: number;
 }
 
@@ -436,6 +430,8 @@ export interface MatchView {
   round: number;
   timerSec: number;
   hitstop: number;
+  /** Above 0 while the last blow plays in slow motion. */
+  slowmo: number;
   shake: number;
   superFreeze: number;
   superOwner: number;
