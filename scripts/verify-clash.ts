@@ -29,6 +29,7 @@ import { AwakenJob } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
 import type { AtlasData } from '../src/game/sprites/atlas';
+import { Rumble, TAPS } from '../src/game/rumble';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
@@ -111,6 +112,40 @@ for (let i = 0; i < FIGHTERS.length; i++) {
     `ms/f=${msPerFrame.toFixed(3)}`
   );
   clashEngine.destroy(h);
+}
+
+// The vibration, always from the player's side
+{
+  /** Taps of a training match: `me` and `foe` answer with each one's buttons. */
+  const feel = (foeId: number, frames: number, me: (k: number, v: MatchView) => number, foe: (k: number, v: MatchView) => number = () => 0) => {
+    const h = clashEngine.create(1, foeId, 0, 3, 2);
+    let v = skipIntro(h);
+    const rumble = new Rumble();
+    const out: { k: number; w: number }[] = [];
+    let lost = 0;
+    for (let k = 0; k < frames; k++) {
+      const hp = v.fighters[0].hp;
+      v = clashEngine.step(h, me(k, v), foe(k, v));
+      lost = Math.max(lost, hp - v.fighters[0].hp);
+      const tap = rumble.step(v);
+      if (tap) out.push({ k, w: TAPS.indexOf(tap) + 1 });
+    }
+    clashEngine.destroy(h);
+    return { taps: out, force: out.reduce((a, t) => a + t.w, 0), lost };
+  };
+  const near = (v: MatchView) => v.fighters[1].x - v.fighters[0].x <= 60;
+  /** One blow, given or taken, from up close. */
+  const blow = (move: Partial<InputState>, mine: boolean) =>
+    feel(0, 150, (k, v) => (!mine ? 0 : k < 50 && !near(v) ? inp({ right: true }) : k === 60 ? inp(move) : 0), (k, v) => (mine ? 0 : k < 50 && !near(v) ? inp({ left: true }) : k === 60 ? inp(move) : 0));
+
+  check('Standing still does not vibrate', feel(0, 90, () => 0).taps.length === 0);
+  const walk = feel(0, 60, () => inp({ left: true })).taps;
+  check('Each step vibrates, from the first moment', walk.length >= 3 && walk[0].k <= 1 && walk.every((t) => t.w < TAPS.length), JSON.stringify(walk));
+  check('No steps against the wall', feel(0, 500, () => inp({ left: true })).taps.every((t) => t.k < 300));
+  const [light, heavy, power] = [blow({ light: true }, false), blow({ heavy: true }, false), blow({ down: true, special: true }, false)];
+  check('Blows taken vibrate by how much they hurt, and powers the most', light.lost > 0 && light.force > 0 && heavy.force > light.force && power.force > heavy.force, `${light.force} ${heavy.force} ${power.force}`);
+  const given = blow({ heavy: true }, true).taps.filter((t) => t.k > 60).reduce((a, t) => a + t.w, 0);
+  check('Landing a blow vibrates less than taking it', given > 0 && given < heavy.force, `${given} ${heavy.force}`);
 }
 
 // 2. Core Combat Mechanics

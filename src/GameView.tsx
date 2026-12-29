@@ -20,6 +20,7 @@ import { prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
 import { showcase } from './game/render/showcase';
+import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
   FIGHTERS,
   STAGES,
@@ -29,7 +30,6 @@ import {
   type InputState,
   type MatchView,
   type SaveProgress,
-  type SfxId,
 } from './game/types';
 import { setLang } from './i18n';
 import { phoneLanguage } from './i18n/phoneLanguage';
@@ -44,10 +44,6 @@ const STEP = 1 / 60;
 const VERSUS_FRAMES = 100;
 const MODE_CODES: Record<GameModeId, number> = { arcade: 0, versus: 1, survival: 2, training: 3 };
 const UMBRA = FIGHTERS.findIndex((f) => f.boss);
-
-const HEAVY: SfxId[] = ['hit_super', 'ko', 'burst', 'power_up'];
-const MEDIUM: SfxId[] = ['hit_heavy', 'parry', 'counter', 'thud', 'armor'];
-const LIGHT: SfxId[] = ['hit_light', 'block', 'tech'];
 
 const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
@@ -66,6 +62,7 @@ interface Session {
   handle: number;
   view: MatchView;
   scene: MatchScene;
+  rumble: Rumble;
   p1: number;
   p2: number;
   stage: number;
@@ -134,15 +131,24 @@ export const GameView: React.FC = () => {
     })();
   }, []);
 
+  const vibrate = useCallback((tap: Tap) => {
+    if (!settingsRef.current.hapticsEnabled) return;
+    const strong = tap === 'buzz';
+    void Haptics.impactAsync(strong ? Haptics.ImpactFeedbackStyle.Heavy : (tap as Haptics.ImpactFeedbackStyle)).catch(() => {});
+    if (strong) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
     const next = { ...settingsRef.current, ...patch };
     settingsRef.current = next;
     setLang(next.language);
     soundManager.setConfig(next.soundEnabled, next.musicEnabled);
     soundManager.playSfx('menu_move');
+    // Switching it on lets you feel it (and know that the phone allows it)
+    if (patch.hapticsEnabled) vibrate('buzz');
     void saveSettings(next);
     setSettings(next);
-  }, []);
+  }, [vibrate]);
 
   // ------------------------------------------------------------- matches
 
@@ -151,7 +157,7 @@ export const GameView: React.FC = () => {
     const handle = clashEngine.create(p1, p2, stage, MODE_CODES[m], difficulty, rung, anySeed());
     if (hp) clashEngine.setP1Hp(handle, hp);
     const view = clashEngine.snapshot(handle);
-    session.current = { handle, view, scene: new MatchScene(view), p1, p2, stage, mode: m, label, ready: false, recorded: false };
+    session.current = { handle, view, scene: new MatchScene(view), rumble: new Rumble(), p1, p2, stage, mode: m, label, ready: false, recorded: false };
   }, []);
 
   const openDemo = useCallback(() => {
@@ -305,19 +311,6 @@ export const GameView: React.FC = () => {
     });
   }, []);
 
-  const react = useCallback((events: SfxId[]) => {
-    for (const e of events) soundManager.playSfx(e);
-    if (!settingsRef.current.hapticsEnabled) return;
-    const style = events.some((e) => HEAVY.includes(e))
-      ? Haptics.ImpactFeedbackStyle.Heavy
-      : events.some((e) => MEDIUM.includes(e))
-        ? Haptics.ImpactFeedbackStyle.Medium
-        : events.some((e) => LIGHT.includes(e))
-          ? Haptics.ImpactFeedbackStyle.Light
-          : null;
-    if (style) void Haptics.impactAsync(style).catch(() => {});
-  }, []);
-
   // ---------------------------------------------------------------- loop
 
   useEffect(() => {
@@ -332,20 +325,21 @@ export const GameView: React.FC = () => {
     const size = { width, height };
     const cast = (s: Session) => s.view.fighters.map((f, i) => [f.kind, s.scene.looks[i]] as [typeof f.kind, 0 | 1]);
 
-    const stepMatch = (s: Session, playing: boolean) => {
+    const stepMatch = (s: Session, playing: boolean): Tap | null => {
       s.view = clashEngine.step(s.handle, playing ? packInput(inputRef.current) | packInput(tapsRef.current) : CPU_INPUT, CPU_INPUT);
       tapsRef.current = emptyInput();
       s.scene.update(s.view);
       if (!playing) {
         if (s.view.phase === 'match_end') openDemo();
-        return;
+        return null;
       }
-      if (s.view.events.length > 0) react(s.view.events);
+      for (const e of s.view.events) soundManager.playSfx(e);
       const full = s.view.fighters[0].meter >= 100;
       setSuperReady((prev) => (prev === full ? prev : full));
       const awakens = s.view.fighters[0].spirit >= 100;
       setPowerReady((prev) => (prev === awakens ? prev : awakens));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
+      return s.rumble.step(s.view);
     };
 
     const tick = (now: number) => {
@@ -398,7 +392,15 @@ export const GameView: React.FC = () => {
         s.ready = prepare(5, STAGES[s.stage].id, cast(s)) >= 1;
         if (!s.ready) return;
       }
-      if (!(playing && pausedRef.current)) for (let i = 0; i < steps; i++) stepMatch(s, playing);
+      if (!(playing && pausedRef.current)) {
+        // One tap per picture: when several steps run at once, the strongest
+        let tap = -1;
+        for (let i = 0; i < steps; i++) {
+          const t = stepMatch(s, playing);
+          if (t) tap = Math.max(tap, TAPS.indexOf(t));
+        }
+        if (tap >= 0) vibrate(TAPS[tap]);
+      }
       const cur = session.current;
       if (!cur || !cur.ready) return;
       const info: HudInfo | null = playing
@@ -411,7 +413,7 @@ export const GameView: React.FC = () => {
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [width, height, insets.left, insets.right, insets.top, pixelFont, picture, finish, openDemo, react]);
+  }, [width, height, insets.left, insets.right, insets.top, pixelFont, picture, finish, openDemo, vibrate]);
 
   const pick = useCallback((p: Picks, changed: 'p1' | 'p2' | 'stage') => {
     soundManager.playSfx('menu_move');
