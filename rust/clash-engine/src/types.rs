@@ -86,14 +86,14 @@ impl FighterKind {
     pub fn spec(self) -> FighterSpec {
         match self {
             Self::Kairo => FighterSpec {
-                max_hp: 1050,
+                max_hp: 1080,
                 walk_speed: 4.8,
                 jump_vy: -13.6,
                 dash_speed: 9.8,
                 light_dmg: 60,
-                light_range: 58.0,
+                light_range: 62.0,
                 heavy_dmg: 120,
-                heavy_range: 72.0,
+                heavy_range: 76.0,
                 special_dmg: 140,
                 special_range: 82.0,
                 special_projectile: false,
