@@ -43,6 +43,7 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
         FighterKind::Tambo => UltraStyle::Rift(5),
         FighterKind::Oriel => UltraStyle::Rift(6),
         FighterKind::Nadir => UltraStyle::Rush(6, 8),
+        FighterKind::Zarek => UltraStyle::Rush(7, 7),
     }
 }
 

@@ -2,7 +2,7 @@ use crate::moves::{hit_at, last_active, total, Level};
 use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
 use crate::types::*;
 
-const ALL: [FighterKind; 11] = [
+const ALL: [FighterKind; 12] = [
     FighterKind::Kairo,
     FighterKind::Bram,
     FighterKind::Vesper,
@@ -14,6 +14,7 @@ const ALL: [FighterKind; 11] = [
     FighterKind::Tambo,
     FighterKind::Oriel,
     FighterKind::Nadir,
+    FighterKind::Zarek,
 ];
 
 fn fight(p1: FighterKind, p2: FighterKind, mode: GameMode, difficulty: u8) -> MatchWorld {
@@ -370,7 +371,7 @@ fn a_story_boss_is_a_fair_fight_and_awakens() {
 /// The rushes miss from afar, and awakened they go after the rival.
 #[test]
 fn awakened_rush_supers_go_after_the_rival() {
-    for f in [FighterKind::Kairo, FighterKind::Vesper, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Niva, FighterKind::Nadir] {
+    for f in [FighterKind::Kairo, FighterKind::Vesper, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Niva, FighterKind::Nadir, FighterKind::Zarek] {
         let cast = |power: u8, guard: u32| {
             let mut w = awakened(f, FighterKind::Bram, 300.0);
             w.fighters[0].power = power;
@@ -453,7 +454,7 @@ fn a_ko_ends_the_round_and_two_rounds_the_match() {
 #[test]
 fn the_cpu_plays_both_sides_and_matches_always_end() {
     for (i, a) in ALL.into_iter().enumerate() {
-        let b = ALL[(i + 2) % 11];
+        let b = ALL[(i + 2) % 12];
         let mut w = MatchWorld::with_options(a, b, StageKind::RootVillage, GameMode::Versus, 1, 4, i as u32 + 7);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd {
@@ -472,7 +473,7 @@ fn the_cpu_plays_both_sides_and_matches_always_end() {
 fn a_better_cpu_wins_more() {
     let mut wins = 0;
     for seed in 0..24u32 {
-        let f = ALL[seed as usize % 11];
+        let f = ALL[seed as usize % 12];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 0, 0, seed);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd && frames < 60 * 120 {
@@ -653,6 +654,15 @@ fn everybody_awakens_in_their_own_way() {
     assert!(!jabbed(close(FighterKind::Nadir, FighterKind::Bram, 50.0)));
     assert!(jabbed(awakened(FighterKind::Nadir, FighterKind::Bram, 50.0)));
 
+    // Zarek runs faster than anybody else gets by awakening
+    let ran = |mut w: MatchWorld| {
+        let from = w.fighters[0].x;
+        run(&mut w, 40, IN_RIGHT, 0);
+        w.fighters[0].x - from
+    };
+    let gain = |f: FighterKind| ran(awakened(f, FighterKind::Bram, 500.0)) / ran(close(f, FighterKind::Bram, 500.0));
+    assert!(gain(FighterKind::Zarek) > gain(FighterKind::Cora) + 0.1);
+
     // Umbra gets some health back
     let mut w = awakened(FighterKind::Umbra, FighterKind::Bram, 50.0);
     w.fighters[0].hp = 500;
@@ -722,13 +732,13 @@ fn an_awakened_fighter_has_no_endless_combo() {
 fn the_cpu_awakens_too() {
     let mut used = 0;
     for (i, a) in ALL.into_iter().enumerate() {
-        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 11], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
+        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 12], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);
             used += w.fighters.iter().filter(|f| f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 9).count();
         }
     }
-    assert!((11..=66).contains(&used), "{used} awakenings in 11 matches");
+    assert!((12..=72).contains(&used), "{used} awakenings in 12 matches");
 }
 
 /// `cargo test --release balance -- --ignored --nocapture`: every pair of
@@ -736,7 +746,7 @@ fn the_cpu_awakens_too() {
 #[test]
 #[ignore]
 fn balance() {
-    let mut rate = [0u32; 11];
+    let mut rate = [0u32; 12];
     let (mut frames, mut rounds) = (0u64, 0u64);
     const N: u32 = 60;
     for a in ALL {
@@ -761,7 +771,7 @@ fn balance() {
         println!("{:8}{line}", a.id_str());
     }
     for a in ALL {
-        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (20 * N));
+        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (22 * N));
     }
     println!("{:.1} s per round", frames as f64 / rounds as f64 / 60.0);
 }
@@ -771,7 +781,7 @@ fn balance() {
 fn neither_side_has_an_advantage() {
     let (mut p1, mut n) = (0, 0);
     for seed in 0..700u32 {
-        let f = ALL[seed as usize % 11];
+        let f = ALL[seed as usize % 12];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 1, 4, seed + 1);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);
@@ -804,5 +814,25 @@ fn a_late_side_still_makes_a_diagonal_jump() {
         // Later than that, only the usual control in the air
         assert!(jump(15, IN_RIGHT) < right * 0.6, "{f:?}");
         assert_eq!(jump(0, 0), 0.0);
+    }
+}
+
+/// Lion's Leap lands on the rival from any middle distance, over a low guard,
+/// and a standing guard stops it.
+#[test]
+fn zarek_leaps_on_the_rival() {
+    for gap in [60.0, 130.0, 200.0, 260.0] {
+        let leap = |guard: u32| {
+            let mut w = close(FighterKind::Zarek, FighterKind::Bram, gap);
+            let hp = w.fighters[1].hp;
+            w.step(Some(IN_DOWN | IN_SPECIAL), Some(guard));
+            run(&mut w, 60, 0, guard);
+            assert!(w.fighters[0].on_ground() && w.fighters[0].can_act(), "at {gap}: stuck");
+            hp - w.fighters[1].hp
+        };
+        let (open, low, high) = (leap(0), leap(IN_RIGHT | IN_DOWN), leap(IN_RIGHT));
+        assert!(open > 90, "at {gap}: {open}");
+        assert!(low > 90, "at {gap}: {low} on a low guard");
+        assert!(high < 30, "at {gap}: {high} on a high guard");
     }
 }

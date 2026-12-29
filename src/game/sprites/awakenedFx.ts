@@ -7,6 +7,7 @@
 import type { FighterId } from '../types';
 import { PRISM } from './awakening';
 import { steps } from './fxArt';
+import { LION } from './heads';
 import { hash2, hex, type RGBA } from './pixels';
 
 export interface FxArt {
@@ -36,7 +37,32 @@ const frost = [W, hex('#e2fbff'), hex('#9febff'), hex('#4fbdea'), hex('#2a6fb8')
 const volt = [W, hex('#fffbc0'), hex('#ffe93c'), hex('#9fd82f'), hex('#2f8f4a')];
 const glass = [W, hex('#e4fffb'), hex('#8ff5e6'), hex('#ff9fd8'), hex('#5a3f8a')];
 const dusk = [W, hex('#fff0b0'), hex('#ffb03c'), hex('#f2581f'), hex('#5a1f7a')];
+const silver = [W, hex('#eef1ff'), hex('#b4bfee'), hex('#e8315a'), hex('#57123a')];
 const prism = PRISM.map((c) => hex(c));
+
+/** What each letter of a head turns into, from the lightest color to the darkest. */
+const LIT: Record<string, number> = { w: 0, g: 0, i: 0, m: 1, s: 1, h: 2, S: 3, H: 3, r: 3, k: 4 };
+
+/**
+ * The lion of Zarek, drawn with five colors. Its mane burns to the left and it
+ * roars, except in frame 0. `x` and `y` are pixels of the head, from its middle.
+ */
+export function beastHead(n: number, x: number, y: number, tones: RGBA[]): RGBA | null {
+  const row = Math.floor(y + 11);
+  const col = Math.floor(x + 11);
+  const letters = (n && (LION.shout as Record<number, string>)[row]) || LION.calm[row];
+  const tone = LIT[letters?.[col] ?? '.'];
+  if (tone !== undefined) return tones[tone];
+  // Tongues of fire around the mane
+  const [fx, fy] = [x + 3, y];
+  const d = Math.hypot(fx, fy);
+  const a = Math.atan2(fy, fx);
+  if (Math.abs(a) < 0.9) return null;
+  // Sharp ones, that bend as they go out
+  const u = Math.abs(wrap((a + d * 0.05) * 1.75 + n / 3, 1) - 0.5) * 2;
+  const long = 9.5 + Math.pow(u, 1.4) * 6.8 - Math.cos(a) * 1.5;
+  return d < long ? tones[d < long - 2.4 ? 2 : 3] : null;
+}
 
 /** Zigzag of a lightning bolt at a height. */
 export const zig = (y: number, n: number, width: number) => {
@@ -605,6 +631,48 @@ export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
           return wrap(t * 7 - n * 0.5, 1) < 0.66 ? dusk[2] : null;
         }
         return null;
+      },
+    },
+  },
+  zarek: {
+    // Four claws tear the air, from above to below
+    rake: {
+      frames: 5,
+      w: 76,
+      h: 76,
+      at: (n, x, y) => {
+        const from = -36 + Math.max(0, n - 1) * 15; // Where the marks begin and end
+        const to = -10 + n * 18;
+        if (y < from || y > to) return null;
+        const t = (y - from) / Math.max(1, Math.min(37, to) - from);
+        for (let k = 0; k < 4; k++) {
+          const cx = -21 + k * 14 - y * 0.36 + Math.sin((y + 38) * 0.05) * 5;
+          const w = (k === 0 || k === 3 ? 3.4 : 5) * Math.sin(Math.min(1, t) * Math.PI) * (n > 3 ? 0.6 : 1) + 0.4;
+          const d = Math.abs(x - cx) / w;
+          if (d < 1) return d < 0.45 ? W : d < 0.75 ? silver[1] : silver[3];
+        }
+        return null;
+      },
+    },
+    // The head of a lion made of light, that goes to the right with its mouth open
+    maw: {
+      frames: 3,
+      w: 96,
+      h: 96,
+      at: (n, x, y) => beastHead(n, (x - 13) / 3.2, y / 3.2, silver),
+    },
+    // A roar: rings that open to the right
+    roar: {
+      frames: 4,
+      w: 72,
+      h: 92,
+      at: (n, x, y) => {
+        const d = Math.hypot(x + 40, y * 0.86);
+        const a = Math.atan2(y * 0.86, x + 40);
+        if (Math.abs(a) > 1) return null;
+        const band = wrap(d - n * 5 + Math.sin(a * 14) * 1.6, 20);
+        const w = 7 * (1 - Math.abs(a)) * Math.min(1, d / 40);
+        return d < 10 || d > 72 || band > w ? null : band < w * 0.35 ? W : band < w * 0.7 ? silver[1] : silver[d > 50 ? 3 : 2];
       },
     },
   },

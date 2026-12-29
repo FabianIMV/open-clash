@@ -79,6 +79,11 @@ const LOOKS: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#fff0a0', primary: '#5a1f6e', secondary: '#c2381f', accent: '#fff2b0', metal: '#ffb545' }, aura: ['#ff6a1f', '#ffe9a0'] },
     { colors: { hair: '#e0fff6', primary: '#1f4a5a', secondary: '#1f9a86', accent: '#ffffff', metal: '#a0ffe8' }, aura: ['#2fe0b8', '#e8fff8'] },
   ],
+  // Wild Blood: gold armor, and a mane that shines
+  zarek: [
+    { colors: { hair: '#ffffff', primary: '#e0284a', secondary: '#4a2468', accent: '#ffd23f', metal: '#ffe9a0', boot: '#8a2f3a' }, aura: ['#f03a62', '#f4f6ff'] },
+    { colors: { hair: '#8f7dff', primary: '#1fc0b0', secondary: '#2f4a86', accent: '#ffffff', metal: '#c4dcff', boot: '#3a5a8a' }, aura: ['#7a6bff', '#d8f6ff'] },
+  ],
 };
 
 /** Phase 2: no longer the same clothes with more light, but somebody else. */
@@ -138,6 +143,11 @@ const HIGHER: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#7ab8ff', primary: '#e8ecff', secondary: '#a8b4ff', accent: '#3f5cff', metal: '#ffffff', boot: '#8a94e0' }, aura: ['#6f8cff', '#ffffff'], line: '#101a5c' },
     { colors: { hair: '#ff5a8a', primary: '#fff0e8', secondary: '#ffb8a0', accent: '#d81f4f', metal: '#ffffff', boot: '#e08a7a' }, aura: ['#ff5a6e', '#ffffff'], line: '#5c0f20' },
   ],
+  // Golden Beast: a lion. `secondary` is his fur and `metal` that of his belly
+  zarek: [
+    { colors: { hair: '#ffd23c', primary: '#d4203a', secondary: '#e08a2a', accent: '#c02f3f', metal: '#ffe6ac', boot: '#9c5420' }, aura: ['#ffa51f', '#fff6c8'], line: '#4a1a10' },
+    { colors: { hair: '#f4f8ff', primary: '#2f6fe8', secondary: '#8fa6cc', accent: '#3f55c8', metal: '#e8f0ff', boot: '#55688f' }, aura: ['#5fb0ff', '#ffffff'], line: '#101f4c' },
+  ],
 };
 
 const lookOf = (id: FighterId, look: 0 | 1, phase: number) => (phase > 1 ? HIGHER : LOOKS)[id][look];
@@ -162,12 +172,15 @@ export class AwakenJob {
     id: FighterId,
     look: 0 | 1,
     private data: AtlasData,
-    phase = 1
+    phase = 1,
+    /** The sheet already has the colors: only the outline changes. */
+    onlyLine = false
   ) {
     this.out = data.pixels.slice();
     const from = COLORS[id][look];
     const { colors: to, line } = lookOf(id, look, phase);
     if (line) this.swaps.set(pack(OUTLINE), hex(line));
+    if (onlyLine) return;
     for (const key of Object.keys(to) as Array<keyof typeof to>) {
       const [a, b] = [ramp(from[key]), ramp(to[key]!)];
       const [da, db] = [dark(a), dark(b)];

@@ -42,6 +42,7 @@ fn style(kind: FighterKind) -> Style {
         FighterKind::Tambo => s(48, 34, 10, 20),
         FighterKind::Oriel => s(38, 42, 14, 10),
         FighterKind::Nadir => s(54, 0, 10, 20),
+        FighterKind::Zarek => s(60, 0, 18, 16),
     }
 }
 
@@ -293,7 +294,7 @@ impl MatchWorld {
             if r < st.shoot && special_ready {
                 return if my.kind == FighterKind::Solis && r2 < 40 { IN_DOWN | IN_SPECIAL } else { IN_SPECIAL };
             }
-            if my.kind == FighterKind::Nadir && special_ready && r < 26 {
+            if matches!(my.kind, FighterKind::Nadir | FighterKind::Zarek) && special_ready && r < 26 {
                 return IN_DOWN | IN_SPECIAL;
             }
             if r2 < 18 {
@@ -312,7 +313,7 @@ impl MatchWorld {
             if r < st.rush {
                 if special_ready && r2 < sure / 3 {
                     return match my.kind {
-                        FighterKind::Bram | FighterKind::Vesper if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Bram | FighterKind::Vesper | FighterKind::Zarek if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Tambo if dist < 112.0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,

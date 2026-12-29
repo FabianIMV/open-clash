@@ -293,6 +293,30 @@ const OWN: Record<FighterId, Book> = {
     win_a: { hip: [0, 0], lean: 4, footN: [-11, 0], footF: [11, 0], handN: [-9, 12], handF: [13, 11] },
     win_b: { hip: [0, -1], lean: -10, tilt: -12, footN: [-11, 0], footF: [11, 0], handN: [-16, -4], handF: [18, -5], face: 'shout', wind: [8, -12] },
   },
+  zarek: {
+    // Low and wide, with the claws open
+    stand: { hip: [0, 1], lean: 6, footN: [-11, 0], footF: [10, 0], handN: [-3, 11], handF: [15, 5], wind: [9, -7] },
+    light_c: { hip: [5, 3], lean: 20, footF: [14, 0], handN: [-4, 6], handF: [18, 0], prop: 'claw', arcs: [{ at: [13, 30], r: 16, from: 100, to: -50, thick: 5 }] },
+    light2_c: { hip: [6, 3], lean: 24, footF: [14, 0], handN: [18, 2], handF: [0, 7], prop: 'claw', face: 'shout', arcs: [{ at: [13, 28], r: 18, from: -80, to: 70, thick: 5 }] },
+    heavy_a: { hip: [-4, 3], lean: -12, footN: [-12, 0], footF: [8, 0], handN: [-11, -10], handF: [9, 5], prop: 'claw', face: 'shout' },
+    heavy_c: { hip: [7, 5], lean: 32, footF: [16, 0], footN: [-12, 0], handN: [17, 9], handF: [-3, 6], prop: 'claw', face: 'shout', wind: [15, -2], arcs: [{ at: [8, 29], r: 33, from: 130, to: -46, thick: 6 }, { at: [8, 29], r: 24, from: 122, to: -46, thick: 5, color: '#ffffff' }] },
+    sweep_c: { ...CROUCH, hip: [2, 11], lean: 34, handN: [16, 11], handF: [9, 10], prop: 'claw', face: 'shout', arcs: [{ at: [2, 6], r: 33, from: 200, to: 350, thick: 8, flat: 0.24 }] },
+    air_heavy_c: { hip: [2, 0], lean: 34, footN: [-9, 9], footF: [4, 11], handN: [14, 9], handF: [15, 2], prop: 'claw', face: 'shout', wind: [8, 10], arcs: [{ at: [5, 23], r: 31, from: 110, to: -58, thick: 9 }] },
+    // Royal Claws: one down and one up
+    special_a: { hip: [-5, 5], lean: -4, footN: [-13, 0], footF: [7, 0], handN: [-14, -4], handF: [10, 4], prop: 'claw', wind: [5, -8] },
+    special_c: { hip: [8, 6], lean: 40, footF: [17, 0], footN: [-14, 0], handN: [18, 10], handF: [-8, 2], prop: 'claw', face: 'shout', wind: [16, 0], arcs: [{ at: [11, 28], r: 35, from: 140, to: -40, thick: 7 }, { at: [11, 28], r: 25, from: 130, to: -40, thick: 5, color: '#ffffff' }] },
+    special_d: { hip: [7, -1], lean: 6, footF: [15, 3], footN: [-10, 1], handN: [-8, 6], handF: [15, -13], prop: 'claw', face: 'shout', wind: [8, 10], arcs: [{ at: [9, 24], r: 40, from: -60, to: 86, thick: 7 }, { at: [9, 24], r: 29, from: -56, to: 84, thick: 6, color: '#ffffff' }] },
+    // Lion's Leap: crouches, flies with both claws ahead, and lands on all fours
+    skill_a: { ...CROUCH, hip: [-4, 11], lean: 48, tilt: -26, handN: [3, 12], handF: [11, 10], wind: [5, -6] },
+    skill_c: { hip: [2, -4], lean: 62, tilt: -34, footN: [-20, 14], footF: [-13, 8], handN: [13, 9], handF: [17, 3], prop: 'claw', face: 'shout', wind: [16, 4] },
+    skill_d: { hip: [0, 10], lean: 58, tilt: -34, footN: [-12, 0], footF: [6, 0], handN: [6, 15], handF: [14, 14], prop: 'claw', wind: [6, -10] },
+    super_b: { hip: [8, 5], lean: 34, footF: [17, 0], footN: [-14, 1], handN: [19, 8], handF: [-10, -2], prop: 'claw', face: 'shout', wind: [17, 0], arcs: [{ at: [6, 28], r: 41, from: 150, to: -46, thick: 7 }, { at: [6, 28], r: 31, from: 140, to: -46, thick: 6, color: '#ffffff' }] },
+    super_c: { hip: [7, 1], lean: 10, footF: [15, 0], footN: [-12, 0], handN: [-12, 5], handF: [17, -11], prop: 'claw', face: 'shout', wind: [13, 8], arcs: [{ at: [6, 22], r: 41, from: -70, to: 92, thick: 7 }, { at: [6, 22], r: 31, from: -60, to: 90, thick: 6, color: '#ffffff' }] },
+    super_d: { hip: [9, 7], lean: 44, footF: [18, 0], footN: [-14, 0], handN: [18, 11], handF: [19, 5], prop: 'claw', face: 'shout', wind: [16, -6], arcs: [{ at: [6, 28], r: 45, from: 190, to: -50, thick: 15 }] },
+    win_a: { hip: [0, 1], lean: 8, footN: [-10, 0], footF: [10, 0], handN: [-6, 11], handF: [12, 10] },
+    // And a roar
+    win_b: { hip: [0, 1], lean: -14, tilt: -22, footN: [-11, 0], footF: [11, 0], handN: [-15, 1], handF: [15, -1], prop: 'claw', face: 'shout', wind: [8, -13] },
+  },
 };
 
 /** Which frames each animation has, and how the in-betweens are made. */

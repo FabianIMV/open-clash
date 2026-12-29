@@ -16,7 +16,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** As in `ultra.rs`: frame of the first blow, frames between them and how many. */
 const FIRST = 12;
-const RUSH: Partial<Record<FighterId, [gap: number, blows: number]>> = { kairo: [6, 8], vesper: [7, 7], rumbo: [6, 7], nadir: [8, 6] };
+const RUSH: Partial<Record<FighterId, [gap: number, blows: number]>> = { kairo: [6, 8], vesper: [7, 7], rumbo: [6, 7], nadir: [8, 6], zarek: [7, 7] };
 /** What is as wide as this is the last one that falls. */
 const LAST_FALL = 92;
 
@@ -70,6 +70,21 @@ export function drawUltra(c: SkCanvas, m: MatchView, f: FighterView): void {
       if (last && age > 3) {
         fx(c, f, 'crest', t / 2, x, y, 1 + k * 1.6, 1 - k, false);
         fx(c, f, 'star', t / 3, x, GROUND_Y + 4, 1.4, 1 - k, false);
+      }
+    } else if (f.kind === 'zarek') {
+      const side = n % 2 ? 1 : -1;
+      if (!last) {
+        // Lions jump across the rival, and leave their marks
+        const run = (k * 2 - 1) * 150 * side;
+        fx(c, f, 'ultra', age < 6 ? 0 : 1, x + run, y - 16 - (hash2(n, 1, 3) - 0.3) * 40 - Math.sin(k * Math.PI) * 24, 0.95, 1 - Math.max(0, k - 0.7) * 3, side < 0);
+        if (age > 2) fx(c, f, 'rake', (age - 2) / 2, x, y - (hash2(n, 6, 3) - 0.5) * 30, 1.3, 1, side < 0);
+      } else {
+        // The biggest one closes its mouth on the rival
+        const near = clamp(age / 5, 0, 1);
+        const from = f.x <= x ? -1 : 1;
+        fx(c, f, 'ultra', age < 4 ? 1 : age < 7 ? 0 : 1, x + from * (230 * (1 - near) + 34), y - 34, 2.5, 1 - Math.max(0, k - 0.55) * 2.2, from > 0);
+        if (age > 5) for (const s of [-1, 1]) fx(c, f, 'roar', t / 2, x + s * (50 + age * 6), y - 6, 1.7, 1 - k, s < 0);
+        if (age > 4 && age < 15) for (const s of [-1, 1]) fx(c, f, 'rake', (age - 4) / 2.2, x + s * 18, y, 1.9, 1, s < 0);
       }
     } else {
       // Out of one door, into the next

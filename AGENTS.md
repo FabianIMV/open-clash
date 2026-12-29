@@ -33,7 +33,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 11 arenas |
 | `src/game/sprites/awakening.ts`, `src/game/render/awakening.ts` | Colors and aura of each awakened fighter (the normal sheet with its colors swapped, `AwakenJob`), and how the transformation is drawn |
 | `src/game/sprites/awakenedFx.ts`, `src/game/render/awakenedMoves.ts` | Art of the awakened specials and Supers (one small sheet per fighter), and when each one is drawn. Only scenery: hitboxes and timing live in the engine |
-| `src/game/sprites/phaseTwo.ts`, `src/game/render/ultraMoves.ts` | Phase 2: the crest, the Ultra and the tones that recolor the effects of phase 1 (`AwakenedFxJob` paints one sheet per phase), and how the Ultras are drawn. The colors of the clothes and the aura are in `HIGHER` of `awakening.ts` |
+| `src/game/sprites/phaseTwo.ts`, `src/game/render/ultraMoves.ts` | Phase 2: the crest, the Ultra and the tones that recolor the effects of phase 1 (`AwakenedFxJob` paints one sheet per phase), and how the Ultras are drawn. The colors of the clothes and the aura are in `HIGHER` of `awakening.ts`. Fighters in `TRANSFORMS` of `costumes.ts` (Zarek) get another body in phase 2: `phaseJob` paints them a whole sheet instead of swapping colors |
 | `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`) |
 | `src/game/screen.ts` | The screen, always landscape: the only place where the window size and its margins are read |
 | `src/game/rumble.ts` | What the phone vibrates in a match, from the player's side: steps, blows landed and taken, powers. Pure and frame by frame; `GameView` plays the taps |

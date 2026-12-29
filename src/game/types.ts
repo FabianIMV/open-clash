@@ -2,7 +2,7 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
-export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir';
+export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek';
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
@@ -399,6 +399,28 @@ export const FIGHTERS: FighterMeta[] = [
     speed: 2,
     reach: 4,
     boss: true,
+  },
+  {
+    index: 11,
+    id: 'zarek',
+    name: 'ZAREK',
+    title: 'Silver Mane',
+    style: 'Savage Brawler',
+    specialName: 'Royal Claws',
+    skillName: "Lion's Leap",
+    quote: 'You ran well. The hunt was worth it.',
+    ending: 'They offered Zarek a throne. He smelled it, turned around twice and fell asleep on it.',
+    superName: 'Fury of the Pride',
+    powerSuper: 'Silver Stampede',
+    phaseTwoName: 'Golden Beast',
+    ultraName: 'The King Is Hungry',
+    powerName: 'Wild Blood',
+    powerPerk: 'Runs much faster than anybody',
+    homeStage: 4,
+    accent: '#f0a52e',
+    power: 4,
+    speed: 4,
+    reach: 3,
   },
 ];
 

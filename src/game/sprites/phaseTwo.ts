@@ -6,7 +6,7 @@
 
 import type { FighterId } from '../types';
 import { AtlasBuilder, type AtlasData } from './atlas';
-import { AWAKENED_FX, zig, type FxArt } from './awakenedFx';
+import { AWAKENED_FX, beastHead, zig, type FxArt } from './awakenedFx';
 import { PRISM } from './awakening';
 import { paint, steps } from './fxArt';
 import { hash2, hex, mix, type RGBA } from './pixels';
@@ -46,6 +46,7 @@ const TONES: Record<FighterId, PhaseTwo['tones']> = {
   tambo: ['#ffffff', '#fff9b0', '#8fb4ff', '#4a5cd8', '#171c4a'],
   oriel: ['#ffffff', '#ffe9b8', '#ff7ab8', '#c02f8a', '#3a1048'],
   nadir: ['#ffffff', '#dfe6ff', '#8fa8ff', '#3f5cff', '#101a5c'],
+  zarek: ['#ffffff', '#fff0b4', '#ffc02e', '#dc5a1c', '#4a1410'],
 };
 
 const tone = (id: FighterId) => TONES[id].map((c) => hex(c));
@@ -60,6 +61,7 @@ const N = tone('niva');
 const T = tone('tambo');
 const O = tone('oriel');
 const D = tone('nadir');
+const Z = tone('zarek');
 
 export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
   kairo: {
@@ -579,6 +581,41 @@ export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
         if (e < 8) return e < 4 ? W : D[1];
         return Math.sin(Math.atan2(y - 14, x) * 2 + e * 0.32 + n * 2) > 0.35 ? D[3] : D[4];
       },
+    },
+  },
+  zarek: {
+    tones: TONES.zarek,
+    // A crown of claws of gold around a sun
+    crest: {
+      frames: 4,
+      w: 112,
+      h: 108,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) + (n / 4) * (TAU / 12), TAU);
+        const k = Math.floor((a / TAU) * 12);
+        const u = wrap((a / TAU) * 12, 1);
+        if (d < 25) return null;
+        if (d < 28) return W;
+        if (d < 31) return Z[2];
+        if (d < 33) return Z[4];
+        // Each one leans the way it turns, one long and one short
+        const long = k % 2 ? 53 : 45;
+        const t = (d - 33) / (long - 33);
+        if (t > 1) return null;
+        const mid = 0.32 + t * 0.42;
+        const w = 0.34 * (1 - t);
+        const off = (u - mid) / w;
+        if (Math.abs(off) > 1) return null;
+        return off < -0.45 ? W : off < 0.25 ? Z[1] : off < 0.7 ? Z[2] : Z[3];
+      },
+    },
+    // The lion he has inside: frame 0 with its mouth closed, frame 1 biting
+    ultra: {
+      frames: 2,
+      w: 124,
+      h: 126,
+      at: (n, x, y) => beastHead(n, (x - 17) / 4.2, y / 4.2, Z),
     },
   },
 };
