@@ -24,6 +24,18 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 
 *Beat **Arcade** once to unlock **UMBRA** as a playable fighter (Training always has him).*
 
+## Vibration
+
+The phone tells you what happens to your fighter, and only to yours:
+
+- **Touching**: the pad and the buttons answer at once, before the fighter moves.
+- **Moving**: a tap with each step (quick fighters step faster), and others for jumps, landings and dashes. Pushing against a wall doesn't vibrate.
+- **Blows you take**: stronger and longer the more they hurt. Punches are dry; specials and Supers roll.
+- **Blows you land**: the same idea, always shorter.
+- **Super, awakening, parry, guard, falls and K.O.** have their own pattern.
+
+It can be switched off on the title screen; switching it on gives a strong buzz to test it. If an iPhone stays still, check *Settings → Sounds & Haptics → System Haptics*.
+
 ## Game Modes
 
 - **Arcade**: five rivals in random order and then Umbra, each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
