@@ -20,6 +20,7 @@ import { prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
 import { showcase } from './game/render/showcase';
+import { landscape, type Screen as Landscape } from './game/screen';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
   FIGHTERS,
@@ -82,8 +83,11 @@ interface Run {
 
 export const GameView: React.FC = () => {
   useKeepAwake();
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const margins = useSafeAreaInsets();
+  const seen = useRef<Landscape | null>(null);
+  seen.current = landscape(win.width, win.height, margins, seen.current);
+  const { width, height, insets } = seen.current;
   useFonts({ PressStart2P_400Regular });
   const pixelFont = useFont(PressStart2P_400Regular, 16);
 

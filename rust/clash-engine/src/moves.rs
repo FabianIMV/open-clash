@@ -99,7 +99,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             }
         }
         Action::Skill => match kind {
-            FighterKind::Kairo => 42,
+            FighterKind::Kairo => 38,
             FighterKind::Bram => 40,
             FighterKind::Vesper => 36,
             FighterKind::Cora => 38,

@@ -30,6 +30,7 @@ import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
+import { landscape } from '../src/game/screen';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
@@ -112,6 +113,22 @@ for (let i = 0; i < FIGHTERS.length; i++) {
     `ms/f=${msPerFrame.toFixed(3)}`
   );
   clashEngine.destroy(h);
+}
+
+// The screen: upright numbers, even for a moment, never reach the controls
+{
+  const notch = { top: 0, right: 59, bottom: 21, left: 59 };
+  const upright = { top: 59, right: 0, bottom: 34, left: 0 };
+  const good = landscape(844, 390, notch, null);
+  check(
+    'The controls stay in place while the phone says it is upright',
+    good.width === 844 &&
+      landscape(390, 844, upright, good) === good &&
+      landscape(844, 390, upright, good) === good &&
+      landscape(844, 390, notch, good) === good &&
+      landscape(390, 844, upright, null).width === 844 &&
+      landscape(932, 430, notch, good).width === 932
+  );
 }
 
 // The vibration, always from the player's side
