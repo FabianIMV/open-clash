@@ -148,6 +148,10 @@ export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
         for (const s of [-1, 1]) fx(c, f, 'boom', n + 1, f.x + s * (24 + age * 5), f.y - 46, 1 + age * 0.03, k * (1 - age / 21), s < 0);
       }
       break;
+    case 'zarek':
+      // The pride runs with him: lions of light, each one further back
+      for (let n = 2; n >= 0; n--) fx(c, f, 'maw', t / 4 + n, f.x - face * (46 + n * 58 - Math.min(af, 12) * 3), f.y - 52 - (n % 2) * 22 + Math.sin(t * 0.3 + n) * 4, 1.15 - n * 0.16, (0.85 - n * 0.2) * k);
+      break;
     default:
   }
 }
@@ -175,6 +179,10 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
     } else if (f.kind === 'nadir') {
       const k = swell(af, 7, 27);
       fx(c, f, 'comet', t / 2, f.x + face * 26, f.y - 50, 1.15 * (0.5 + 0.5 * k), k);
+    } else if (f.kind === 'zarek') {
+      // One set of marks with each hand
+      if (af >= 9 && af < 18) fx(c, f, 'rake', (af - 9) / 1.8, f.x + face * 50, f.y - 48, 1.1);
+      if (af >= 16 && af < 27) fx(c, f, 'rake', (af - 16) / 2.2, f.x + face * 60, f.y - 56, 1.35, 1, face > 0);
     }
   }
   if (f.action === 'skill') {
@@ -193,6 +201,7 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
       }
     } else if (f.kind === 'rumbo' && af >= 13) fx(c, f, 'drill', t / 2, f.x + face * 4, f.y - 2, 1.05, swell(af, 12, 46, 3));
     else if (f.kind === 'tambo' && af >= 17 && af < 30) fx(c, f, 'quake', (af - 17) / 3.3, f.x, GROUND_Y + 6, 0.95, clamp((30 - af) / 5, 0, 1), false);
+    else if (f.kind === 'zarek' && af >= 9 && af < 36) fx(c, f, 'maw', t / 4, f.x + face * 22, f.y - 48, 0.8, 0.62 * swell(af, 8, 36));
   }
   if (f.action !== 'super' || m.superFreeze > 0) return;
   const k = swell(af, 1, f.actionTotal, 7);
@@ -250,6 +259,15 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
         const x = f.x + face * (40 + hash2(n, 5, 2) * 80);
         fx(c, f, 'star', age / 2, x, GROUND_Y + 4 - (1 - age / 7) * 210, 0.85, 1);
       }
+      break;
+    case 'zarek':
+      // Claws everywhere, and a roar with the last blow
+      for (let n = 0; n < 5; n++) {
+        const age = af - 8 - n * 6;
+        if (age < 0 || age > 9) continue;
+        fx(c, f, 'rake', age / 2, f.x + face * (44 + hash2(n, 5, 2) * 44), f.y - 34 - hash2(n, 8, 2) * 36, 1.15 + (n === 4 ? 0.7 : 0), 1, (n % 2 === 0) === face > 0);
+      }
+      if (af >= 33 && af < 50) fx(c, f, 'roar', t / 2, f.x + face * (70 + (af - 33) * 4), f.y - 52, 1.5, clamp((50 - af) / 8, 0, 1));
       break;
     default:
   }

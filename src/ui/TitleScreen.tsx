@@ -50,7 +50,7 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width
         </Txt>
         <View style={styles.sub}>
           <Txt size={8} color={C.cream}>
-            {tr('11 fighters, one endless night')}
+            {tr('12 fighters, one endless night')}
           </Txt>
         </View>
       </View>

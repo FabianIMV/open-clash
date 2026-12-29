@@ -4,9 +4,10 @@
 
 import type { FighterId, FighterView } from '../types';
 import { AtlasBuilder, type AtlasData } from './atlas';
-import { awakenedColors } from './awakening';
-import { COLORS, FOOT, FRAME_H, FRAME_W, paintFighter } from './costumes';
+import { AwakenJob, awakenedColors } from './awakening';
+import { COLORS, FOOT, FRAME_H, FRAME_W, paintFighter, TRANSFORMS } from './costumes';
 import { hex, mix, PixelCanvas } from './pixels';
+import type { Pt } from './rig';
 import { FRAME_NAMES, IDLE_FRAMES, poseOf, WALK_FRAMES, type FrameName } from './poses';
 
 export type Look = 0 | 1;
@@ -18,7 +19,9 @@ export class FighterSheetJob {
 
   constructor(
     readonly id: FighterId,
-    readonly look: Look
+    readonly look: Look,
+    /** Paint the other body, the one of phase 2. */
+    readonly beast = false
   ) {}
 
   get progress(): number {
@@ -28,9 +31,10 @@ export class FighterSheetJob {
   /** Works for about `ms`. Returns the sheet once it is complete. */
   step(ms: number): AtlasData | null {
     const end = Date.now() + ms;
+    const colors = this.beast ? awakenedColors(this.id, this.look, 2) : COLORS[this.id][this.look];
     while (this.next < FRAME_NAMES.length) {
       const name = FRAME_NAMES[this.next];
-      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name), this.next).out, FOOT[0], FOOT[1]);
+      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name), this.next, 1, colors, this.beast).out, FOOT[0], FOOT[1]);
       this.next++;
       if (Date.now() >= end) return null;
     }
@@ -38,12 +42,42 @@ export class FighterSheetJob {
   }
 }
 
+/** The sheet of phase 2 for those who turn into something else: painted again, not recolored. */
+export class TransformJob {
+  private paint: FighterSheetJob;
+  private line: AwakenJob | null = null;
+
+  constructor(
+    private id: FighterId,
+    private look: Look
+  ) {
+    this.paint = new FighterSheetJob(id, look, true);
+  }
+
+  get progress(): number {
+    return this.line ? 0.95 + this.line.progress * 0.05 : this.paint.progress * 0.95;
+  }
+
+  step(ms: number): AtlasData | null {
+    if (this.line) return this.line.step(ms);
+    const sheet = this.paint.step(ms);
+    if (sheet) this.line = new AwakenJob(this.id, this.look, sheet, 2, true);
+    return null;
+  }
+}
+
+/** What turns the normal sheet of a fighter into the one of a phase. */
+export const phaseJob = (id: FighterId, look: Look, sheet: AtlasData, phase: number): AwakenJob | TransformJob =>
+  phase === 2 && TRANSFORMS.includes(id) ? new TransformJob(id, look) : new AwakenJob(id, look, sheet, phase);
+
 /** Any pose, any size: menus and splash screens. */
 export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: number): PixelCanvas {
   return paintFighter(id, look, poseOf(id, frame), 0, zoom).out;
 }
 
 export const PORTRAIT = 72;
+/** How far to the right and down the face is, for whoever has too much hair. */
+const FACE_AT: Partial<Record<FighterId, [body: Pt, beast: Pt]>> = { zarek: [[6, 11], [20, 16]] };
 
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
 export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0): PixelCanvas {
@@ -67,7 +101,8 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0
     { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
     0,
     z,
-    c
+    c,
+    phase === 2 && TRANSFORMS.includes(id)
   ).out;
   // Find the top of the head, and frame from there
   const cx = (FOOT[0] + 2) * z;
@@ -77,8 +112,9 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0
     for (let x = cx - 14; x < cx + 14; x++) if (pc.alpha(x, top) > 0) hit = true;
     if (hit) break;
   }
-  const dx = cx - PORTRAIT / 2;
-  const dy = top - 5;
+  const [right, down] = FACE_AT[id]?.[phase === 2 ? 1 : 0] ?? [0, 0];
+  const dx = cx - PORTRAIT / 2 + right;
+  const dy = top - 5 + down;
   for (let y = 0; y < PORTRAIT; y++) {
     for (let x = 0; x < PORTRAIT; x++) {
       if (pc.alpha(x + dx, y + dy) > 0) out.set(x, y, pc.get(x + dx, y + dy));
@@ -121,6 +157,7 @@ const SPECIAL: Record<FighterId, Beat[]> = {
   oriel: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
   niva: [[6, 'special_a'], [14, 'special_c'], [24, 'special_d'], [99, 'special_e']],
   nadir: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
+  zarek: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
 };
 
 const SKILL: Record<FighterId, Beat[]> = {
@@ -135,6 +172,7 @@ const SKILL: Record<FighterId, Beat[]> = {
   tambo: [[16, 'skill_a'], [32, 'skill_c'], [99, 'skill_e']],
   oriel: [[8, 'skill_a'], [24, 'skill_c'], [99, 'skill_e']],
   nadir: [[10, 'skill_a'], [30, 'skill_c'], [99, 'skill_e']],
+  zarek: [[8, 'skill_a'], [33, 'skill_c'], [39, 'skill_d'], [99, 'skill_e']],
 };
 
 function pick(beats: Beat[], af: number): FrameName {
@@ -150,13 +188,14 @@ const RUSH: Partial<Record<FighterId, [number, number, number]>> = {
   rumbo: [8, 6, 5],
   niva: [9, 6, 5],
   nadir: [10, 8, 4],
+  zarek: [9, 6, 5],
 };
 
 /** Ultras: the rushes alternate blows, the others keep the arms up. */
 function ultraFrame(f: FighterView): FrameName {
   const af = f.actionFrame;
   const left = f.actionTotal - af;
-  if (['kairo', 'vesper', 'rumbo', 'nadir'].includes(f.kind)) {
+  if (['kairo', 'vesper', 'rumbo', 'nadir', 'zarek'].includes(f.kind)) {
     if (af < 11) return 'super_a';
     if (left < 10) return 'super_e';
     return left < 26 ? 'super_d' : Math.floor(af / 3) % 2 ? 'super_b' : 'super_c';

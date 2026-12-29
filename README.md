@@ -1,4 +1,4 @@
-# Open Clash (`v3.2.0`)
+# Open Clash (`v3.3.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -26,6 +26,7 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 | 9 | **TAMBO** | Thunder Drummer | Heavy Zoner | Boom Wave | Quake Step | Three Thunders | **W-9 Storm Festival** |
 | 10 | **ORIEL** *(Boss)* | Mirror Queen | Trickster Boss | Mirror Shard | Looking Glass | Great Prism | **W-10 Mirror Palace** |
 | 11 | **NADIR** *(Boss)* | The Last Night | Colossal Boss | Comet Fist | Falling Stars | Fall of Constellations | **W-11 Edge of Night** |
+| 12 | **ZAREK** | Silver Mane | Savage Brawler | Royal Claws | Lion's Leap | Fury of the Pride | W-5 Amber Observatory (a guest) |
 
 Bosses have to be earned (Training always has them):
 
@@ -81,8 +82,9 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | TAMBO | Storm Beat | His waves run over other shots |
 | ORIEL | Silver Truth | Raises two mirrors at once |
 | NADIR | Dying Sun | Nothing stops his heavy blows |
+| ZAREK | Wild Blood | Runs much faster than anybody |
 
-Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva and Nadir) go after the rival, however far it is.
+Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva, Nadir and Zarek) go after the rival, however far it is.
 
 | Fighter | Special | Skill | Super |
 |---|---|---|---|
@@ -97,6 +99,7 @@ Specials and Supers also look different while awakened, and the Super gets a new
 | TAMBO | Rings of sound | The floor breaks open | Sky Drumline |
 | ORIEL | A shard of stained glass | Two standing mirrors | Thousand Faces |
 | NADIR | A fist with a comet's tail | A burning star | Last Star Standing |
+| ZAREK | Two sets of claw marks | A lion's head of light | Silver Stampede |
 
 ![Leviathan, the Super of an awakened Cora](docs/leviathan.png)
 
@@ -119,6 +122,11 @@ Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the ri
 | TAMBO | Voice of Thunder | Inside the Drum | Two giant drums close on the rival, and lightning strikes between them |
 | ORIEL | Broken Reflection | Endless Gallery | Shuts the rival in a gallery of mirrors that crack with every hit |
 | NADIR | Starless Sky | The Day That Never Came | Hands made of night close on the rival, the last one from the sky |
+| ZAREK | Golden Beast | The King Is Hungry | Lions of fire jump across the rival, and the biggest one bites |
+
+Zarek goes one step further: in phase 2 he has another body, the one of a golden lion.
+
+![The three forms of Zarek](docs/zarek.png)
 
 ![Jaws of the Deep, the Ultra of Cora](docs/ultra.png)
 

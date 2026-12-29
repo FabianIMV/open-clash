@@ -3,7 +3,7 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
-import { HEADS } from './heads';
+import { HEADS, LION } from './heads';
 import { hex, mix, type RGBA } from './pixels';
 import { BODY, OUTLINE, ramp, RigPainter, solve, type Body, type Bones, type FullPose, type Pt, type Ramp } from './rig';
 
@@ -64,6 +64,10 @@ export const COLORS: Record<FighterId, [Colors, Colors]> = {
     { skin: '#3a3478', hair: '#ff8a3a', primary: '#2b2460', secondary: '#4a3d9e', accent: '#ffb545', metal: '#8d97ea', boot: '#211b4c', glow: '#ffdf9e' },
     { skin: '#5a2340', hair: '#58f0d0', primary: '#431632', secondary: '#7c2c58', accent: '#4fe8c8', metal: '#e08fb8', boot: '#32102a', glow: '#c9fff0' },
   ],
+  zarek: [
+    { skin: '#c98d62', hair: '#e9edf8', primary: '#a81f3a', secondary: '#2e2a4c', accent: '#f0a42a', metal: '#bfc6dc', boot: '#7a4226', glow: '#ffd23f' },
+    { skin: '#7d5138', hair: '#54476f', primary: '#1f8a80', secondary: '#23304a', accent: '#d2d8ea', metal: '#c08a4e', boot: '#3a3f5c', glow: '#9ff0ff' },
+  ],
 };
 
 interface Kit {
@@ -103,6 +107,87 @@ function skirt(p: RigPainter, b: Bones, k: number, r: number, c: Ramp): void {
 export function dark(c: Ramp): Ramp {
   const n = hex('#1b1035');
   return [mix(c[0], n, 0.35), mix(c[1], n, 0.32), mix(c[2], n, 0.38)];
+}
+
+/** A shoulder guard like a tusk, from the shoulder up and back. */
+function tusk(p: RigPainter, at: Pt, z: number, deg: number, long: number, r: number, c: Ramp, rim: Ramp): void {
+  const mid = along(at, deg, long * 0.55 * z);
+  const tip = along(mid, deg - 26, long * 0.5 * z);
+  p.limb(at, mid, r * z, r * 0.82 * z, rim);
+  p.limb(mid, tip, r * 0.82 * z, 0.5 * z, rim);
+  p.limb([at[0] + 0.5 * z, at[1] - 0.6 * z], [mid[0] + 0.6 * z, mid[1] - 0.4 * z], (r - 1.4) * z, (r * 0.82 - 1.3) * z, c);
+  p.end();
+}
+
+/** Claws at the end of an arm. */
+function claws(p: RigPainter, elbow: Pt, hand: Pt, z: number, long: number, c: Ramp): void {
+  const a = Math.atan2(-(hand[1] - elbow[1]), hand[0] - elbow[0]) / RAD;
+  for (const s of [-32, 0, 32]) p.limb(along(hand, a + s, 2.2 * z), along(hand, a + s * 0.55, long * z), 1.1 * z, 0.4 * z, c);
+  p.end();
+}
+
+/** The body of Zarek at phase 2: a lion on two legs, wearing what is left of his armor. */
+function lionKit(c: Colors): Kit {
+  const hair = ramp(c.hair);
+  const pri = ramp(c.primary);
+  const fur = ramp(c.secondary);
+  const metal = ramp(c.metal);
+  const acc = ramp(c.accent);
+  return {
+    body: { legs: [10.5, 11], arms: [11, 10.5], legR: [5.4, 4, 3.2], armR: [4.6, 4, 4.2], torso: 16.5, waist: 6, chest: 10.6, shoulder: 7.4 },
+    upper: fur,
+    fore: fur,
+    hand: fur,
+    handR: 4.2,
+    thigh: fur,
+    shin: fur,
+    boot: ramp(c.boot),
+    bootR: 3.5,
+    trunk: (u, v) => (v > 0.12 && u < 0.92 ? (Math.floor(u * 8) % 3 === 2 ? fur : metal) : u > 0.7 ? hair : fur),
+    behind: (p, b, pose, ph) => {
+      const z = b.zoom;
+      tusk(p, [b.shoulderF[0] + 3 * z, b.shoulderF[1]], z, 50, 14, 4.6, dark(pri), dark(metal));
+      // The tail, with its tuft
+      const from: Pt = [b.hip[0] - 4 * z, b.hip[1] + 1 * z];
+      const mid: Pt = [from[0] - (11 + pose.wind[0] * 0.3) * z, from[1] + (3 + Math.sin(ph) * 2) * z];
+      const tip: Pt = [mid[0] - (6 + Math.sin(ph * 0.7) * 2) * z, mid[1] - (11 + pose.wind[1] * 0.2) * z];
+      p.limb(from, mid, 2.2 * z, 1.6 * z, fur);
+      p.limb(mid, tip, 1.6 * z, 1.4 * z, fur);
+      p.end();
+      p.limb(tip, along(tip, 105, 4.5 * z), 3.2 * z, 0.8 * z, hair);
+      p.end();
+      // What is left of the cape, and the mane down his back
+      p.ribbon([b.neck[0] - 6 * z, b.neck[1] + 5 * z], [pose.wind[0] * 0.8, pose.wind[1] - 5], z, 18, 3.4, pri, ph + 1);
+      p.end();
+      for (const [k, len] of [[2, 15], [1, 18], [0, 16]]) {
+        p.ribbon([b.neck[0] - (4 + k) * z, b.neck[1] - (7 - k * 4.5) * z], [pose.wind[0] * 0.75, pose.wind[1] - k * 3], z, len, 4.4, hair, ph + k);
+        p.end();
+      }
+    },
+    over: (p, b, pose, ph) => {
+      const z = b.zoom;
+      // A torn sash
+      p.ribbon([b.hip[0] + 2 * z, b.hip[1] - 1 * z], [pose.wind[0] * 0.3 - 1, -9], z, 10, 2.2, pri, ph);
+      p.end();
+      p.limb([b.hip[0] - 5.4 * z, b.hip[1] - 2 * z], [b.hip[0] + 5.6 * z, b.hip[1] - 2 * z], 1.8 * z, 1.8 * z, pri);
+      p.end();
+      // The mane falls on the chest
+      for (let k = 0; k < 6; k++) {
+        const a = -168 + k * 31;
+        const at = along([b.neck[0] + 1 * z, b.neck[1] - 1 * z], a, 6.5 * z);
+        p.limb(at, along(at, a, (4.6 + Math.sin(ph + k * 2)) * z), 3.8 * z, 0.8 * z, k % 2 ? hair : [hair[0], hair[0], hair[1]]);
+      }
+      p.end();
+    },
+    front: (p, b) => {
+      const z = b.zoom;
+      claws(p, b.elbowN, b.handN, z, 8.6, ramp('#fff8e6'));
+      p.limb(lerp(b.elbowN, b.handN, 0.42), lerp(b.elbowN, b.handN, 0.6), 4.7 * z, 4.7 * z, metal);
+      p.end();
+      tusk(p, [b.shoulderN[0] - 3 * z, b.shoulderN[1] + 0.6 * z], z, 148, 15, 5, pri, metal);
+    },
+    weapon: (p, b) => claws(p, b.elbowF, b.handF, b.zoom, 8, ramp('#fff8e6')),
+  };
 }
 
 function kitOf(id: FighterId, c: Colors): Kit {
@@ -602,6 +687,45 @@ function kitOf(id: FighterId, c: Colors): Kit {
           p.end();
         },
       };
+    case 'zarek':
+      return {
+        body: { legs: [10.5, 11], arms: [9, 8.5], legR: [4.3, 3.6, 2.8], armR: [3.5, 3, 2.9], torso: 14.5, waist: 4.9, chest: 8, shoulder: 5.8 },
+        upper: skin,
+        fore: metal,
+        hand: skin,
+        handR: 2.9,
+        thigh: sec,
+        shin: sec,
+        boot: acc,
+        bootR: 3,
+        // Open breastplate over dark mail
+        trunk: (u, v) => (u < 0.14 ? acc : u > 0.5 ? (v > 0.24 && v < 0.38 ? dark(metal) : v > -0.35 ? metal : sec) : Math.floor(u * 9) % 2 && v > 0 ? dark(sec) : sec),
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          tusk(p, [b.shoulderF[0] + 2 * z, b.shoulderF[1] + 1 * z], z, 52, 14, 4.4, dark(acc), dark(metal));
+          p.ribbon([b.neck[0] - 5 * z, b.neck[1] + 3 * z], [pose.wind[0] * 0.75, pose.wind[1] - 6], z, 21, 3.4, pri, ph + 1);
+          p.end();
+          // The mane, down to the waist
+          for (const [k, len] of [[2, 11], [1, 14], [0, 11]]) {
+            p.ribbon([b.neck[0] - (4 + k * 0.6) * z, b.neck[1] - (9 - k * 4) * z], [pose.wind[0] * 0.7, pose.wind[1] - k * 3], z, len, 3.6, hair, ph + k);
+            p.end();
+          }
+        },
+        over: (p, b, pose, ph) => {
+          const z = b.zoom;
+          skirt(p, b, 0.34, 4.6, pri);
+          p.ribbon([b.hip[0] + 1 * z, b.hip[1]], [pose.wind[0] * 0.25 - 1, -9], z, 10, 2.4, pri, ph);
+          p.end();
+          p.limb([b.hip[0] - 4.6 * z, b.hip[1] - 1.4 * z], [b.hip[0] + 5 * z, b.hip[1] - 1.4 * z], 1.7 * z, 1.7 * z, acc);
+          p.end();
+        },
+        front: (p, b, pose) => {
+          const z = b.zoom;
+          tusk(p, [b.shoulderN[0] - 2 * z, b.shoulderN[1] + 0.6 * z], z, 146, 15, 4.6, acc, metal);
+          claws(p, b.elbowN, b.handN, z, pose.prop === 'claw' ? 8.4 : 5.6, pose.prop === 'claw' ? glow : metal);
+        },
+        weapon: (p, b, pose) => claws(p, b.elbowF, b.handF, b.zoom, pose.prop === 'claw' ? 8 : 5.4, pose.prop === 'claw' ? glow : metal),
+      };
     default:
       // Rumbo: the explorer of Open Realms, with his drill
       return {
@@ -689,9 +813,15 @@ export const FRAME_H = 88;
 /** Where the feet are inside a frame. */
 export const FOOT: Pt = [52, 80];
 
-/** Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger. */
-export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look]): RigPainter {
-  const kit = kitOf(id, c);
+/** Who does not only change color at phase 2: these have another body. */
+export const TRANSFORMS: readonly FighterId[] = ['zarek'];
+
+/**
+ * Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger.
+ * `beast` is the body of phase 2, for those in `TRANSFORMS`.
+ */
+export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], beast = false): RigPainter {
+  const kit = beast ? lionKit(c) : kitOf(id, c);
   const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom);
   const ground: Pt = [FOOT[0] * zoom, FOOT[1] * zoom];
   const b = solve(pose, kit.body, ground, zoom);
@@ -726,10 +856,15 @@ export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase =
   p.trunk(b, kit.body, kit.trunk);
   p.end();
   kit.over?.(p, b, pose, phase);
-  const art = HEADS[id];
+  const art = beast ? LION : HEADS[id];
   const swap = pose.face === 'calm' ? {} : art[pose.face];
   const rows = art.calm.map((r, i) => (swap as Record<number, string>)[i] ?? r);
-  p.head(rows, headPalette(c, id), [b.neck[0], b.neck[1] + 1 * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
+  const face = headPalette(c, id);
+  if (beast) {
+    // Fur instead of skin
+    [face.S, face.s] = ramp(c.secondary);
+  }
+  p.head(rows, face, [b.neck[0] + (beast ? 2 * z : id === 'zarek' ? -3 * z : 0), b.neck[1] + (beast ? 3 : 1) * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
   p.end();
   kit.weapon?.(p, b, pose);
   arm(b.shoulderN, b.elbowN, b.handN, false);

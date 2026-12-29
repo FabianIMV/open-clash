@@ -37,6 +37,8 @@ const SHOCKWAVE: f32 = 150.0;
 pub const CORA_REACH: f32 = 1.3;
 /// Umbra, awakened: percent of the damage he gets back as health.
 const UMBRA_DRAIN: i32 = 10;
+/// Zarek, awakened, runs like a beast.
+const ZAREK_HUNT: f32 = 1.22;
 /// Bram, awakened: half of a heavy blow burns through a block.
 const BRAM_BURN: i32 = 2;
 
@@ -54,7 +56,8 @@ impl Fighter {
     }
 
     pub fn power_speed(&self) -> f32 {
-        self.level().map_or(1.0, |l| l.speed)
+        let hunt = if self.awakened_as(FighterKind::Zarek) { ZAREK_HUNT } else { 1.0 };
+        self.level().map_or(1.0, |l| l.speed) * hunt
     }
 
     /// Frames the current level lasts from start to end.

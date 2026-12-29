@@ -1,5 +1,5 @@
 // ============================================================================
-// Fighter heads, 16 x 16, facing right. The neck is the bottom center.
+// Fighter heads, 16 x 16 (Zarek, 22), facing right. The neck is the bottom center.
 //   s S skin   h H i hair (base, dark, light)   a A accent   p P primary
 //   m M n metal   k line   w white   g glow   r mouth
 // ============================================================================
@@ -12,6 +12,42 @@ export interface HeadArt {
   shout: Record<number, string>;
   hurt: Record<number, string>;
 }
+
+/** The head of Zarek at phase 2: a lion, wider than the others. */
+export const LION: HeadArt = {
+  calm: [
+    '....h...h...h.........',
+    '.h..hh.hhh.hhh..h.....',
+    '.hhhhhhhihhhihhhh.....',
+    '..hhihhhhhhhhhhhhh....',
+    'hhhihhhhhhSshhhhhhh...',
+    '.hihhhhhhsSSshhhhh....',
+    'hhhhhhhhhhsssshhhhh...',
+    '.hhhhhhHhhhsssssssh...',
+    'hhhhhhHhhhssssssssss..',
+    '.hihhhHhhsskkkkssskkk.',
+    'hhhhhhHhhssskggksskgk.',
+    '.hhhhhHhhsssskksssksk.',
+    'hhhhhhHhhhsssssssmmkkk',
+    '.hhhhHhhhhSssssmmmmkkk',
+    'hHhhhHhhhhSsssmmmmmmk.',
+    '.HhhhHhhhhSSsskkkkkkk.',
+    'hHhhHhhhhhSSmwmmwmwm..',
+    '.HhhhHhhhhhSSmmmmmm...',
+    'hhHhhhHhhhhhhhhhhh....',
+    '..hHhhhhHhhhhhhHh.....',
+    '.h..hHhhhhhhHh.hH.....',
+    '...h..hHHhHh..h.......',
+  ],
+  shout: {
+    15: '.HhhhHhhhhSSskwkkkwkw.',
+    16: 'hHhhHhhhhhSSkrrrrrrk..',
+    17: '.HhhhHhhhhhSkrrrrrk...',
+    18: 'hhHhhhHhhhhSkwrrwk....',
+    19: '..hHhhhhHhhhSmmmm.....',
+  },
+  hurt: { 10: 'hhhhhhHhhsssskkssskks.', 15: '.HhhhHhhhhSSsskwkwkwk.' },
+};
 
 export const HEADS: Record<FighterId, HeadArt> = {
   // Topknot and a headband that never sits still
@@ -266,5 +302,34 @@ export const HEADS: Record<FighterId, HeadArt> = {
     ],
     shout: { 12: '.PpSSkaakaaksP..', 13: '..PSSkgaggagkP..', 14: '...PSkaakaakP...' },
     hurt: { 10: '.PSskwkssskwkkP.', 13: '..PSSskkkkkksP..' },
+  },
+  // A wild silver mane, a short beard and golden eyes. Bigger than the others
+  zarek: {
+    calm: [
+      '..........h...........',
+      '......h...hh..........',
+      '......hh..hhh...h.....',
+      '.h....ihh.ihhh..hh....',
+      '.hh...iihhihhhh.hhh...',
+      '..hhh..ihhhhhhhhhhh...',
+      '..ihhhhhihhhhhhhhhhh..',
+      'hh.iihhhhihhhHhhhhhH..',
+      '.hhhhihhhhhhhhHhhHhH..',
+      '..ihhhhhhHhhHhsHhsHh..',
+      '..hhhhhhHhhHSssssssS..',
+      '.hhhihhhHhHSssssssss..',
+      'hhhihhhHhhSskkksskkk..',
+      '..hhhhhHhhSsswgksswgk.',
+      '.hhhhhhHhsSssssksssss.',
+      'hhhhhhhHhSSsssskkssss.',
+      '..hhhhHhhhSsssssssss..',
+      '.hhhhhHhhhSSskkkkksS..',
+      'hhh.hhHHhhhSShhhhh....',
+      '.h..hHH.hHhhShhhh.....',
+      '....hH...HHShhhH......',
+      '.....h.....SShH.......',
+    ],
+    shout: { 16: '..hhhhHhhhSsskkkkkss..', 17: '.hhhhhHhhhSSwrrrrwS...', 18: 'hhh.hhHHhhhSSkrrrk....' },
+    hurt: { 12: 'hhhihhhHhhSskssssskss.', 13: '..hhhhhHhhSssskkssskk.', 17: '.hhhhhHhhhSSkwkwkwkS..' },
   },
 };

@@ -16,8 +16,8 @@ import {
   type SkRect,
 } from '@shopify/react-native-skia';
 import type { AtlasData } from '../sprites/atlas';
-import { AwakenJob } from '../sprites/awakening';
-import { FighterSheetJob, paintPortrait, paintPose, type Look } from '../sprites/fightersArt';
+import type { AwakenJob } from '../sprites/awakening';
+import { FighterSheetJob, paintPortrait, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
 import { AwakenedFxJob } from '../sprites/phaseTwo';
 import { paintStage } from '../sprites/stageArt';
@@ -101,7 +101,7 @@ const pictures = new Recent<Picture2D>(40);
 const jobs = new Map<string, FighterSheetJob>();
 /** Of both phases: the last part of the key is the phase. */
 const awakened = new Recent<Sheet>(10);
-const awakenJobs = new Map<string, AwakenJob>();
+const awakenJobs = new Map<string, AwakenJob | TransformJob>();
 const awakenedFx = new Recent<Sheet>(10);
 const awakenedFxJobs = new Map<string, AwakenedFxJob>();
 let fx: Sheet | null = null;
@@ -164,7 +164,7 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     if (data) {
       sheets.set(key, toSheet(data));
       jobs.delete(key);
-      for (const phase of [1, 2]) awakenJobs.set(`${key}${phase}`, new AwakenJob(id, look, data, phase));
+      for (const phase of [1, 2]) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
       done += PAINTING;
     } else {
       done += job.progress * PAINTING;

@@ -12,6 +12,11 @@ const THROW_REACH: f32 = 66.0;
 /// Frame a throw grabs, last frame it can be escaped, and frame it lets go.
 const THROW_GRAB: u16 = 4;
 const THROW_TECH: u16 = 11;
+/// Zarek's leap: frame it leaves the ground, how high, frames in the air and top speed.
+const LEAP_FROM: u16 = 9;
+const LEAP_VY: f32 = -8.4;
+const LEAP_AIR: f32 = 25.0;
+const LEAP_TOP: f32 = 9.5;
 const THROW_RELEASE: u16 = 18;
 /// A jump takes its direction while it rises faster than this part of its first
 /// speed: around ten frames, what a thumb takes to roll from one to the other.
@@ -959,6 +964,16 @@ impl MatchWorld {
                             self.spawn_ground_shot(idx, shot::METEOR, at, 46.0, 120.0, 72, delay);
                         }
                     }
+                }
+            }
+            FighterKind::Zarek => {
+                if af == LEAP_FROM {
+                    // Lion's Leap: as far as the rival is, up to a point
+                    let side = if rival_x >= x { 1.0 } else { -1.0 };
+                    f.facing = side as i8;
+                    f.vy = LEAP_VY;
+                    f.vx = side * (((rival_x - x).abs() - 30.0) / LEAP_AIR).clamp(1.0, LEAP_TOP);
+                    self.emit("whoosh_heavy");
                 }
             }
             FighterKind::Rumbo => {

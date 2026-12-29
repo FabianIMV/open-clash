@@ -78,6 +78,7 @@ fn rush(kind: FighterKind) -> (u16, u16, u16) {
         FighterKind::Rumbo => (5, 8, 6),
         FighterKind::Niva => (5, 9, 6),
         FighterKind::Nadir => (4, 10, 8),
+        FighterKind::Zarek => (5, 9, 6),
         _ => (3, 10, 9),
     }
 }
@@ -112,6 +113,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             FighterKind::Tambo => 42,
             FighterKind::Oriel => 32,
             FighterKind::Nadir => 38,
+            FighterKind::Zarek => 44,
         },
         Action::Super => {
             if kind.spec().super_projectile {
@@ -319,6 +321,21 @@ fn skill_hit(kind: FighterKind, af: u16) -> Option<Hit> {
             knock_x: 3.0,
             knock_y: -8.0,
             level: Level::Low,
+            launch: true,
+            ..BLOW
+        },
+        // Lion's Leap: lands on the rival from above, wherever it stands
+        FighterKind::Zarek => Hit {
+            from: 16,
+            to: 33,
+            dmg: 112,
+            reach: 46.0,
+            back: 18.0,
+            top: 56.0,
+            bottom: -12.0,
+            knock_x: 4.6,
+            knock_y: -6.0,
+            level: Level::Over,
             launch: true,
             ..BLOW
         },

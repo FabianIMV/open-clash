@@ -61,12 +61,13 @@ pub enum FighterKind {
     Tambo = 8,  // Thunder Drummer (Storm Festival)
     Oriel = 9,  // Mirror Queen, a boss (Mirror Palace)
     Nadir = 10, // The Last Night, the final boss (Edge of Night)
+    Zarek = 11, // Silver Mane (a guest at the Amber Observatory)
 }
 
 impl FighterKind {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 12;
     pub fn from_u8(v: u8) -> Self {
-        match v % 11 {
+        match v % 12 {
             0 => Self::Kairo,
             1 => Self::Bram,
             2 => Self::Vesper,
@@ -77,7 +78,8 @@ impl FighterKind {
             7 => Self::Niva,
             8 => Self::Tambo,
             9 => Self::Oriel,
-            _ => Self::Nadir,
+            10 => Self::Nadir,
+            _ => Self::Zarek,
         }
     }
     pub fn is_boss(self) -> bool {
@@ -96,6 +98,7 @@ impl FighterKind {
             Self::Tambo => "tambo",
             Self::Oriel => "oriel",
             Self::Nadir => "nadir",
+            Self::Zarek => "zarek",
         }
     }
     pub fn spec(self) -> FighterSpec {
@@ -259,6 +262,22 @@ impl FighterKind {
                 special_lunge: 0.0,
                 super_dmg: 250,
                 super_projectile: true,
+            },
+            Self::Zarek => FighterSpec {
+                max_hp: 1070,
+                walk_speed: 4.7,
+                jump_vy: -13.4,
+                dash_speed: 9.8,
+                light_dmg: 58,
+                light_range: 63.0,
+                heavy_dmg: 120,
+                heavy_range: 79.0,
+                special_dmg: 140,
+                special_range: 80.0,
+                special_projectile: false,
+                special_lunge: 7.0,
+                super_dmg: 250,
+                super_projectile: false,
             },
             Self::Nadir => FighterSpec {
                 max_hp: 1070,

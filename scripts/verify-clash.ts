@@ -1,6 +1,6 @@
 // ============================================================================
 // End-to-end verification suite for Open Clash:
-//   - Compiled Rust/wasm2js fighting engine across all 11 fighters & 11 worlds
+//   - Compiled Rust/wasm2js fighting engine across all 12 fighters & 11 worlds
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
@@ -25,9 +25,9 @@ import {
   type InputState,
   type MatchView,
 } from '../src/game/types';
-import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, type Look } from '../src/game/sprites/fightersArt';
+import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, phaseJob, type Look } from '../src/game/sprites/fightersArt';
 import { AWAKENED_FX } from '../src/game/sprites/awakenedFx';
-import { AwakenJob, auraOf } from '../src/game/sprites/awakening';
+import { auraOf } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
 import { artOf, AwakenedFxJob, PHASE_TWO_ONLY } from '../src/game/sprites/phaseTwo';
@@ -89,7 +89,7 @@ check(`Engine version present (${ver})`, /^open-clash-rust \d+\.\d+\.\d+$/.test(
 for (let i = 0; i < FIGHTERS.length; i++) {
   const f = FIGHTERS[i];
   const opp = FIGHTERS[(i + 1) % FIGHTERS.length];
-  const st = STAGES[i];
+  const st = STAGES[i % STAGES.length];
   const h = clashEngine.create(f.index, opp.index, st.index, 0, 1);
   let v = skipIntro(h);
   check(
@@ -409,7 +409,7 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
   for (const [f, phase] of FIGHTERS.flatMap((f) => [[f, 1], [f, 2]] as const)) {
     for (const look of [0, 1] as Look[]) {
       const sheet = sheets.get(`${f.id}${look}`)!;
-      const job = new AwakenJob(f.id, look, sheet, phase);
+      const job = phaseJob(f.id, look, sheet, phase);
       const t0 = performance.now();
       let awake: AtlasData | null = null;
       while (!awake) awake = job.step(1);
