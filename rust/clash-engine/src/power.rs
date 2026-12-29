@@ -1,11 +1,13 @@
 // ============================================================================
 // Awakening: with the spirit gauge full, a fighter transforms for a while.
-// Every level is a row of `LEVELS`: to add level 2, add its row. The gauge
-// then keeps filling during level 1 and the same button goes one level up.
+// Every level is a row of `LEVELS`. The gauge keeps filling during phase 1,
+// faster, and the same button goes up to phase 2: stronger, with the Super bar
+// full, and with an Ultra (see `ultra.rs`). A phase 3 would be another row.
 // What only one fighter does while awakened is asked with `awakened_as`.
 // ============================================================================
 
 use crate::types::*;
+use crate::ultra::ULTRA_POWER;
 
 pub struct PowerLevel {
     /// How long it lasts. It runs only while the fight does.
@@ -16,7 +18,12 @@ pub struct PowerLevel {
     pub speed: f32,
 }
 
-pub const LEVELS: [PowerLevel; 1] = [PowerLevel { frames: 600, damage: 125, speed: 1.14 }];
+pub const LEVELS: [PowerLevel; 2] = [
+    PowerLevel { frames: 720, damage: 125, speed: 1.14 },
+    PowerLevel { frames: 720, damage: 140, speed: 1.22 },
+];
+/// Times faster the gauge fills once awakened.
+const HOTTER: i32 = 2;
 pub const MAX_POWER: u8 = LEVELS.len() as u8;
 
 /// A full spirit gauge.
@@ -67,6 +74,7 @@ impl Fighter {
     pub fn add_spirit(&mut self, delta: i32) {
         // At the last level there is nothing to fill it for
         if self.power < MAX_POWER {
+            let delta = if self.power > 0 { delta * HOTTER } else { delta };
             self.spirit = (self.spirit + delta).clamp(0, SPIRIT_MAX);
         }
     }
@@ -108,6 +116,9 @@ impl MatchWorld {
         f.power += 1;
         f.spirit = 0;
         f.power_timer = f.power_total();
+        if f.power >= ULTRA_POWER {
+            f.meter = 100;
+        }
         let (x, y) = (f.x, f.y);
         self.spark(5, x, y - 42.0, 24);
         self.spark(4, x, y - 6.0, 14);

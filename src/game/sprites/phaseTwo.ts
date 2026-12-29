@@ -1,0 +1,472 @@
+// ============================================================================
+// Phase 2 of the awakening: what only it has. Every fighter gets a crest that
+// floats behind them and the art of their Ultra; the effects of phase 1 come
+// back in the colors of `tones`, from the brightest to the darkest.
+// ============================================================================
+
+import type { FighterId } from '../types';
+import { AtlasBuilder, type AtlasData } from './atlas';
+import { AWAKENED_FX, zig, type FxArt } from './awakenedFx';
+import { PRISM } from './awakening';
+import { paint, steps } from './fxArt';
+import { hash2, hex, mix, type RGBA } from './pixels';
+
+interface PhaseTwo {
+  tones: [string, string, string, string, string];
+  /** Rumbo keeps every color of the prism: only the whites and the blacks trade places. */
+  prismatic?: boolean;
+  /** Four frames, measured from the chest. */
+  crest: FxArt;
+  ultra: FxArt;
+}
+
+const TAU = Math.PI * 2;
+const W = hex('#ffffff');
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const soft = (c: RGBA, a: number): RGBA => [c[0], c[1], c[2], a];
+const prism = PRISM.map((c) => hex(c));
+
+/** Distance to a segment. */
+function seg(x: number, y: number, x0: number, y0: number, x1: number, y1: number): number {
+  const [dx, dy] = [x1 - x0, y1 - y0];
+  const t = clamp(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0, 1);
+  return Math.hypot(x - x0 - dx * t, y - y0 - dy * t);
+}
+
+const TONES: Record<FighterId, PhaseTwo['tones']> = {
+  kairo: ['#ffffff', '#fff2a0', '#ffcc33', '#9a5cff', '#3f1f9c'],
+  bram: ['#ffffff', '#ffe27a', '#ff5a1f', '#a3121f', '#2b1420'],
+  vesper: ['#ffffff', '#b8ffe6', '#19f5b4', '#0f8f9c', '#101a3a'],
+  cora: ['#ffffff', '#c2f4ff', '#4f9dff', '#4b3fe0', '#1a1060'],
+  solis: ['#ffffff', '#ffe9c2', '#ff8f4d', '#f0305a', '#7a1250'],
+  umbra: ['#ffffff', '#fff0b0', '#f2c14e', '#1fb8a6', '#0c2f3f'],
+  rumbo: ['#ffffff', '#fff2b0', '#ffd23f', '#5f8bff', '#1f2470'],
+};
+
+const tone = (id: FighterId) => TONES[id].map((c) => hex(c));
+const K = tone('kairo');
+const B = tone('bram');
+const V = tone('vesper');
+const C = tone('cora');
+const S = tone('solis');
+const U = tone('umbra');
+const R = tone('rumbo');
+
+export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
+  kairo: {
+    tones: TONES.kairo,
+    // A ring of lightning that ties seven storms together
+    crest: {
+      frames: 4,
+      w: 92,
+      h: 92,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        for (let k = 0; k < 7; k++) {
+          const at = (k / 7) * TAU + (n / 4) * (TAU / 7);
+          const [ox, oy] = [x - Math.cos(at) * 35, y - Math.sin(at) * 35];
+          const e = Math.hypot(ox, oy);
+          if (e > 8) continue;
+          const swirl = Math.sin(Math.atan2(oy, ox) * 2 + e * 0.9 - (n / 4) * TAU);
+          return e > 6.6 ? K[4] : swirl > 0.1 ? K[1] : e < 3 ? W : K[2];
+        }
+        const jag = (hash2(Math.floor(a * 9), n, 4) - 0.5) * 5;
+        const line = Math.abs(d - 35 - jag);
+        if (line < 1.1) return W;
+        if (line < 2.3) return K[2];
+        const inner = Math.abs(d - 27 + jag * 0.6);
+        return inner < 0.9 ? K[3] : null;
+      },
+    },
+    // An open palm of wind, fingers up
+    ultra: {
+      frames: 2,
+      w: 62,
+      h: 70,
+      at: (n, x, y) => {
+        const palm = Math.hypot(x / 16, (y - 12) / 17);
+        let d = palm < 1 ? (palm - 1) * 14 : 99;
+        for (const [x0, y0, x1, y1, r] of [[-11, 4, -14, -17, 4], [-4, 0, -5, -26, 4.3], [4, 0, 5, -25, 4.3], [11, 4, 14, -15, 3.8], [-12, 18, -25, 5, 4.3]]) d = Math.min(d, seg(x, y, x0, y0, x1, y1) - r);
+        if (d > 2.4) return null;
+        if (d > 0.8) return K[3];
+        if (d > -0.8) return W;
+        // The wind turns in the middle of the hand
+        const e = Math.hypot(x, y - 12);
+        if (e < 12) return Math.sin(Math.atan2(y - 12, x) * 2 + e * 0.75 + n * 3) > 0 ? K[1] : K[2];
+        return d > -2.2 ? K[1] : K[2];
+      },
+    },
+  },
+  bram: {
+    tones: TONES.bram,
+    // Peaks of black rock on his back, open and full of fire
+    crest: {
+      frames: 4,
+      w: 104,
+      h: 86,
+      at: (n, x, y) => {
+        const s = x < 0 ? -1 : 1;
+        const px = Math.abs(x);
+        for (const [tx, ty, base] of [[16, -40, 9], [35, -30, 10], [47, -6, 9]]) {
+          const [bx, by] = [8, 14];
+          const [dx, dy] = [tx - bx, ty - by];
+          const long = Math.hypot(dx, dy);
+          const u = ((px - bx) * dx + (y - by) * dy) / (long * long);
+          const q = Math.abs((px - bx) * dy - (y - by) * dx) / long;
+          if (u < 0) continue;
+          // Fire comes out of the tip
+          if (u > 0.84 && u < 1.3) {
+            const w = (1.3 - u) * 13 + Math.sin(u * 22 + n * 1.6 + s) * 1.6;
+            if (q < w) return q < w * 0.4 ? B[1] : q < w * 0.75 ? hex('#ff9a2e') : B[2];
+          }
+          if (u > 1) continue;
+          const w = base * (1 - u * 0.72) + (hash2(Math.floor(u * 9), tx, 2) - 0.5) * 3;
+          if (q > w) continue;
+          if (q > w - 1.4) return hex('#160a12');
+          const crack = Math.abs(q - (hash2(Math.floor(u * 11), tx, 7) * w - 1)) < 1.2;
+          return crack ? (hash2(Math.floor(u * 11), n, 3) > 0.45 ? B[1] : B[2]) : u > 0.7 ? B[3] : hex('#43242e');
+        }
+        return null;
+      },
+    },
+    // An anvil just out of the fire
+    ultra: {
+      frames: 3,
+      w: 78,
+      h: 52,
+      standing: true,
+      at: (n, x, y) => {
+        // Seen from the side: a long face with its horn, a thin waist and a wide foot
+        const half = y < -10 ? 21 : y < 12 ? 7 + Math.pow(Math.abs(y - 1) / 11, 3) * 12 : 21 + (y - 12) * 0.35;
+        const horn = x > 21 && x < 38 && y >= -25 && y < -25 + 15 * Math.sqrt(1 - (x - 21) / 17);
+        const heel = x < -21 && x > -30 && y >= -25 && y < -16;
+        const body = y >= -25 && Math.abs(x) <= half;
+        if (!body && !horn && !heel) return null;
+        if (y < -22) return W;
+        if (y < -19) return B[1];
+        const side = body && !horn && !heel && half - Math.abs(x) < 2 && !(y < -10 && x > 0) && !(y < -16 && x < 0);
+        if (side || y > 24 || (y > -12 && y < -10 && Math.abs(x) > 9) || (horn && y > -28 + 15 * Math.sqrt(1 - (x - 21) / 17))) return hex('#160a12');
+        if (y < -16) return B[2];
+        // The fire that is left inside
+        const crack = Math.abs(x - Math.sin(y * 0.45 + 1) * 4);
+        if (crack < 1.2) return n === 1 ? W : B[1];
+        if (crack < 2.6) return B[2];
+        return x < 0 ? hex('#9c4650') : hex('#6b3040');
+      },
+    },
+  },
+  vesper: {
+    tones: TONES.vesper,
+    // Six blades of light, open like wings
+    crest: {
+      frames: 4,
+      w: 116,
+      h: 86,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        for (const [i, deg] of [58, 24, -14].entries()) {
+          const a = (-deg * Math.PI) / 180 + Math.sin((n / 4) * TAU + i) * 0.05;
+          const u = (px - 9) * Math.cos(a) + (y - 2) * Math.sin(a);
+          const q = Math.abs(-(px - 9) * Math.sin(a) + (y - 2) * Math.cos(a));
+          const long = 46 - i * 5;
+          if (u < 0 || u > long) continue;
+          const w = u < 10 ? u * 0.62 : 6.4 * (1 - (u - 10) / (long - 10));
+          if (q > w + 0.6) continue;
+          if (q > w - 1.1) return V[1];
+          return wrap(u - n * 3, 12) < 3 ? W : Math.floor(y) % 2 ? soft(V[2], 210) : soft(V[3], 130);
+        }
+        return null;
+      },
+    },
+    // A cut like a full moon
+    ultra: {
+      frames: 5,
+      w: 120,
+      h: 120,
+      at: (n, x, y) => {
+        const t = n / 4;
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) + 2.4, TAU) / TAU; // Goes around from above
+        if (a > t * 2.6 + 0.3 || a < t * 1.5 - 0.85) return null;
+        const thick = 15 * Math.sin(a * Math.PI) * (1 - t * 0.55) + 0.6;
+        const k = (57 - d) / thick;
+        if (k < 0 || k > 1) return null;
+        return k < 0.34 ? W : k < 0.58 ? V[1] : k < 0.8 ? V[2] : V[3];
+      },
+    },
+  },
+  cora: {
+    tones: TONES.cora,
+    // Two great fins of water
+    crest: {
+      frames: 4,
+      w: 118,
+      h: 92,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        const flap = Math.sin((n / 4) * TAU) * 2.5;
+        const u = (px - 5) / 50; // 0 at the back, 1 at the tip
+        if (u < 0 || u > 1) return null;
+        const top = 6 - Math.sin(u * 2.5) * 42 + Math.pow(u, 5) * 26 + flap * u;
+        const low = 16 - u * 20 + Math.pow(u, 6) * 14 + Math.abs(Math.sin(u * 9.4)) * 7 + flap * u;
+        if (y < top || y > low) return null;
+        if (y < top + 1.6) return W;
+        if (y < top + 4.5) return C[1];
+        if (y > low - 1.6) return C[1];
+        // Ribs that open like a fan
+        const rib = wrap(((y - top) / (low - top)) * 5 - u * 1.2, 1);
+        if (rib < 0.16) return C[1];
+        return wrap(px * 0.7 + y * 0.5 - n * 3, 12) < 3 ? soft(C[2], 235) : soft(C[3], 190);
+      },
+    },
+    // Jaws as big as a boat: 0 wide open, 3 shut
+    ultra: {
+      frames: 4,
+      w: 118,
+      h: 96,
+      standing: true,
+      at: (n, x, y) => {
+        const s = x < 0 ? -1 : 1;
+        const open = [26, 16, 7, 0][n];
+        const px = Math.abs(x) - open * clamp((48 - y) / 96, 0, 1);
+        const v = (48 - y) / 92; // 0 ground, 1 tip
+        if (v < 0 || v > 1) return null;
+        const outer = 33 * Math.sqrt(Math.max(0, 1 - v * v)) + 2;
+        const thick = 14 - v * 6;
+        const k = (outer - px) / thick;
+        if (k < 0 || px < 0) return null;
+        if (k < 1) {
+          if (k < 0.12) return C[4];
+          if (k < 0.3) return C[1];
+          // An eye on each side
+          const eye = Math.hypot(px - outer + thick * 0.5, y + 14);
+          if (eye < 3.4) return eye < 1.6 ? hex('#1a0a2a') : hex('#ffe95c');
+          return wrap(y + px * 0.4 + s, 9) < 2 ? C[2] : k > 0.86 ? C[4] : C[3];
+        }
+        // Teeth
+        const tooth = wrap(y + 2, 13) / 13;
+        const long = 13 * (1 - Math.abs(tooth - 0.5) * 2) * (1 - v * 0.3);
+        const into = outer - thick - px;
+        return v > 0.06 && v < 0.9 && into < long ? (into > long - 1.4 ? C[1] : W) : null;
+      },
+    },
+  },
+  solis: {
+    tones: TONES.solis,
+    // The disk of the second sun behind his head
+    crest: {
+      frames: 4,
+      w: 100,
+      h: 100,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x) + (n / 4) * (TAU / 12);
+        const k = wrap((a / TAU) * 12, 1);
+        const long = Math.floor(wrap((a / TAU) * 12, 12)) % 2 ? 40 : 49;
+        const u = Math.abs(k - 0.5) * 2;
+        if (d > 30 && d < 30 + (long - 30) * (1 - u)) return d < 34 ? S[1] : d < 40 ? S[2] : S[3];
+        if (d > 25 && d < 28.5) return d > 26.2 && d < 27.4 ? W : S[1];
+        if (d > 21 && d < 23) return Math.sin(a * 24) > 0 ? S[2] : null;
+        return d < 21 ? soft(S[3], 60 + Math.floor(d * 3)) : null;
+      },
+    },
+    // A sun that falls, with its tail up
+    ultra: {
+      frames: 3,
+      w: 56,
+      h: 104,
+      standing: true,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y - 28);
+        if (d < 21) return d > 18.5 ? S[2] : steps(Math.hypot(x + 5, y - 23) / 26, [W, W, S[1], hex('#ffc46a'), S[2]]);
+        const v = (28 - y) / 80; // Along the tail
+        if (v < 0 || v > 1) return null;
+        const w = 24 * (1 - v) + Math.sin(y * 0.24 + n * 2.1) * 3 * v + 1;
+        const k = Math.abs(x + Math.sin(y * 0.13 + n * 2.1) * 4 * v) / w;
+        if (k > 1) return null;
+        return k < 0.3 ? S[1] : k < 0.55 ? hex('#ffc46a') : k < 0.8 ? S[2] : S[3];
+      },
+    },
+  },
+  umbra: {
+    tones: TONES.umbra,
+    // The great clock follows him
+    crest: {
+      frames: 4,
+      w: 102,
+      h: 102,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        const tooth = Math.cos((a + (n / 4) * (TAU / 16)) * 16) > 0 ? 50 : 45;
+        if (d > tooth) return null;
+        if (d > 43) return d > tooth - 1.5 ? U[4] : U[2];
+        if (d > 41) return U[1];
+        if (d > 39.5) return U[4];
+        const hour = wrap((a / TAU) * 12 + 0.5, 1) - 0.5;
+        if (d > 30 && Math.abs(hour) < (Math.round((a / TAU) * 12) % 3 === 0 ? 0.13 : 0.06)) return W;
+        const hand = (at: number, long: number, thick: number) => {
+          const u = x * Math.cos(at) + y * Math.sin(at);
+          return u > 0 && u < long && Math.abs(-x * Math.sin(at) + y * Math.cos(at)) < thick * (1 - u / long) + 0.7;
+        };
+        if (hand((-n / 4) * TAU, 37, 3)) return U[1]; // Backwards
+        if (hand((-n / 4) * (TAU / 12) - 1, 26, 3.6)) return U[3];
+        return d < 39.5 ? soft(U[4], (Math.floor(d / 3) % 2 ? 120 : 160)) : null;
+      },
+    },
+    // An hourglass big enough for somebody: the sand goes from 0 to 3
+    ultra: {
+      frames: 4,
+      w: 88,
+      h: 112,
+      standing: true,
+      at: (n, x, y) => {
+        const v = y / 56; // -1 top, 1 ground
+        const px = Math.abs(x);
+        if (Math.abs(v) > 0.88) {
+          const w = Math.abs(v) > 0.95 ? 41 : 36;
+          if (px > w) return null;
+          return px > w - 1.6 || Math.abs(v) > 0.985 ? U[4] : wrap(x, 9) < 2 ? U[1] : U[2];
+        }
+        // Brass posts at the sides
+        if (px > 33 && px < 37) return px < 34.2 ? U[1] : U[2];
+        const w = 5 + 26 * Math.sqrt(1 - Math.pow(1 - Math.min(1, Math.abs(v) / 0.62), 2));
+        const k = w - px;
+        if (k < 0) return null;
+        if (k < 1.6) return W;
+        if (k < 3) return soft(U[3], 220);
+        const left = 0.82 * (1 - n / 3);
+        if (v < 0 && -v < left) return hash2(x, y, n) > 0.75 ? U[1] : U[2];
+        if (px < 1.6 && n < 3 && v < 0.8) return U[1];
+        if (v > 0.88 - n * 0.2 + (px / 31) * 0.16) return hash2(x, y, n) > 0.75 ? U[1] : U[2];
+        return x < -w * 0.45 && x > -w * 0.62 ? soft(W, 150) : soft(U[3], 60);
+      },
+    },
+  },
+  rumbo: {
+    tones: TONES.rumbo,
+    prismatic: true,
+    // The compass of the explorer, with every realm around it
+    crest: {
+      frames: 4,
+      w: 104,
+      h: 104,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        for (let k = 0; k < 6; k++) {
+          const at = (k / 6) * TAU + (n / 4) * (TAU / 6);
+          const e = Math.hypot(x - Math.cos(at) * 44, y - Math.sin(at) * 44);
+          if (e < 6.5) return e > 5.2 ? W : e < 2 ? W : prism[k];
+        }
+        if (Math.abs(d - 44) < 0.8) return R[2];
+        // The rose: four long points and four short ones
+        const q = wrap((a / TAU) * 8 + 0.5, 1) - 0.5;
+        const long = wrap(Math.round((a / TAU) * 8), 2) ? 25 : 39;
+        const w = (1 - d / long) * 0.95;
+        if (d < long && Math.abs(q) < w * 0.52) return Math.abs(q) > w * 0.52 - 0.05 - 0.6 / d ? R[1] : q > 0 ? R[2] : R[3];
+        return Math.abs(d - 29) < 1 ? R[1] : null;
+      },
+    },
+    // A door to another realm
+    ultra: {
+      frames: 4,
+      w: 54,
+      h: 104,
+      at: (n, x, y) => {
+        const e = Math.hypot(x / 25, y / 50);
+        const a = Math.atan2(y / 50, x / 25);
+        if (e > 1) return null;
+        if (e > 0.93) return W;
+        if (e > 0.8) return prism[wrap(Math.floor((a / TAU) * 6 + (n / 4) * 6), 6)];
+        if (e > 0.75) return W;
+        const swirl = Math.sin(a * 2 + e * 9 - (n / 4) * TAU);
+        if (hash2(Math.floor(x / 2) + 40, Math.floor(y / 2) + 60, n) > 0.965) return W;
+        return swirl > 0.55 ? R[1] : swirl > 0 ? R[3] : R[4];
+      },
+    },
+  },
+};
+
+/** The two effects that only phase 2 has. */
+export const PHASE_TWO_ONLY = ['crest', 'ultra'] as const;
+
+/** An effect by its name, from either phase. */
+export function artOf(id: FighterId, name: string): FxArt {
+  return AWAKENED_FX[id][name] ?? PHASE_TWO[id][name as (typeof PHASE_TWO_ONLY)[number]];
+}
+
+/** The colors of phase 1, turned into those of phase 2. */
+export function phaseTwoColor(id: FighterId): (c: RGBA) => RGBA {
+  const { tones, prismatic } = PHASE_TWO[id];
+  const ramp = tones.map((c) => hex(c));
+  const seen = new Map<number, RGBA>();
+  return (c) => {
+    const key = (c[0] << 16) | (c[1] << 8) | c[2];
+    let to = seen.get(key);
+    if (!to) {
+      const light = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
+      if (prismatic) to = light < 0.2 ? W : light > 0.97 ? ramp[2] : mix(c, W, 0.12);
+      else {
+        const at = clamp((1 - light) * 1.15, 0, 0.999) * (ramp.length - 1);
+        to = mix(ramp[Math.floor(at)], ramp[Math.floor(at) + 1], Math.round((at % 1) * 2) / 2);
+      }
+      seen.set(key, to);
+    }
+    return [to[0], to[1], to[2], c[3]];
+  };
+}
+
+/** A zigzag of lightning between two points, as a list of points. */
+export function arc(x0: number, y0: number, x1: number, y1: number, seed: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let k = 0; k <= 5; k++) {
+    const t = k / 5;
+    const off = k % 5 === 0 ? 0 : zig(k * 9, seed, 16);
+    out.push([x0 + (x1 - x0) * t + off, y0 + (y1 - y0) * t + off * 0.5]);
+  }
+  return out;
+}
+
+/** Paints the effects of a fighter for one phase, a frame at a time. */
+export class AwakenedFxJob {
+  private ab = new AtlasBuilder();
+  private todo: Array<[string, FxArt, number]> = [];
+  private total: number;
+  private recolor: ((c: RGBA) => RGBA) | null;
+
+  constructor(
+    readonly id: FighterId,
+    readonly phase: 1 | 2
+  ) {
+    const add = (name: string, art: FxArt) => {
+      for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n]);
+    };
+    for (const [name, art] of Object.entries(AWAKENED_FX[id])) add(name, art);
+    if (phase === 2) for (const name of PHASE_TWO_ONLY) add(name, PHASE_TWO[id][name]);
+    this.total = this.todo.length;
+    this.recolor = phase === 2 ? phaseTwoColor(id) : null;
+  }
+
+  get progress(): number {
+    return 1 - this.todo.length / this.total;
+  }
+
+  step(ms: number): AtlasData | null {
+    const end = Date.now() + ms;
+    do {
+      const next = this.todo.pop();
+      if (!next) break;
+      const [name, art, n] = next;
+      const swap = name in AWAKENED_FX[this.id] ? this.recolor : null;
+      const pc = paint(art.w, art.h, (x, y) => {
+        const c = art.at(n, x, y);
+        return c && swap ? swap(c) : c;
+      });
+      this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
+    } while (Date.now() < end);
+    return this.todo.length ? null : this.ab.build(512);
+  }
+}

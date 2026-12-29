@@ -28,6 +28,7 @@ import {
   packInput,
   type GameModeId,
   type GameSettings,
+  ULTRA_PHASE,
   type InputState,
   type MatchView,
   type SaveProgress,
@@ -98,6 +99,7 @@ export const GameView: React.FC = () => {
   const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
   const [powerReady, setPowerReady] = useState(false);
+  const [ultra, setUltra] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -183,6 +185,7 @@ export const GameView: React.FC = () => {
       setPaused(false);
       setSuperReady(false);
       setPowerReady(false);
+      setUltra(false);
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -344,6 +347,8 @@ export const GameView: React.FC = () => {
       setSuperReady((prev) => (prev === full ? prev : full));
       const awakens = s.view.fighters[0].spirit >= 100;
       setPowerReady((prev) => (prev === awakens ? prev : awakens));
+      const top = s.view.fighters[0].power >= ULTRA_PHASE;
+      setUltra((prev) => (prev === top ? prev : top));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
       return s.rumble.step(s.view);
     };
@@ -466,7 +471,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

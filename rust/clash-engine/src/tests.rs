@@ -413,10 +413,16 @@ fn the_awakening_needs_a_full_gauge_and_wears_off() {
         assert!(w.fighters[1].x - w.fighters[0].x > gap + 20.0, "it makes room");
         assert!(w.fighters[0].can_act() && w.to_json().contains("\"power\":1"));
 
+        // The gauge fills again: phase 2, with the Super bar full
+        w.fighters[0].add_spirit(SPIRIT_MAX);
+        w.fighters[0].meter = 0;
+        tap(&mut w, IN_POWER, 0, (POWER_FRAMES + 12) as u32);
+        assert_eq!((w.fighters[0].power, w.fighters[0].spirit, w.fighters[0].meter), (2, 0, 100), "{f:?}");
+
         // At the last level the gauge rests, and the button does nothing
         w.fighters[0].add_spirit(SPIRIT_MAX);
         assert_eq!(w.fighters[0].spirit, 0);
-        let seen = run(&mut w, LEVELS[0].frames as u32, 0, 0);
+        let seen = run(&mut w, LEVELS[1].frames as u32, 0, 0);
         assert!(seen.contains(&"power_down"));
         assert_eq!(w.fighters[0].power, 0);
     }
@@ -519,14 +525,47 @@ fn everybody_awakens_in_their_own_way() {
     assert!((510..530).contains(&w.fighters[0].hp));
 }
 
+#[test]
+fn the_ultra_is_only_for_phase_two_and_it_reaches_everywhere() {
+    for f in ALL {
+        let cast = |power: u8, gap: f32, held: u32, guard: bool| {
+            let mut w = awakened(f, FighterKind::Bram, gap);
+            w.fighters[0].power = power;
+            w.fighters[0].meter = 100;
+            let hp = w.fighters[1].hp;
+            let block = if guard { IN_RIGHT } else { 0 };
+            w.step(Some(IN_SUPER | held), Some(block));
+            let done = w.fighters[0].action;
+            assert_eq!(w.fighters[0].meter, 0, "{f:?}");
+            run(&mut w, 190, 0, block);
+            assert!(w.projectiles.is_empty(), "{f:?}");
+            (done, hp - w.fighters[1].hp)
+        };
+        assert_eq!(cast(1, 90.0, IN_DOWN, false).0, Action::Super, "{f:?}: not in phase 1");
+        assert_eq!(cast(2, 90.0, 0, false).0, Action::Super);
+        let normal = cast(2, 90.0, 0, false).1;
+        for gap in [60.0, 200.0, 420.0] {
+            let (done, dealt) = cast(2, gap, IN_DOWN, false);
+            assert_eq!(done, Action::Ultra);
+            assert!((200..=430).contains(&dealt), "{f:?} at {gap}: {dealt}");
+            if gap < 100.0 {
+                assert!(dealt > normal, "{f:?}: ultra {dealt}, super {normal}");
+            }
+            let guarded = cast(2, gap, IN_DOWN, true).1;
+            assert!(guarded < dealt / 2, "{f:?} at {gap}: {guarded} through a block");
+        }
+    }
+}
+
 /// No awakened fighter can lock a rival that wants to block, mashing anything.
 #[test]
 fn an_awakened_fighter_has_no_endless_combo() {
     for f in ALL {
         for (n, input) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_RIGHT | IN_SPECIAL].into_iter().enumerate() {
-            for gap in [50.0, 120.0, 220.0] {
+            for (gap, power) in [(50.0, 1), (120.0, 1), (220.0, 1), (50.0, 2), (120.0, 2), (220.0, 2)] {
                 for beat in [2, 5, 9, 14] {
                     let mut w = awakened(f, FighterKind::Bram, gap);
+                    w.fighters[0].power = power;
                     let mut worst = 0;
                     for k in 0..LEVELS[0].frames as u32 {
                         let hold = input & !IN_BUTTONS;

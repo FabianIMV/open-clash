@@ -18,6 +18,8 @@ interface Props {
   tapsRef: React.MutableRefObject<InputState>;
   superReady: boolean;
   powerReady: boolean;
+  /** Phase 2: down and the star is an Ultra. */
+  ultra: boolean;
   width: number;
   height: number;
   insets: EdgeInsets;
@@ -40,7 +42,7 @@ interface Button {
 
 const DEAD = 11;
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, width, height, insets, onPause, onTouch }) => {
+export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, width, height, insets, onPause, onTouch }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
@@ -208,6 +210,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       {buttons.map((b) => {
         const on = down.includes(b.key);
         const ready = (b.key === 'superMove' && superReady) || (b.key === 'power' && powerReady);
+        const two = b.key === 'superMove' && ultra;
         const off = (b.key === 'superMove' || b.key === 'power') && !ready;
         return (
           <View
@@ -219,9 +222,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
               ready && styles.ready,
             ]}
           >
-            <Txt size={14 * k}>{b.letter}</Txt>
+            <Txt size={(two ? 11 : 14) * k}>{two ? '▼★' : b.letter}</Txt>
             <Txt size={5.5 * k} lines={1}>
-              {tr(b.name)}
+              {tr(two ? 'ULTRA' : b.name)}
             </Txt>
           </View>
         );

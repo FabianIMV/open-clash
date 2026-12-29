@@ -462,6 +462,7 @@ impl MatchWorld {
             | Action::Special
             | Action::Skill
             | Action::Super
+            | Action::Ultra
             | Action::Throw
             | Action::Power => {
                 self.advance_move(idx, input);
@@ -492,7 +493,7 @@ impl MatchWorld {
         let down = input & IN_DOWN != 0;
         if grounded {
             if self.wants_super(idx) {
-                self.start_super(idx);
+                self.start_super(idx, input);
                 return true;
             }
             if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
@@ -708,7 +709,11 @@ impl MatchWorld {
         self.emit("special_cast");
     }
 
-    fn start_super(&mut self, idx: usize) {
+    fn start_super(&mut self, idx: usize, input: u32) {
+        if self.wants_ultra(idx, input) {
+            self.start_ultra(idx);
+            return;
+        }
         let f = &mut self.fighters[idx];
         f.set_action(Action::Super, total(f.kind, Action::Super));
         f.meter = 0;
@@ -738,6 +743,7 @@ impl MatchWorld {
             }
             Action::Skill => self.advance_skill(idx, af),
             Action::Super => self.advance_super(idx, af),
+            Action::Ultra => self.advance_ultra(idx, af),
             Action::Power => self.advance_power(idx, af),
             Action::Throw => {
                 self.advance_throw(idx, af);
@@ -774,7 +780,7 @@ impl MatchWorld {
         match action {
             Action::Light | Action::Low | Action::Heavy if grounded => {
                 if self.wants_super(idx) {
-                    self.start_super(idx);
+                    self.start_super(idx, input);
                     return true;
                 }
                 if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
@@ -805,7 +811,7 @@ impl MatchWorld {
                 true
             }
             Action::Special | Action::Skill if grounded && f.landed && self.wants_super(idx) => {
-                self.start_super(idx);
+                self.start_super(idx, input);
                 true
             }
             _ => false,
@@ -931,7 +937,7 @@ impl MatchWorld {
             && rival.hittable()
             && !matches!(
                 rival.action,
-                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super
+                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super | Action::Ultra
             )
             && (me.x - rival.x).abs() <= THROW_REACH
     }
@@ -1096,7 +1102,7 @@ impl MatchWorld {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn spawn_ground_shot(&mut self, idx: usize, kind: u8, x: f32, w: f32, h: f32, dmg: i32, delay: u16) {
+    pub(crate) fn spawn_ground_shot(&mut self, idx: usize, kind: u8, x: f32, w: f32, h: f32, dmg: i32, delay: u16) {
         self.projectiles.push(Projectile {
             owner: idx as u8,
             kind,
@@ -1111,7 +1117,7 @@ impl MatchWorld {
             delay,
             hits: 1,
             cool: 0,
-            is_super: kind == shot::LAVA_PILLAR,
+            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT),
         });
         self.emit("projectile");
     }
@@ -1197,7 +1203,12 @@ impl MatchWorld {
                     continue;
                 }
             }
-            if self.projectiles[i].kind == shot::GRAVITY_WELL && self.projectiles[i].delay > 0 && rival_free {
+            let pulls = match self.projectiles[i].kind {
+                shot::GRAVITY_WELL => self.projectiles[i].delay > 0,
+                shot::RIFT => true,
+                _ => false,
+            };
+            if pulls && rival_free {
                 // Pulls the rival in until it bursts
                 let dx = self.projectiles[i].x - rival_x;
                 if dx.abs() < 170.0 && dx.abs() > 6.0 {
@@ -1226,7 +1237,13 @@ impl MatchWorld {
             return;
         }
         let ground = !p.travels();
-        let last = p.hits == 1;
+        // The Ultras hold the rival on its feet until their last blow
+        let holds = match p.kind {
+            shot::RIFT => p.hits > 1,
+            shot::RAIN => p.w < crate::ultra::LAST_FALL,
+            _ => false,
+        };
+        let last = p.hits == 1 && !holds;
         let hit = Hit {
             from: 0,
             to: 0,
@@ -1236,12 +1253,12 @@ impl MatchWorld {
             back: 0.0,
             top: 0.0,
             bottom: 0.0,
-            knock_x: if ground { 1.8 } else if p.is_super && last { 8.6 } else if p.is_super { 2.6 } else { 4.6 },
+            knock_x: if holds { 0.0 } else if ground { 1.8 } else if p.is_super && last { 8.6 } else if p.is_super { 2.6 } else { 4.6 },
             knock_y: if ground { -8.4 } else { -7.0 },
             stun: if p.is_super { 30 } else { 21 },
             guard: 15,
             level: Level::Mid,
-            launch: ground || (p.is_super && last),
+            launch: (ground && !holds) || (p.is_super && last),
             heavy: true,
             is_super: p.is_super,
         };
@@ -1587,7 +1604,7 @@ impl MatchWorld {
     fn push_back_at_wall(&mut self, atk_idx: usize, def_idx: usize, push: f32, is_shot: bool) {
         let x = self.fighters[def_idx].x;
         let at_wall = if push > 0.0 { x >= ARENA_RIGHT - 2.0 } else { x <= ARENA_LEFT + 2.0 };
-        if at_wall && !is_shot && self.fighters[atk_idx].action != Action::Super {
+        if at_wall && !is_shot && !matches!(self.fighters[atk_idx].action, Action::Super | Action::Ultra) {
             let v = self.fighters[def_idx].vx;
             self.fighters[atk_idx].vx = -v * 0.8;
         }

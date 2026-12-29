@@ -16,10 +16,10 @@ import {
   type SkRect,
 } from '@shopify/react-native-skia';
 import type { AtlasData } from '../sprites/atlas';
-import { AwakenedFxJob } from '../sprites/awakenedFx';
 import { AwakenJob } from '../sprites/awakening';
 import { FighterSheetJob, paintPortrait, paintPose, type Look } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
+import { AwakenedFxJob } from '../sprites/phaseTwo';
 import { paintStage } from '../sprites/stageArt';
 import type { PixelCanvas } from '../sprites/pixels';
 import type { FighterId, StageId } from '../types';
@@ -99,10 +99,11 @@ const sheets = new Recent<Sheet>(5);
 const stages = new Recent<StageImages>(3);
 const pictures = new Recent<Picture2D>(40);
 const jobs = new Map<string, FighterSheetJob>();
-const awakened = new Recent<Sheet>(5);
+/** Of both phases: the last part of the key is the phase. */
+const awakened = new Recent<Sheet>(10);
 const awakenJobs = new Map<string, AwakenJob>();
-const awakenedFx = new Recent<Sheet>(5);
-const awakenedFxJobs = new Map<FighterId, AwakenedFxJob>();
+const awakenedFx = new Recent<Sheet>(10);
+const awakenedFxJobs = new Map<string, AwakenedFxJob>();
 let fx: Sheet | null = null;
 
 /** Shares of the work: painting, then swapping colors. The rest, its awakened effects. */
@@ -127,9 +128,9 @@ export function getStage(id: StageId): StageImages {
 }
 
 /** The sheet of a fighter, or null while it is still being painted. */
-export function getSheet(id: FighterId, look: Look, awake = false): Sheet | null {
+export function getSheet(id: FighterId, look: Look, phase = 0): Sheet | null {
   const key = keyOf(id, look);
-  return (awake ? awakened.get(key) : undefined) ?? sheets.get(key) ?? null;
+  return (phase ? awakened.get(`${key}${phase}`) : undefined) ?? sheets.get(key) ?? null;
 }
 
 /**
@@ -144,17 +145,10 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     const key = keyOf(id, look);
     if (sheets.get(key)) {
       // Painted: now its awakened colors
-      const swap = awakenJobs.get(key);
-      if (!swap || awakened.get(key)) {
-        done += PAINTING + SWAPPING + (1 - PAINTING - SWAPPING) * prepareFx(id, end);
-        continue;
-      }
-      const data = Date.now() < end ? swap.step(Math.max(1, end - Date.now())) : null;
-      if (data) {
-        awakened.set(key, toSheet(data));
-        awakenJobs.delete(key);
-        done += PAINTING + SWAPPING;
-      } else done += PAINTING + SWAPPING * swap.progress;
+      done += PAINTING;
+      const swaps = [1, 2].map((phase) => prepareSwap(`${key}${phase}`, end));
+      done += (SWAPPING * (swaps[0] + swaps[1])) / 2;
+      if (swaps[0] + swaps[1] === 2) done += ((1 - PAINTING - SWAPPING) * (prepareFx(id, 1, end) + prepareFx(id, 2, end))) / 2;
       continue;
     }
     if (Date.now() >= end) {
@@ -170,7 +164,7 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     if (data) {
       sheets.set(key, toSheet(data));
       jobs.delete(key);
-      awakenJobs.set(key, new AwakenJob(id, look, data));
+      for (const phase of [1, 2]) awakenJobs.set(`${key}${phase}`, new AwakenJob(id, look, data, phase));
       done += PAINTING;
     } else {
       done += job.progress * PAINTING;
@@ -186,27 +180,38 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
 }
 
 /** Effects of an awakened fighter, or null while they are being painted. */
-export function getAwakenedFx(id: FighterId): Sheet | null {
-  return awakenedFx.get(id) ?? null;
+export function getAwakenedFx(id: FighterId, phase: 1 | 2): Sheet | null {
+  return awakenedFx.get(`${id}${phase}`) ?? null;
 }
 
-function prepareFx(id: FighterId, end: number): number {
-  if (awakenedFx.get(id)) return 1;
-  let job = awakenedFxJobs.get(id);
-  if (!job) awakenedFxJobs.set(id, (job = new AwakenedFxJob(id)));
+function prepareSwap(key: string, end: number): number {
+  const job = awakenJobs.get(key);
+  if (!job) return 1;
   const data = Date.now() < end ? job.step(end - Date.now()) : null;
   if (!data) return Math.min(0.99, job.progress);
-  awakenedFx.set(id, toSheet(data));
-  awakenedFxJobs.delete(id);
+  awakened.set(key, toSheet(data));
+  awakenJobs.delete(key);
+  return 1;
+}
+
+function prepareFx(id: FighterId, phase: 1 | 2, end: number): number {
+  const key = `${id}${phase}`;
+  if (awakenedFx.get(key)) return 1;
+  let job = awakenedFxJobs.get(key);
+  if (!job) awakenedFxJobs.set(key, (job = new AwakenedFxJob(id, phase)));
+  const data = Date.now() < end ? job.step(end - Date.now()) : null;
+  if (!data) return Math.min(0.99, job.progress);
+  awakenedFx.set(key, toSheet(data));
+  awakenedFxJobs.delete(key);
   return 1;
 }
 
 /** Face of a fighter; `bust` leaves out the background. */
-export function getPortrait(id: FighterId, look: Look, bust = false, awake = false): Picture2D {
-  const key = `portrait_${id}${look}${bust}${awake}`;
+export function getPortrait(id: FighterId, look: Look, bust = false, phase = 0): Picture2D {
+  const key = `portrait_${id}${look}${bust}${phase}`;
   let p = pictures.get(key);
   if (!p) {
-    p = toPicture(paintPortrait(id, look, bust, awake));
+    p = toPicture(paintPortrait(id, look, bust, phase));
     pictures.set(key, p);
   }
   return p;

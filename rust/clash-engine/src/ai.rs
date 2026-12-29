@@ -8,6 +8,7 @@
 use crate::moves::{last_active, Level};
 use crate::sim::hit_level;
 use crate::types::*;
+use crate::ultra::ULTRA_POWER;
 
 /// By level, 0 (easy) to 8: frames to react, and chances out of 100.
 const REACT: [u16; 9] = [22, 19, 16, 14, 12, 10, 9, 8, 7];
@@ -38,6 +39,11 @@ fn style(kind: FighterKind) -> Style {
         FighterKind::Umbra => s(46, 36, 14, 16),
         FighterKind::Rumbo => s(48, 34, 20, 12),
     }
+}
+
+/// The best Super it has.
+fn super_buttons(my: &Fighter) -> u32 {
+    IN_SUPER | if my.power >= ULTRA_POWER { IN_DOWN } else { 0 }
 }
 
 impl MatchWorld {
@@ -110,7 +116,7 @@ impl MatchWorld {
         }
 
         // --- An attack is coming: guard it, parry it or eat it
-        let threat = dist < 150.0 || (foe.action == Action::Super && dist < 260.0);
+        let threat = dist < 150.0 || (foe.action == Action::Super && dist < 260.0) || foe.action == Action::Ultra;
         if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
             b.seen_attack = foe.serial;
             let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);
@@ -189,7 +195,7 @@ impl MatchWorld {
             if r < PUNISH[lv] {
                 self.brains[me] = b;
                 return if my.meter >= 100 && r2 < 40 + lv as u32 * 6 {
-                    IN_SUPER
+                    super_buttons(&my)
                 } else if r2 < 60 {
                     IN_HEAVY
                 } else {
@@ -219,7 +225,7 @@ impl MatchWorld {
     fn next_in_combo(&mut self, my: &Fighter, r: u32, lv: usize) -> u32 {
         let safe = my.landed;
         if my.meter >= 100 && safe && r < 25 + lv as u32 * 8 && my.action != Action::Low {
-            return IN_SUPER;
+            return super_buttons(my);
         }
         match my.action {
             Action::Light | Action::Low if my.chain < 2 && r < 45 => {
@@ -270,8 +276,8 @@ impl MatchWorld {
             bits
         };
 
-        if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 && (spec.super_projectile || dist < 150.0) {
-            return IN_SUPER;
+        if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 && (spec.super_projectile || dist < 150.0 || my.power >= ULTRA_POWER) {
+            return super_buttons(my);
         }
 
         if dist > 250.0 {
