@@ -59,13 +59,14 @@ impl MatchWorld {
         bits
     }
 
-    /// The level of the CPU. A story boss plays one step below its chapter: it
-    /// awakens soon, and that is enough.
+    /// The level of the CPU. The boss of the arcade plays one step better; in the
+    /// story it plays like the rest of its chapter.
     fn level_of(&self, idx: usize) -> usize {
         if let Some(levels) = self.level_override {
             return levels[idx] as usize;
         }
-        (self.cpu_level as usize).saturating_sub((self.boss && idx == 1) as usize)
+        let boss = self.mode == GameMode::Arcade && !self.boss && self.fighters[idx].kind.is_boss();
+        (self.cpu_level as usize + boss as usize).min(8)
     }
 
     fn cpu_decide(&mut self, me: usize) -> u32 {

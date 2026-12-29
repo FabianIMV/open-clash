@@ -214,11 +214,8 @@ export const CHAPTERS: Chapter[] = [
 export const fighterIndex = (id: FighterId): number => FIGHTERS.findIndex((f) => f.id === id);
 export const stageIndex = (id: StageId): number => STAGES.findIndex((s) => s.id === id);
 
-/**
- * How clever the rival of a chapter plays (the `rung` of the engine). It goes
- * up every two chapters; Oriel, the first boss, takes a step back.
- */
-export const rungOf = (at: number): number => (at === ORIEL_CHAPTER - 1 ? 1 : Math.floor(at / 2));
+/** How clever the rival of a chapter plays (the `rung` of the engine). It goes up every two chapters. */
+export const rungOf = (at: number): number => Math.floor(at / 2);
 
 /** How to win each boss for yourself. */
 export const BOSS_HINTS: Partial<Record<FighterId, string>> = {

@@ -80,6 +80,9 @@ impl FighterKind {
             _ => Self::Nadir,
         }
     }
+    pub fn is_boss(self) -> bool {
+        matches!(self, Self::Umbra | Self::Oriel | Self::Nadir)
+    }
     pub fn id_str(self) -> &'static str {
         match self {
             Self::Kairo => "kairo",
