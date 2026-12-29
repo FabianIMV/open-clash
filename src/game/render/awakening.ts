@@ -7,9 +7,9 @@ import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { auraOf, PRISM } from '../sprites/awakening';
 import type { Look } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
-import { FIGHTERS, POWER_BURST, ULTRA_PHASE, type FighterView, type MatchView } from '../types';
-import { arc } from '../sprites/phaseTwo';
-import { getAwakenedFx, getFx, getPaints, silhouette, type Sheet } from './assets';
+import { FIGHTERS, LAST_PHASE, POWER_BURST, ULTRA_PHASE, type FighterView, type MatchView } from '../types';
+import { arc, tonesOf } from '../sprites/phaseTwo';
+import { getAwakenedFx, getFx, getPaints, silhouette, type AwakePhase, type Sheet } from './assets';
 import { oval, poly, rect, sprite, text, textW } from './draw';
 
 const GROUND_Y = 296;
@@ -19,8 +19,11 @@ const TITLE_FRAMES = 84;
 const FADING = 120;
 
 export const isAwake = (f: FighterView) => f.power > 0;
-/** At the last phase, the one with the crest and the Ultra. */
+/** At phase 2 or above, those with the crest and the Ultra. */
 export const isPhaseTwo = (f: FighterView) => f.power >= ULTRA_PHASE;
+export const isLastPhase = (f: FighterView) => f.power >= LAST_PHASE;
+/** The sheet of effects that goes with a phase. */
+export const sheetPhase = (f: FighterView): AwakePhase => Math.max(1, Math.min(LAST_PHASE, f.power)) as AwakePhase;
 export const isGathering = (f: FighterView) => f.action === 'power' && f.actionFrame < POWER_BURST;
 const sinceBurst = (f: FighterView) => (isAwake(f) && !isGathering(f) ? f.powerTotal - f.powerTimer : 999);
 
@@ -60,6 +63,8 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
   const n = FX_FRAMES.aura;
   const beat = Math.floor(t / 4);
   const two = isPhaseTwo(f);
+  const three = isLastPhase(f);
+  if (three && !lying) drawCrown(c, f, x, t, on * Math.min(1, born / 14));
   if (two && !lying) drawCrest(c, f, x, t, on * Math.min(1, born / 14), flare);
   const flame = (color: string, alpha: number, frame: number, sy: number, sx: number, flip: boolean) => {
     const p = silhouette(color);
@@ -70,12 +75,13 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
   const [sy, sx] = lying ? [0.42, 1.45] : f.low ? [0.78, 1.08] : [1, 1];
   if (two) {
     // Taller, and the ground glows and comes apart
+    if (three) flame(inner, 0.4, beat + 4, sy * 1.55, sx * 1.34, false);
     flame(outer, 0.45, beat + 3, sy * 1.32, sx * 1.22, true);
     oval(c, x, GROUND_Y + 2, 62 + Math.sin(t * 0.2) * 5, 9, inner, 0.35 * on);
     for (let i = 0; i < 6; i++) {
       const rise = (t * (0.7 + (i % 3) * 0.2) + i * 31) % 74;
       const s = 3 + (i % 3) * 2;
-      rect(c, x - 58 + i * 22 + Math.sin(t * 0.06 + i) * 3, GROUND_Y - rise - s, s, s, i % 2 ? '#1a1626' : outer, (1 - rise / 74) * on);
+      rect(c, x - 58 + i * 22 + Math.sin(t * 0.06 + i) * 3, GROUND_Y - rise - s, s, s, i % 2 ? (three ? '#ffffff' : '#1a1626') : outer, (1 - rise / 74) * on);
     }
   }
   flame(outer, 0.55, beat, sy, sx, false);
@@ -90,7 +96,7 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
 
 /** The crest floats behind the chest. */
 function drawCrest(c: SkCanvas, f: FighterView, x: number, t: number, alpha: number, grow: number): void {
-  const sheet = getAwakenedFx(f.kind, ULTRA_PHASE);
+  const sheet = getAwakenedFx(f.kind, sheetPhase(f));
   if (!sheet || alpha <= 0) return;
   const { sprite: paint } = getPaints();
   paint.setAlphaf(0.92 * alpha);
@@ -100,7 +106,24 @@ function drawCrest(c: SkCanvas, f: FighterView, x: number, t: number, alpha: num
   paint.setAlphaf(1);
 }
 
-/** Lightning that jumps around whoever is at phase 2. */
+/** Phase 3: splinters of light that turn around, and a pillar that never goes out. */
+function drawCrown(c: SkCanvas, f: FighterView, x: number, t: number, alpha: number): void {
+  if (alpha <= 0) return;
+  const tones = f.kind === 'rumbo' ? PRISM : tonesOf(f.kind, LAST_PHASE);
+  const y = f.y - (f.low ? 40 : 60);
+  const wide = 30 + Math.sin(t * 0.11) * 4;
+  for (const [k, a] of [[1, 0.1], [0.55, 0.14], [0.2, 0.2]]) rect(c, x - wide * k, -300, wide * k * 2, GROUND_Y + 302, tones[k > 0.6 ? 2 : 1], a * alpha);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + t * 0.03 * (i % 2 ? 1 : -1.4);
+    const r = i % 2 ? 84 : 96;
+    const [ca, sa] = [Math.cos(a), Math.sin(a)];
+    const long = i % 2 ? 9 : 14;
+    const at = (d: number, w: number) => [x + ca * d - sa * w, y + sa * d + ca * w];
+    poly(c, [...at(r - long, 0), ...at(r, 3.4), ...at(r + long, 0), ...at(r, -3.4)], i % 3 ? tones[f.kind === 'rumbo' ? i % 6 : 2] : '#ffffff', 0.9 * alpha);
+  }
+}
+
+/** Lightning that jumps around whoever is at phase 2 or 3. */
 function drawArcs(c: SkCanvas, f: FighterView, inner: string, t: number, on: number): void {
   const beat = Math.floor(t / 4);
   for (let i = 0; i < 3; i++) {
@@ -178,7 +201,7 @@ export function drawFormName(c: SkCanvas, font: SkFont | null | undefined, f: Fi
   const meta = FIGHTERS.find((x) => x.id === f.kind) ?? FIGHTERS[0];
   const [outer] = colors(f, look, t);
   const size = 0.8 * (age < 8 ? 1 + (8 - age) * 0.1 : 1);
-  const name = isPhaseTwo(f) ? meta.phaseTwoName : meta.powerName;
+  const name = isLastPhase(f) ? meta.phaseThreeName : isPhaseTwo(f) ? meta.phaseTwoName : meta.powerName;
   const half = textW(name, size) / 2 + 6;
   const x = Math.max(left + half, Math.min(right - half, f.x));
   text(c, font, name, x, Math.max(96, f.y - 122), '#ffffff', size, 0.5, outer, Math.min(1, (TITLE_FRAMES - age) / 14));

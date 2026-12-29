@@ -2,7 +2,7 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
-export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek';
+export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek' | 'mirela' | 'boldo' | 'alba';
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
@@ -14,7 +14,11 @@ export type StageId =
   | 'frozen_carillon'
   | 'storm_festival'
   | 'mirror_palace'
-  | 'edge_of_night';
+  | 'edge_of_night'
+  | 'moonlit_savanna'
+  | 'paper_garden'
+  | 'elder_forest'
+  | 'crown_of_noon';
 
 export type GameModeId = 'story' | 'arcade' | 'versus' | 'survival' | 'training';
 export type Difficulty = 0 | 1 | 2;
@@ -33,6 +37,10 @@ export type BgmTrackId =
   | 'storm_festival'
   | 'mirror_palace'
   | 'edge_of_night'
+  | 'moonlit_savanna'
+  | 'paper_garden'
+  | 'elder_forest'
+  | 'crown_of_noon'
   | 'story'
   | 'victory';
 
@@ -50,6 +58,10 @@ export const ALL_BGM: BgmTrackId[] = [
   'storm_festival',
   'mirror_palace',
   'edge_of_night',
+  'moonlit_savanna',
+  'paper_garden',
+  'elder_forest',
+  'crown_of_noon',
   'story',
   'victory',
 ];
@@ -142,6 +154,10 @@ export interface FighterMeta {
   /** Phase 2, and the Super that only it has (down + the star). */
   phaseTwoName: string;
   ultraName: string;
+  /** Phase 3, the last one: the bar of the Super fills by itself. */
+  phaseThreeName: string;
+  /** Down + X in the air. */
+  airName: string;
   homeStage: number;
   accent: string;
   power: number; // 1..5
@@ -169,6 +185,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Heaven Storm',
     phaseTwoName: 'Living Hurricane',
     ultraName: 'Hundred Gale Palms',
+    phaseThreeName: 'Eye of the Storm',
+    airName: 'Falling Hawk',
     powerName: 'Storm Heart',
     powerPerk: 'Jumps again in the air',
     homeStage: 0,
@@ -191,6 +209,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'White Eruption',
     phaseTwoName: 'Volcano Heart',
     ultraName: 'Falling Anvils',
+    phaseThreeName: 'Heart of the World',
+    airName: 'Meteor Hammer',
     powerName: 'White Steel',
     powerPerk: 'Heavy blows burn through blocks',
     homeStage: 1,
@@ -213,6 +233,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Thousand Neon Cuts',
     phaseTwoName: 'Zero Signal',
     ultraName: 'City Blackout',
+    phaseThreeName: 'White Signal',
+    airName: 'Night Rain',
     powerName: 'Neon Overload',
     powerPerk: 'Throws two blades',
     homeStage: 2,
@@ -235,6 +257,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Leviathan',
     phaseTwoName: 'Abyss Queen',
     ultraName: 'Jaws of the Deep',
+    phaseThreeName: 'Mother of Tides',
+    airName: 'Harpoon Dive',
     powerName: 'High Tide',
     powerPerk: 'Reaches much farther',
     homeStage: 3,
@@ -257,6 +281,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Last Noon',
     phaseTwoName: 'Second Sun',
     ultraName: 'Rain of Suns',
+    phaseThreeName: 'White Zenith',
+    airName: 'Falling Ember',
     powerName: 'High Noon',
     powerPerk: 'A bigger sun that burns twice',
     homeStage: 4,
@@ -279,6 +305,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'End of Time',
     phaseTwoName: 'Beyond Time',
     ultraName: 'Hourglass Prison',
+    phaseThreeName: 'Hour Zero',
+    airName: 'Broken Pendulum',
     powerName: 'Thirteenth Hour',
     powerPerk: 'Every hit gives him life',
     homeStage: 5,
@@ -302,6 +330,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Rainbow Star',
     phaseTwoName: 'Keeper of Realms',
     ultraName: 'Every Door at Once',
+    phaseThreeName: 'The Open Realm',
+    airName: 'Compass Wheel',
     powerName: 'Prism Heart',
     powerPerk: 'Juggles two boomerangs',
     homeStage: 6,
@@ -324,6 +354,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'White Night Ballet',
     phaseTwoName: 'Heart of Winter',
     ultraName: 'Falling Glaciers',
+    phaseThreeName: 'Eternal Aurora',
+    airName: 'Winter Spiral',
     powerName: 'First Snow',
     powerPerk: 'Raises five spires of ice',
     homeStage: 7,
@@ -346,6 +378,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Sky Drumline',
     phaseTwoName: 'Voice of Thunder',
     ultraName: 'Inside the Drum',
+    phaseThreeName: 'First Thunder',
+    airName: 'Sky Drum',
     powerName: 'Storm Beat',
     powerPerk: 'His waves run over other shots',
     homeStage: 8,
@@ -368,6 +402,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Thousand Faces',
     phaseTwoName: 'Broken Reflection',
     ultraName: 'Endless Gallery',
+    phaseThreeName: 'Unbroken Mirror',
+    airName: 'Falling Glass',
     powerName: 'Silver Truth',
     powerPerk: 'Raises two mirrors at once',
     homeStage: 9,
@@ -391,6 +427,8 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Last Star Standing',
     phaseTwoName: 'Starless Sky',
     ultraName: 'The Day That Never Came',
+    phaseThreeName: 'Birth of a Star',
+    airName: 'Fallen Moon',
     powerName: 'Dying Sun',
     powerPerk: 'Nothing stops his heavy blows',
     homeStage: 10,
@@ -414,13 +452,88 @@ export const FIGHTERS: FighterMeta[] = [
     powerSuper: 'Silver Stampede',
     phaseTwoName: 'Golden Beast',
     ultraName: 'The King Is Hungry',
+    phaseThreeName: 'Moon Lion',
+    airName: "King's Pounce",
     powerName: 'Wild Blood',
     powerPerk: 'Runs much faster than anybody',
-    homeStage: 4,
+    homeStage: 11,
     accent: '#f0a52e',
     power: 4,
     speed: 4,
     reach: 3,
+  },
+  {
+    index: 12,
+    id: 'mirela',
+    name: 'MIRELA',
+    title: 'Ink Poet',
+    style: 'Tricky Zoner',
+    specialName: 'Ink Swallow',
+    skillName: 'Wet Ink',
+    quote: 'I wrote how this ended before you came in. I only changed the last word.',
+    ending: 'Mirela left the last page of her book blank. Every night somebody dreams what goes on it.',
+    superName: 'Last Verse',
+    powerSuper: 'Poem Without a Period',
+    phaseTwoName: 'Ink Dragon',
+    ultraName: 'The Page Closes',
+    phaseThreeName: 'Blank Page',
+    airName: 'Ink Drops',
+    powerName: 'Red Seal',
+    powerPerk: 'Spills two traps of ink',
+    homeStage: 12,
+    accent: '#ff5a4a',
+    power: 3,
+    speed: 4,
+    reach: 5,
+  },
+  {
+    index: 13,
+    id: 'boldo',
+    name: 'BOLDO',
+    title: 'Forest Giant',
+    style: 'Colossal Grappler',
+    specialName: 'Old Embrace',
+    skillName: 'Thorn Wall',
+    quote: 'I have been standing here for nine hundred years. You did well to try.',
+    ending: 'Boldo went back to his clearing and stood still. By spring, there were nests in both his hands.',
+    superName: 'The Forest Walks',
+    powerSuper: 'A Thousand Roots',
+    phaseTwoName: 'Living Mountain',
+    ultraName: 'The Mountain Comes Down',
+    phaseThreeName: 'The First Forest',
+    airName: 'Landslide',
+    powerName: 'Thick Bark',
+    powerPerk: 'Every blow hurts him less',
+    homeStage: 13,
+    accent: '#8fd14f',
+    power: 5,
+    speed: 1,
+    reach: 3,
+  },
+  {
+    index: 14,
+    id: 'alba',
+    name: 'ALBA',
+    title: 'The Endless Day',
+    style: 'Radiant Boss',
+    specialName: 'First Light',
+    skillName: 'Three Sunrises',
+    quote: 'Do not cover your eyes. There is nothing left to hide from.',
+    ending: 'Alba closed her eyes for the first time, and found out that the dark was full of colors.',
+    superName: 'Crown of Dawn',
+    powerSuper: 'Aurora of Every Color',
+    phaseTwoName: 'Midday Queen',
+    ultraName: 'The Day Without End',
+    phaseThreeName: 'Light Without Shadow',
+    airName: 'First Ray',
+    powerName: 'Eternal Morning',
+    powerPerk: 'The daylight heals her',
+    homeStage: 14,
+    accent: '#ff9fb2',
+    power: 4,
+    speed: 3,
+    reach: 5,
+    boss: true,
   },
 ];
 
@@ -534,6 +647,42 @@ export const STAGES: StageMeta[] = [
     music: 'edge_of_night',
     accent: '#ffb545',
   },
+  {
+    index: 11,
+    id: 'moonlit_savanna',
+    code: 'W-12',
+    name: 'MOONLIT SAVANNA',
+    subtitle: 'Where the Pride Used to Sleep',
+    music: 'moonlit_savanna',
+    accent: '#8fb4ff',
+  },
+  {
+    index: 12,
+    id: 'paper_garden',
+    code: 'W-13',
+    name: 'PAPER GARDEN',
+    subtitle: 'Every Petal Was Written',
+    music: 'paper_garden',
+    accent: '#ff5a4a',
+  },
+  {
+    index: 13,
+    id: 'elder_forest',
+    code: 'W-14',
+    name: 'ELDER FOREST',
+    subtitle: 'Older Than Its Own Name',
+    music: 'elder_forest',
+    accent: '#8fd14f',
+  },
+  {
+    index: 14,
+    id: 'crown_of_noon',
+    code: 'W-15',
+    name: 'CROWN OF NOON',
+    subtitle: 'The Place With No Shadow',
+    music: 'crown_of_noon',
+    accent: '#ffc3a0',
+  },
 ];
 
 export interface InputState {
@@ -610,14 +759,17 @@ export interface FighterView {
 /** Frame of the 'power' action when the light bursts (as in the Rust engine). */
 export const POWER_BURST = 20;
 
-/** The phase of the awakening that has an Ultra, the last one (`LEVELS` in the Rust engine). */
+/** The phase of the awakening from which there is an Ultra. */
 export const ULTRA_PHASE = 2;
+
+/** The last phase of the awakening (`LEVELS` in the Rust engine). */
+export const LAST_PHASE = 3;
 
 /** What `note` says (see `note` in the Rust engine). */
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;
@@ -628,6 +780,8 @@ export interface ProjectileView {
   x: number;
   y: number;
   vx: number;
+  /** Above 0 when it falls: the shots thrown from the air. */
+  vy: number;
   w: number;
   h: number;
   age: number;
@@ -674,8 +828,14 @@ export interface SaveProgress {
   bestSurvivalStreak: number;
   totalWins: number;
   umbraUnlocked: boolean;
-  /** Chapters of the story already won. */
+  /** Chapters of the first story already won. */
   storyChapter: number;
+  /** The same, for every other story. */
+  arcs: Record<string, number>;
+  /** Matches won with each fighter. */
+  fighterWins: Record<string, number>;
+  /** The longest combo ever landed. */
+  bestCombo: number;
 }
 
 export interface GameSettings {

@@ -4,13 +4,16 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GameView } from './src/GameView';
+import { Crash } from './src/ui/Crash';
 
 export default function App() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <StatusBar hidden style="light" />
-        <GameView />
+        <Crash>
+          <GameView />
+        </Crash>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

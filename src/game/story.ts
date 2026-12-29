@@ -1,8 +1,10 @@
 // ============================================================================
-// The story: ten chapters, each one a match with a few lines before and after.
-// Who fights, where and what they say; the screens are in `ui/StoryScreen.tsx`.
+// The stories: each chapter is a match with a few lines before and after. Who
+// fights, where and what they say; the screens are in `ui/StoryScreen.tsx`.
+// The first story is here, and the other three in `storyDay.ts`.
 // ============================================================================
 
+import { DAY_CHAPTERS, INK_CHAPTERS, PRIDE_CHAPTERS } from './storyDay';
 import { FIGHTERS, STAGES, type FighterId, type FighterMeta, type SaveProgress, type StageId } from './types';
 
 /** Who speaks: the hero (a), the rival (b) or nobody in particular (n). */
@@ -214,19 +216,64 @@ export const CHAPTERS: Chapter[] = [
 export const fighterIndex = (id: FighterId): number => FIGHTERS.findIndex((f) => f.id === id);
 export const stageIndex = (id: StageId): number => STAGES.findIndex((s) => s.id === id);
 
+export type ArcId = 'night' | 'pride' | 'ink' | 'day';
+
+/** One story. Saves keep how many chapters of each are won. */
+export interface Arc {
+  id: ArcId;
+  title: string;
+  chapters: Chapter[];
+  /** How clever the first rival plays: later stories start higher. */
+  rung: number;
+  /** The Longest Night has to be finished first. */
+  late?: boolean;
+}
+
+export const ARCS: Arc[] = [
+  { id: 'night', title: 'The Longest Night', chapters: CHAPTERS, rung: 0 },
+  { id: 'pride', title: 'The King Without a Pride', chapters: PRIDE_CHAPTERS, rung: 1 },
+  { id: 'ink', title: 'The Ink That Dreams', chapters: INK_CHAPTERS, rung: 1 },
+  { id: 'day', title: 'The Longest Day', chapters: DAY_CHAPTERS, rung: 3, late: true },
+];
+export const ALL_CHAPTERS = ARCS.reduce((n, a) => n + a.chapters.length, 0);
+
+export const arcOf = (id: ArcId): Arc => ARCS.find((a) => a.id === id) ?? ARCS[0];
+
+/** Chapters won of a story. The first one keeps its old place in the save. */
+export function wonOf(id: ArcId, p: SaveProgress): number {
+  const won = id === 'night' ? p.storyChapter : p.arcs[id] ?? 0;
+  return Math.min(won, arcOf(id).chapters.length);
+}
+
+export const isArcOpen = (a: Arc, p: SaveProgress): boolean => !a.late || p.storyChapter >= CHAPTERS.length;
+
+/** The progress after winning chapter `at` (from 0) of a story. */
+export function chapterWon(id: ArcId, at: number, p: SaveProgress): SaveProgress {
+  if (id === 'night') return { ...p, storyChapter: Math.max(p.storyChapter, at + 1) };
+  return { ...p, arcs: { ...p.arcs, [id]: Math.max(p.arcs[id] ?? 0, at + 1) } };
+}
+
+/** The story to show first: the one that was started and not finished, or the next open one. */
+export function arcToGoOn(p: SaveProgress): ArcId {
+  const left = ARCS.filter((a) => isArcOpen(a, p) && wonOf(a.id, p) < a.chapters.length);
+  return (left.find((a) => wonOf(a.id, p) > 0) ?? left[0] ?? ARCS[0]).id;
+}
+
 /** How clever the rival of a chapter plays (the `rung` of the engine). It goes up every two chapters. */
-export const rungOf = (at: number): number => Math.floor(at / 2);
+export const rungOf = (at: number, id: ArcId = 'night'): number => arcOf(id).rung + Math.floor(at / 2);
 
 /** How to win each boss for yourself. */
 export const BOSS_HINTS: Partial<Record<FighterId, string>> = {
   umbra: 'Clear the arcade to play as Umbra',
   oriel: 'Beat Oriel in the story to play as her',
   nadir: 'Finish the story to play as Nadir',
+  alba: 'Finish The Longest Day to play as Alba',
 };
 
 export function isUnlocked(f: FighterMeta, p: SaveProgress): boolean {
   if (f.id === 'umbra') return p.umbraUnlocked;
   if (f.id === 'oriel') return p.storyChapter >= ORIEL_CHAPTER;
   if (f.id === 'nadir') return p.storyChapter >= CHAPTERS.length;
+  if (f.id === 'alba') return wonOf('day', p) >= DAY_CHAPTERS.length;
   return true;
 }

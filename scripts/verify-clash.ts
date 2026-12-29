@@ -1,11 +1,12 @@
 // ============================================================================
 // End-to-end verification suite for Open Clash:
-//   - Compiled Rust/wasm2js fighting engine across all 12 fighters & 11 worlds
+//   - Compiled Rust/wasm2js fighting engine across all 15 fighters & 15 worlds
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
-//   - The story: its chapters, its bosses and what they unlock
-//   - 15 chiptune tracks & 32 SFX WAV synthesis
+//   - The stories: their chapters, their bosses and what they unlock
+//   - The save: damaged copies, old versions, and the copy in the cloud
+//   - 19 chiptune tracks & 32 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
@@ -17,6 +18,7 @@ import {
   ALL_SFX,
   DUMMIES,
   FIGHTERS,
+  LAST_PHASE,
   NOTES,
   packInput,
   POWER_BURST,
@@ -25,17 +27,20 @@ import {
   type InputState,
   type MatchView,
 } from '../src/game/types';
-import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, phaseJob, type Look } from '../src/game/sprites/fightersArt';
+import { FRAME_NAMES, FighterSheetJob, frameOf, lastPhaseJob, paintPortrait, phaseJob, type Look } from '../src/game/sprites/fightersArt';
 import { AWAKENED_FX } from '../src/game/sprites/awakenedFx';
 import { auraOf } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
-import { artOf, AwakenedFxJob, PHASE_TWO_ONLY } from '../src/game/sprites/phaseTwo';
+import { artOf, AwakenedFxJob, PHASE_TWO_ONLY, RecolorJob } from '../src/game/sprites/phaseTwo';
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
 import { steerStick, type Dirs } from '../src/controls/stick';
-import { BOSS_HINTS, CHAPTERS, fighterIndex, isUnlocked, rungOf, stageIndex } from '../src/game/story';
+import { DEFAULT_PROGRESS, mergeProgress, readProgress, sameProgress } from '../src/game/progress';
+import { ALL_CHAPTERS, ARCS, arcToGoOn, BOSS_HINTS, CHAPTERS, chapterWon, fighterIndex, isArcOpen, isUnlocked, rungOf, stageIndex, wonOf } from '../src/game/story';
+import { newCopy, readCode, showCode, syncCopy, type Send } from '../src/storage/cloudSave';
+import { loadProgress, saveProgress, type Store } from '../src/storage/saveStorage';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
@@ -232,8 +237,8 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // Projectile specials (Vesper, Solis, Umbra, Rumbo, Tambo, Oriel)
-  for (const idx of [2, 4, 5, 6, 8, 9]) {
+  // Projectile specials (Vesper, Solis, Umbra, Rumbo, Tambo, Oriel, Mirela, Alba)
+  for (const idx of [2, 4, 5, 6, 8, 9, 12, 14]) {
     const h = clashEngine.create(idx, 1, idx, 1, 1);
     let v = skipIntro(h);
     v = clashEngine.step(h, inp({ special: true }), 0);
@@ -362,26 +367,77 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // The story: every chapter can be played, and in front of a boss the hero can awaken first
+  // Phase 3: the last one, with a Super that fills on its own
   const wrong: string[] = [];
-  CHAPTERS.forEach((c, i) => {
-    const [a, b, st] = [fighterIndex(c.hero), fighterIndex(c.rival), stageIndex(c.stage)];
-    if (a < 0 || b < 0 || st < 0) return void wrong.push(`${i + 1}: ${c.hero}, ${c.rival}, ${c.stage}`);
-    if (!c.before.length || !c.after.length) wrong.push(`${i + 1} says nothing`);
-    const h = clashEngine.create(a, b, st, 0, 1, rungOf(i));
-    if (c.boss) clashEngine.setBoss(h);
-    const v = skipIntro(h);
-    if (v.fighters[0].kind !== c.hero || v.fighters[1].kind !== c.rival || v.stage !== c.stage) wrong.push(`${i + 1} starts another match`);
-    if (c.boss && !(v.fighters[0].spirit >= 100 && v.fighters[1].spirit >= 50 && v.fighters[1].spirit < 100)) wrong.push(`${i + 1} has no boss`);
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, 1, 0, 3, 1);
+    let v = clashEngine.step(h, inp({ power: true }), 0);
+    for (let i = 0; i < 900 && v.fighters[0].power < LAST_PHASE; i++) v = clashEngine.step(h, i % 20 === 0 && v.fighters[0].spirit >= 100 ? inp({ power: true }) : 0, 0);
+    if (v.fighters[0].power !== LAST_PHASE) wrong.push(`${f.name} stays in phase ${v.fighters[0].power}`);
+    for (let i = 0; i < 1500 && v.fighters[0].power; i++) v = clashEngine.step(h, 0, 0);
+    if (v.fighters[0].power) wrong.push(`${f.name} never calms down`);
     clashEngine.destroy(h);
-  });
-  check(`The ${CHAPTERS.length} chapters of the story start with their fighters and bosses`, wrong.length === 0, wrong.join(', '));
-  const open = (storyChapter: number, umbraUnlocked: boolean) =>
-    FIGHTERS.filter((f) => isUnlocked(f, { arcadeClears: {}, bestArcadeScore: 0, bestSurvivalStreak: 0, totalWins: 0, umbraUnlocked, storyChapter })).length;
+  }
+  check('Phase 3 comes with Z once more, and ends', wrong.length === 0, wrong.join(', '));
+}
+
+{
+  // The power in the air: jump, then down + X
+  const wrong: string[] = [];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, 1, 0, 1, 1);
+    let v = skipIntro(h);
+    for (let i = 0; i < 18; i++) v = clashEngine.step(h, i < 3 ? inp({ up: true, right: true }) : 0, 0);
+    let seen = false;
+    for (let i = 0; i < 90; i++) {
+      v = clashEngine.step(h, i < 2 ? inp({ down: true, special: true }) : 0, 0);
+      if (v.fighters[0].action === 'air_power') seen = true;
+    }
+    if (!seen) wrong.push(`${f.name} has none`);
+    if (v.fighters[0].action !== 'idle') wrong.push(`${f.name} ends in ${v.fighters[0].action}`);
+    clashEngine.destroy(h);
+  }
+  check('Everybody has a power in the air, and lands from it', wrong.length === 0, wrong.join(', '));
+}
+
+{
+  // The stories: every chapter can be played, and in front of a boss the hero can awaken first
+  const wrong: string[] = [];
+  for (const arc of ARCS) {
+    arc.chapters.forEach((c, i) => {
+      const where = `${arc.id} ${i + 1}`;
+      const [a, b, st] = [fighterIndex(c.hero), fighterIndex(c.rival), stageIndex(c.stage)];
+      if (a < 0 || b < 0 || st < 0) return void wrong.push(`${where}: ${c.hero}, ${c.rival}, ${c.stage}`);
+      if (!c.before.length || !c.after.length) wrong.push(`${where} says nothing`);
+      const h = clashEngine.create(a, b, st, 0, 1, rungOf(i, arc.id));
+      if (c.boss) clashEngine.setBoss(h);
+      const v = skipIntro(h);
+      if (v.fighters[0].kind !== c.hero || v.fighters[1].kind !== c.rival || v.stage !== c.stage) wrong.push(`${where} starts another match`);
+      if (c.boss && !(v.fighters[0].spirit >= 100 && v.fighters[1].spirit >= 50 && v.fighters[1].spirit < 100)) wrong.push(`${where} has no boss`);
+      clashEngine.destroy(h);
+    });
+  }
+  check(`The ${ALL_CHAPTERS} chapters of the ${ARCS.length} stories start with their fighters and bosses`, wrong.length === 0, wrong.join(', '));
+  check('Everybody has a part in some story', FIGHTERS.every((f) => ARCS.some((a) => a.chapters.some((c) => c.hero === f.id || c.rival === f.id))));
+
+  const open = (storyChapter: number, umbraUnlocked: boolean, day = 0) => FIGHTERS.filter((f) => isUnlocked(f, { ...DEFAULT_PROGRESS, umbraUnlocked, storyChapter, arcs: { day } })).length;
+  const [night, dawn] = [CHAPTERS.length, ARCS[3].chapters.length];
   check(
     'Each boss is locked until it is beaten, and says how',
-    open(0, false) === FIGHTERS.filter((f) => !f.boss).length && open(0, true) === open(7, false) && open(7, true) === open(10, false) && open(CHAPTERS.length, true) === FIGHTERS.length && FIGHTERS.every((f) => !f.boss || BOSS_HINTS[f.id])
+    open(0, false) === FIGHTERS.filter((f) => !f.boss).length && open(0, true) === open(7, false) && open(7, true) === open(night, false) && open(night, true, dawn - 1) === FIGHTERS.length - 1 && open(night, true, dawn) === FIGHTERS.length && FIGHTERS.every((f) => !f.boss || BOSS_HINTS[f.id])
   );
+
+  // Playing them all in order, as a player would
+  let p = DEFAULT_PROGRESS;
+  const order: string[] = [];
+  for (let n = 0; n < 60 && ARCS.some((a) => wonOf(a.id, p) < a.chapters.length); n++) {
+    const id = arcToGoOn(p);
+    if (!isArcOpen(ARCS.find((a) => a.id === id)!, p)) break;
+    if (order[order.length - 1] !== id) order.push(id);
+    p = chapterWon(id, wonOf(id, p), p);
+  }
+  check(`The stories go on one after the other (${order.join(', ')})`, order.length === ARCS.length && FIGHTERS.every((f) => f.id === 'umbra' || isUnlocked(f, p)) && sameProgress(chapterWon('ink', 0, p), p));
+  check('The last story waits for the first', !isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night - 1 }) && isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night }));
 }
 
 // 3. Sprites, effects & arenas
@@ -406,42 +462,51 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
 
   let slowest = 0;
   const plain: string[] = [];
-  for (const [f, phase] of FIGHTERS.flatMap((f) => [[f, 1], [f, 2]] as const)) {
+  for (const f of FIGHTERS) {
     for (const look of [0, 1] as Look[]) {
       const sheet = sheets.get(`${f.id}${look}`)!;
-      const job = phaseJob(f.id, look, sheet, phase);
-      const t0 = performance.now();
-      let awake: AtlasData | null = null;
-      while (!awake) awake = job.step(1);
-      slowest = Math.max(slowest, performance.now() - t0);
-      let changed = 0;
-      let solidPx = 0;
-      for (let i = 0; i < sheet.pixels.length; i += 4) {
-        if (sheet.pixels[i + 3] === 0) continue;
-        solidPx++;
-        if (sheet.pixels[i] !== awake.pixels[i] || sheet.pixels[i + 1] !== awake.pixels[i + 1] || sheet.pixels[i + 2] !== awake.pixels[i + 2]) changed++;
+      let before = sheet;
+      for (let phase = 1; phase <= LAST_PHASE; phase++) {
+        // Whoever turned into something else in phase 2 keeps that body in the last one
+        const job = phase === LAST_PHASE && before.width !== sheet.width ? lastPhaseJob(f.id, look, before) : phaseJob(f.id, look, sheet, phase);
+        const t0 = performance.now();
+        let awake: AtlasData | null = null;
+        while (!awake) awake = job.step(1);
+        slowest = Math.max(slowest, performance.now() - t0);
+        let changed = 0;
+        let solidPx = 0;
+        for (let i = 0; i < before.pixels.length; i += 4) {
+          if (before.pixels[i + 3] === 0) continue;
+          solidPx++;
+          if (before.pixels[i] !== awake.pixels[i] || before.pixels[i + 1] !== awake.pixels[i + 1] || before.pixels[i + 2] !== awake.pixels[i + 2]) changed++;
+        }
+        // Each phase has to be another one, not the one before again
+        if (changed < solidPx * (phase === 1 ? 0.08 : 0.3) || (phase > 1 && auraOf(f.id, look, phase)[0] === auraOf(f.id, look, phase - 1)[0])) plain.push(`${f.id}${look} phase ${phase} ${Math.round((changed / solidPx) * 100)}%`);
+        before = awake;
       }
-      // Phase 2 has to be another one, not phase 1 again
-      if (changed < solidPx * (phase === 2 ? 0.3 : 0.08) || (phase === 2 && auraOf(f.id, look, 2)[0] === auraOf(f.id, look, 1)[0])) plain.push(`${f.id}${look} phase ${phase} ${Math.round((changed / solidPx) * 100)}%`);
     }
   }
   check(`Everybody looks different in each phase of the awakening (slowest ${slowest.toFixed(0)} ms)`, plain.length === 0, plain.join(', '));
 
   let slowestFx = 0;
   const badFx: string[] = [];
-  for (const [f, phase] of FIGHTERS.flatMap((f) => [[f, 1], [f, 2]] as const)) {
-    const job = new AwakenedFxJob(f.id, phase);
-    let art: AtlasData | null = null;
-    while (!art) {
-      const t0 = performance.now();
-      art = job.step(0); // One frame at a time
-      slowestFx = Math.max(slowestFx, performance.now() - t0);
-    }
-    for (const name of [...Object.keys(AWAKENED_FX[f.id]), ...(phase === 2 ? PHASE_TWO_ONLY : [])]) {
-      for (let n = 0; n < artOf(f.id, name).frames; n++) if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 8) badFx.push(`${f.id} ${name}${n} phase ${phase}`);
+  for (const f of FIGHTERS) {
+    let second: AtlasData | null = null;
+    for (let phase = 1; phase <= LAST_PHASE; phase++) {
+      const job: AwakenedFxJob | RecolorJob = second ? new RecolorJob(f.id, second) : new AwakenedFxJob(f.id, phase);
+      let art: AtlasData | null = null;
+      while (!art) {
+        const t0 = performance.now();
+        art = job.step(0); // One frame at a time
+        slowestFx = Math.max(slowestFx, performance.now() - t0);
+      }
+      if (phase === 2) second = art;
+      for (const name of [...Object.keys(AWAKENED_FX[f.id]), ...(phase >= 2 ? PHASE_TWO_ONLY : [])]) {
+        for (let n = 0; n < artOf(f.id, name).frames; n++) if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 8) badFx.push(`${f.id} ${name}${n} phase ${phase}`);
+      }
     }
   }
-  check(`Specials, Supers and Ultras of both phases paint for the ${FIGHTERS.length} fighters (slowest frame ${slowestFx.toFixed(0)} ms)`, badFx.length === 0, badFx.join(', '));
+  check(`Specials, Supers and Ultras of the three phases paint for the ${FIGHTERS.length} fighters (slowest frame ${slowestFx.toFixed(0)} ms)`, badFx.length === 0, badFx.join(', '));
 
   // Whatever happens in a match, there is a frame for it
   const missing = new Set<string>();
@@ -463,7 +528,7 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
       clashEngine.destroy(h);
     }
   }
-  check(`14 CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && actions.has('power'), [...missing].join(', '));
+  check(`${FIGHTERS.length * 2} CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && actions.has('power'), [...missing].join(', '));
   check('The engine only asks for sounds that exist', [...events].every((e) => (ALL_SFX as string[]).includes(e)), [...events].join(', '));
 
   const solid = (px: Uint8Array) => px.some((v, i) => i % 4 === 3 && v > 0);
@@ -520,7 +585,7 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 // Every text the player can read: rosters, engine banners, and each tr('...')
 // or `name`/`label` that the menus and the HUD pass on
 const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
-for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.ultraName, f.quote, f.ending]) texts.add(s);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.phaseThreeName, f.airName, f.ultraName, f.quote, f.ending]) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
@@ -530,7 +595,9 @@ for (const file of files) {
 }
 const engineSrc = readFileSync('rust/clash-engine/src/sim.rs', 'utf8');
 for (const m of engineSrc.matchAll(/"([A-Z][A-Z0-9 .!-]{3,})"/g)) texts.add(m[1]);
-for (const c of CHAPTERS) for (const s of [c.title, c.synopsis, ...[...c.before, ...c.after].map((l) => l[1])]) texts.add(s);
+for (const a of ARCS) texts.add(a.title);
+for (const m of readFileSync('src/ui/CloudPanel.tsx', 'utf8').matchAll(/(?:text|incomplete|unknown|offline|busy): '([^']+)'/g)) texts.add(m[1]);
+for (const c of ARCS.flatMap((a) => a.chapters)) for (const s of [c.title, c.synopsis, ...[...c.before, ...c.after].map((l) => l[1])]) texts.add(s);
 for (const s of Object.values(BOSS_HINTS)) texts.add(s);
 for (const notText of ['story', 'survival', 'versus', 'arcade', 'training']) texts.delete(notText); // Compared, not shown
 
@@ -557,5 +624,71 @@ check(
   check('A shaking thumb keeps its diagonal, and the center is quiet', name(at(-22, at(-45))) === 'upright' && name(at(-22)) === 'right' && name(at(-72, at(-45))) === 'upright' && name(at(-72)) === 'up' && name(at(-45, none, 8)) === '');
 }
 
-console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
-if (failed > 0) process.exit(1);
+// 6. The save, on the phone and in the cloud
+async function saves(): Promise<void> {
+  console.log('\n6. Saved Progress');
+  const phone = (start: Record<string, string> = {}) => {
+    const kept = new Map(Object.entries(start));
+    const store = { getItem: async (k: string) => kept.get(k) ?? null, setItem: async (k: string, v: string) => void kept.set(k, v) } as Store;
+    return { kept, store };
+  };
+  const MAIN = '@open_clash_progress_v1';
+  // What the game wrote until 3.3.0
+  const old = { arcadeClears: { kairo: true }, bestArcadeScore: 9100, bestSurvivalStreak: 6, totalWins: 41, umbraUnlocked: true, storyChapter: 8 };
+  const a = phone({ [MAIN]: JSON.stringify(old) });
+  const kept = await loadProgress(a.store);
+  check('A save from 3.3.0 keeps everything', sameProgress(kept, { ...DEFAULT_PROGRESS, ...old }), JSON.stringify(kept));
+
+  const later = { ...kept, arcs: { ink: 2 }, fighterWins: { mirela: 3 }, bestCombo: 9, totalWins: 44 };
+  check('It is saved, and read again', (await saveProgress(later, a.store)) && sameProgress(await loadProgress(a.store), later));
+  a.kept.set(MAIN, a.kept.get(MAIN)!.slice(0, 40));
+  check('A damaged save is recovered from the spare copy', sameProgress(await loadProgress(a.store), later));
+  await saveProgress({ ...DEFAULT_PROGRESS, totalWins: 1 }, a.store);
+  check('Nothing can write a smaller save over a bigger one', sameProgress(await loadProgress(a.store), later));
+
+  let broken = true;
+  const b = phone({ [MAIN]: JSON.stringify(old) });
+  const flaky = { ...b.store, getItem: async (k: string) => (broken ? Promise.reject(new Error('disk')) : b.store.getItem(k)) } as Store;
+  const blind = await loadProgress(flaky);
+  const refused = await saveProgress(blind, flaky);
+  broken = false;
+  check('A phone that cannot read does not erase', !refused && sameProgress(await loadProgress(flaky), { ...DEFAULT_PROGRESS, ...old }));
+  check('Nonsense is read as an empty save', [null, 5, 'x', [], { storyChapter: -3, arcs: [1], totalWins: 'NaN', fighterWins: { a: null } }].every((v) => sameProgress(readProgress(v), DEFAULT_PROGRESS)));
+
+  // The same answers as the functions in `supabase/migrations`
+  const copies = new Map<string, unknown>();
+  let mood: 'fine' | 'gone' | 'full' = 'fine';
+  const server: Send = async (url, init) => {
+    if (mood === 'gone') throw new TypeError('Network request failed');
+    if (mood === 'full') return { ok: false, status: 429, json: async () => ({}) };
+    const body = JSON.parse(init.body) as { code?: string; data: unknown };
+    let out: unknown = null;
+    if (url.endsWith('clash_save_new')) {
+      out = 'ABCDE01234FGHJK56789';
+      copies.set(out as string, body.data);
+    } else if (copies.has(body.code!)) {
+      out = mergeProgress(readProgress(copies.get(body.code!)), readProgress(body.data));
+      copies.set(body.code!, out);
+    }
+    return { ok: true, status: 200, json: async () => out };
+  };
+  const made = await newCopy(later, server);
+  const code = made.ok ? made.value : '';
+  check(`A copy in the cloud has a code (${showCode(code)})`, readCode(showCode(code).toLowerCase()) === code && readCode('ABCDE-O1234-FGHJK-56789') === code && readCode('ABCDE') === null);
+  const other = { ...DEFAULT_PROGRESS, storyChapter: 10, arcs: { ink: 1, pride: 5 }, bestCombo: 4 };
+  const joined = await syncCopy(code, other, server);
+  check('Another phone with the code gets the best of both', joined.ok && sameProgress(joined.value, mergeProgress(later, other)) && joined.value.storyChapter === 10 && joined.value.arcs.ink === 2 && joined.value.arcs.pride === 5);
+  const wrong = await syncCopy('00000000000000000000', other, server);
+  mood = 'gone';
+  const alone = await syncCopy(code, other, server);
+  mood = 'full';
+  const full = await newCopy(other, server);
+  check('A wrong code, no connection and a full server are told apart', !wrong.ok && wrong.why === 'unknown' && !alone.ok && alone.why === 'offline' && !full.ok && full.why === 'busy');
+}
+
+void saves()
+  .catch((e: unknown) => check('The saves can be tested', false, String(e)))
+  .then(() => {
+    console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
+    if (failed > 0) process.exit(1);
+  });

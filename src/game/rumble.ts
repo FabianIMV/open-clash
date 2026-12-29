@@ -26,7 +26,7 @@ const STRIDE = 58;
 /** Frames between two taps: closer than this they blur into one. */
 const GAP = 3;
 
-const POWERS = ['special', 'skill', 'super', 'ultra'];
+const POWERS = ['special', 'skill', 'super', 'ultra', 'air_power'];
 /** Those that stop time to announce themselves. */
 const BIG = ['super', 'ultra', 'power'];
 

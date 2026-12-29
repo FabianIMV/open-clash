@@ -31,6 +31,7 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
         <Row keys="▼ B" what={tr('Sweep: knocks down')} color="#ff9a4d" />
         <Row keys="X" what={f ? tr(f.specialName) : tr('SPECIAL')} color="#c79bff" />
         <Row keys="▼ X" what={f ? tr(f.skillName) : tr('SPECIAL')} color="#c79bff" />
+        <Row keys="▲ ▼X" what={`${f ? `${tr(f.airName)}. ` : ''}${tr('Air power: jump, then down + X')}`} color="#c79bff" />
         <Row keys="★" what={f ? `${tr(f.superName)}. ${tr('Super: with the bar full')}` : tr('Super: with the bar full')} />
         <Row keys="Z" what={f ? `${tr(f.powerName)}. ${tr('Awaken: with the thin bar full')}` : tr('Awaken: with the thin bar full')} color={C.pink} />
       </View>
@@ -45,7 +46,8 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
         <Row keys="Z ★" what={f ? `${tr(f.powerSuper)}. ${tr('New specials and a new Super')}` : tr('New specials and a new Super')} color={C.pink} />
         <Row keys="Z +" what={f ? `${tr(f.powerPerk)}. ${tr('Stronger and faster for 12 seconds')}` : tr('Stronger and faster for 12 seconds')} color={C.pink} />
         <Row keys="Z Z" what={f ? `${tr(f.phaseTwoName)}. ${tr('Phase 2: fill the thin bar again')}` : tr('Phase 2: fill the thin bar again')} color={C.pink} />
-        <Row keys="▼ ★" what={f ? `${tr(f.ultraName)}. ${tr('Ultra: only in phase 2')}` : tr('Ultra: only in phase 2')} color={C.pink} />
+        <Row keys="▼ ★" what={f ? `${tr(f.ultraName)}. ${tr('Ultra: from phase 2 on')}` : tr('Ultra: from phase 2 on')} color={C.pink} />
+        <Row keys="Z Z Z" what={`${f ? `${tr(f.phaseThreeName)}. ` : ''}${tr('Phase 3: fill it once more. The star fills by itself')}`} color={C.pink} />
       </View>
     </ScrollView>
   );

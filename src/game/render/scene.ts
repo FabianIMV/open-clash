@@ -99,7 +99,7 @@ export class MatchScene {
       } else k.age = Math.max(k.age + 1, 30);
 
       const fast =
-        ((f.action === 'super' || f.action === 'ultra') && m.superFreeze === 0) || f.action === 'dash' || (f.action === 'skill' && Math.abs(f.vx) > 3) || (f.action === 'special' && Math.abs(f.vx) > 5);
+        ((f.action === 'super' || f.action === 'ultra') && m.superFreeze === 0) || f.action === 'dash' || (f.action === 'air_power' && f.actionFrame >= 8 && f.y < 290) || (f.action === 'skill' && Math.abs(f.vx) > 3) || (f.action === 'special' && Math.abs(f.vx) > 5);
       if (fast && m.hitstop === 0 && m.frame % 3 === 0) this.ghosts.push({ who: i, frameOf: f, clock: m.frame, age: 0 });
     });
     for (const g of this.ghosts) g.age++;

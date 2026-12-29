@@ -38,6 +38,9 @@ const volt = [W, hex('#fffbc0'), hex('#ffe93c'), hex('#9fd82f'), hex('#2f8f4a')]
 const glass = [W, hex('#e4fffb'), hex('#8ff5e6'), hex('#ff9fd8'), hex('#5a3f8a')];
 const dusk = [W, hex('#fff0b0'), hex('#ffb03c'), hex('#f2581f'), hex('#5a1f7a')];
 const silver = [W, hex('#eef1ff'), hex('#b4bfee'), hex('#e8315a'), hex('#57123a')];
+const verse = [hex('#fff8ea'), hex('#ffc9b0'), hex('#ff5038'), hex('#9c1f3c'), hex('#241a45')];
+const sap = [W, hex('#f3ffb8'), hex('#b6ea4e'), hex('#4f9a35'), hex('#3b2a1a')];
+const morning = [W, hex('#fff6c2'), hex('#ffc93f'), hex('#ff8c7a'), hex('#c23a78')];
 const prism = PRISM.map((c) => hex(c));
 
 /** What each letter of a head turns into, from the lightest color to the darkest. */
@@ -673,6 +676,209 @@ export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
         const band = wrap(d - n * 5 + Math.sin(a * 14) * 1.6, 20);
         const w = 7 * (1 - Math.abs(a)) * Math.min(1, d / 40);
         return d < 10 || d > 72 || band > w ? null : band < w * 0.35 ? W : band < w * 0.7 ? silver[1] : silver[d > 50 ? 3 : 2];
+      },
+    },
+  },
+  mirela: {
+    // A crane of ink with fire in its feathers, that flies to the right
+    bird: {
+      frames: 4,
+      w: 84,
+      h: 72,
+      at: (n, x, y) => {
+        const beat = [1, 0.25, -0.75, 0.25][n];
+        // Head and beak
+        if (Math.hypot(x - 27, y + 5) < 4.6) return Math.hypot(x - 28.6, y + 6) < 1.4 ? verse[0] : y < -6.6 ? verse[2] : verse[4];
+        if (x > 30 && x < 41 && Math.abs(y + 4.4) < (41 - x) * 0.2) return verse[2];
+        // A long neck
+        const neck = (x - 8) / 17;
+        if (neck > 0 && neck < 1 && Math.abs(y - (2 - neck * 6.6 + Math.sin(neck * 3.1) * -2)) < 2.6) return verse[0];
+        if (Math.hypot(x / 13, (y - 2) / 5.6) < 1) return y < 0 ? verse[0] : verse[1];
+        // Wings with long feathers
+        for (const s of [1, 0.72]) {
+          const u = (10 - x) / (40 * s);
+          if (u < 0 || u > 1) continue;
+          const lift = 2 - beat * Math.sin(u * 2.1) * 30 * s;
+          const wide = (s === 1 ? 10 : 7) * Math.sin(Math.min(1, u * 1.5 + 0.35) * Math.PI * 0.5) * (1 - u * u * 0.7);
+          const off = (y - lift) * (beat < -0.2 ? -1 : 1);
+          if (off < -2.6 || off > wide) continue;
+          const plume = wrap(x + off * 0.5, 5);
+          if (off < -0.6) return verse[4];
+          return off > wide * 0.62 ? (plume < 2 ? null : verse[4]) : plume < 1 ? verse[3] : u > 0.6 ? verse[2] : verse[0];
+        }
+        // And a tail that writes
+        const t = (-8 - x) / 32;
+        if (t > 0 && t < 1) for (const k of [-1, 0, 1]) if (Math.abs(y - 3 - k * t * 9 - Math.sin(t * 6 + n * 1.57 + k) * 2.4) < 2.4 * (1 - t)) return k ? verse[2] : verse[4];
+        return null;
+      },
+    },
+    // The blot stands up, and it has words inside
+    pool: {
+      frames: 4,
+      w: 76,
+      h: 60,
+      standing: true,
+      at: (n, x, y) => {
+        const d = Math.hypot(x / 36, (y - 22) / 7.4);
+        if (d < 1) return d > 0.9 ? verse[2] : d > 0.78 ? verse[3] : Math.hypot((x + 10 - n * 3) / 9, (y - 19.6) / 1.6) < 1 ? verse[0] : verse[4];
+        // Strokes that go up and come undone
+        for (const [cx, k, w] of [[-20, 0, 5], [-4, 2, 7], [13, 1, 6], [25, 3, 4]]) {
+          const age = wrap(n + k, 4);
+          const cy = 14 - age * 9;
+          const [dx, dy] = [x - cx, y - cy];
+          if (Math.abs(dx) > w || Math.abs(dy) > 5) continue;
+          if (hash2(Math.floor(x) + 50, Math.floor(y) + 50, 4) < age * 0.17) continue;
+          const bar = Math.abs(dy + 3) < 1 || Math.abs(dx - Math.sin(dy + k) * 0.6) < 1.1 || (Math.abs(dy - 2.6) < 1 && dx * (k % 2 ? 1 : -1) > -1);
+          if (bar) return age > 2 ? verse[2] : verse[4];
+        }
+        return null;
+      },
+    },
+    // One stroke of the brush, wet at the beginning and dry at the end
+    stroke: {
+      frames: 5,
+      w: 92,
+      h: 84,
+      at: (n, x, y) => {
+        const d = Math.hypot(x + 14, y);
+        const a = Math.atan2(y, x + 14); // From above to below
+        const head = -1.75 + Math.min(1, (n + 1) / 3) * 3.2;
+        const tail = -1.75 + Math.max(0, n - 1) * 0.72;
+        if (a > head || a < tail) return null;
+        const t = (a - tail) / Math.max(0.2, head - tail);
+        const w = 12 * Math.sin(Math.min(1, 0.18 + t * 0.85) * Math.PI * 0.82);
+        const off = (d - 40) / w;
+        if (Math.abs(off) > 1) return null;
+        // The hairs of the brush leave paper between them
+        if (hash2(Math.floor((off + 1) * 7), 3, 5) > 0.62 && t < 0.5 - n * 0.03) return null;
+        return off > 0.72 ? verse[0] : off > 0.45 ? verse[2] : off < -0.6 ? verse[3] : verse[4];
+      },
+    },
+    // Her signature
+    seal: {
+      frames: 2,
+      w: 62,
+      h: 62,
+      at: (n, x, y) => {
+        const e = Math.max(Math.abs(x), Math.abs(y));
+        if (e > 29 || hash2(Math.floor(x / 2) + 40, Math.floor(y / 2) + 40, n) > (e > 24 ? 0.86 : 0.975)) return null;
+        if (e > 24) return verse[2];
+        if (e > 21) return verse[0];
+        // An eye that is also a sun over the water
+        const eye = Math.hypot(x / 15, (y + 4) / 8);
+        if (eye < 1) return Math.hypot(x, y + 4) < 5 ? verse[0] : eye > 0.74 ? verse[0] : verse[2];
+        for (const k of [9, 15]) if (Math.abs(y - k - Math.sin(x * 0.5) * 1.5) < 1.2) return verse[0];
+        return verse[2];
+      },
+    },
+  },
+  boldo: {
+    // The bramble of a whole century, in flower
+    bramble: {
+      frames: 3,
+      w: 72,
+      h: 96,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (48 - y) / 96;
+        let hit: RGBA | null = null;
+        for (const [side, thick, top, ph] of [[1, 8, 0.8, 0.4], [-1, 9, 0.98, 2.6], [1, 5.6, 0.66, 4.4]]) {
+          if (v > top) continue;
+          const u = v / top;
+          const cx = side * Math.sin(u * 4.6 + ph) * 14 * (1 - u * 0.3) + side * (1 - u) * 5;
+          const r = thick * (1 - u * 0.84);
+          const off = x - cx;
+          const spike = 9 - Math.abs(wrap(y, 11) - 5.5) * 2.8;
+          const out = Math.floor((y + 48) / 11) % 2 ? 1 : -1;
+          if (Math.abs(off) < r) {
+            // The sap runs inside
+            const vein = Math.abs(off - Math.sin(y * 0.3 + n * 2.1) * r * 0.4);
+            hit = off < -r + 2 ? sap[2] : vein < 1.1 ? sap[1] : off > r - 2 ? hex('#21150b') : sap[4];
+          } else if (!hit && off * out > 0 && Math.abs(off) < r + Math.max(0, spike) && u < 0.94) hit = Math.abs(off) > r + spike - 2.6 ? W : sap[2];
+          // A flower at the point
+          const [fx, fy] = [x - side * Math.sin(4.6 + ph) * 9.8, y - (48 - top * 96) - 4];
+          const f = Math.hypot(fx, fy);
+          if (f < 8.4 && f < 5 + 3.4 * Math.abs(Math.cos(Math.atan2(fy, fx) * 2.5 + n * 0.3))) return f < 2.4 ? hex('#ffb347') : f < 4.4 ? W : hex('#ffd6ee');
+        }
+        return hit;
+      },
+    },
+    // Leaves that turn around him
+    leaves: {
+      frames: 4,
+      w: 104,
+      h: 100,
+      at: (n, x, y) => {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * TAU * 2.4 + (n / 4) * (TAU / 6);
+          const far = 20 + (k % 5) * 7.4;
+          const [px, py] = [Math.cos(a) * far, Math.sin(a) * far * 0.9];
+          const turn = a + 1.5 + (k % 3) * 0.4;
+          const [dx, dy] = [x - px, y - py];
+          const u = (dx * Math.cos(turn) + dy * Math.sin(turn)) / 8;
+          const q = (-dx * Math.sin(turn) + dy * Math.cos(turn)) / 3.8;
+          if (Math.abs(u) > 1 || Math.abs(q) > 1 - u * u) continue;
+          return Math.abs(q) < 0.2 ? sap[1] : q < 0 ? sap[2] : k % 4 ? sap[3] : hex('#ffb347');
+        }
+        return null;
+      },
+    },
+  },
+  alba: {
+    // Not one ray but the whole horizon, that goes to the right
+    lance: {
+      frames: 3,
+      w: 112,
+      h: 40,
+      at: (n, x, y) => {
+        const u = (x + 56) / 112;
+        const w = (u > 0.78 ? 15 * ((1 - u) / 0.22) : 1.5 + 13.5 * Math.pow(u / 0.78, 1.7)) + Math.sin(x * 0.4 + n * 2.1) * (1 - u);
+        const d = Math.abs(y) / w;
+        if (d < 1) return d < 0.36 ? W : d < 0.6 ? morning[1] : d < 0.82 ? morning[2] : morning[3];
+        // Rings of light around it
+        for (const cx of [-14, 8, 26]) {
+          const e = Math.hypot((x - cx - n * 3) / 4, y / (11 + (cx + 14) * 0.18));
+          if (Math.abs(e - 1) < 0.16) return morning[1];
+        }
+        return null;
+      },
+    },
+    sunrise: {
+      frames: 3,
+      w: 88,
+      h: 104,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (52 - y) / 104;
+        const d = Math.hypot(x, y - 52);
+        const a = Math.atan2(y - 52, x);
+        if (d < 26) return d > 23.6 ? morning[4] : d > 18 ? morning[3] : d > 11 ? morning[2] : d > 5 ? morning[1] : W;
+        const ray = Math.abs(wrap((a / TAU) * 22 + n / 3, 1) - 0.5) * 2;
+        if (d < 28 + ray * 14 && ray > 0.3) return ray > 0.72 ? morning[2] : morning[3];
+        const w = 17 * (1 - v * 0.4) + Math.sin(y * 0.22 + n * 2.1) * 2;
+        const k = Math.abs(x) / w;
+        if (k > 1 || v > 0.98 - k * 0.1) return null;
+        return k < 0.34 ? W : k < 0.6 ? morning[1] : k < 0.84 ? morning[2] : morning[3];
+      },
+    },
+    // A sun with veils of every color
+    halo: {
+      frames: 4,
+      w: 100,
+      h: 100,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        if (d < 14) return d < 11 ? W : morning[1];
+        const ray = Math.abs(wrap((a / TAU) * 12 + n / 4, 1) - 0.5) * 2;
+        if (d < 22) return ray > 0.4 ? morning[2] : d < 18 ? morning[1] : null;
+        // Three veils that wave
+        for (let k = 0; k < 3; k++) {
+          const r = 27 + k * 8 + Math.sin(a * (3 + k) + (n / 4) * TAU + k) * 2.6;
+          const off = Math.abs(d - r);
+          if (off < 2.9) return off < 0.9 ? W : prism[wrap(Math.floor((a / TAU) * 6 + k * 2), 6)];
+        }
+        return null;
       },
     },
   },

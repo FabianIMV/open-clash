@@ -20,8 +20,8 @@ export class FighterSheetJob {
   constructor(
     readonly id: FighterId,
     readonly look: Look,
-    /** Paint the other body, the one of phase 2. */
-    readonly beast = false
+    /** Paint the other body, in the colors of this phase. 0 is the normal one. */
+    readonly phase = 0
   ) {}
 
   get progress(): number {
@@ -31,10 +31,11 @@ export class FighterSheetJob {
   /** Works for about `ms`. Returns the sheet once it is complete. */
   step(ms: number): AtlasData | null {
     const end = Date.now() + ms;
-    const colors = this.beast ? awakenedColors(this.id, this.look, 2) : COLORS[this.id][this.look];
+    const beast = this.phase > 1;
+    const colors = beast ? awakenedColors(this.id, this.look, this.phase) : COLORS[this.id][this.look];
     while (this.next < FRAME_NAMES.length) {
       const name = FRAME_NAMES[this.next];
-      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name), this.next, 1, colors, this.beast).out, FOOT[0], FOOT[1]);
+      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name), this.next, 1, colors, beast).out, FOOT[0], FOOT[1]);
       this.next++;
       if (Date.now() >= end) return null;
     }
@@ -51,7 +52,7 @@ export class TransformJob {
     private id: FighterId,
     private look: Look
   ) {
-    this.paint = new FighterSheetJob(id, look, true);
+    this.paint = new FighterSheetJob(id, look, 2);
   }
 
   get progress(): number {
@@ -70,14 +71,17 @@ export class TransformJob {
 export const phaseJob = (id: FighterId, look: Look, sheet: AtlasData, phase: number): AwakenJob | TransformJob =>
   phase === 2 && TRANSFORMS.includes(id) ? new TransformJob(id, look) : new AwakenJob(id, look, sheet, phase);
 
+/** Phase 3 of those who turned into something else: their new body, in other colors. */
+export const lastPhaseJob = (id: FighterId, look: Look, sheet: AtlasData): AwakenJob => new AwakenJob(id, look, sheet, 3, false, 2);
+
 /** Any pose, any size: menus and splash screens. */
 export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: number): PixelCanvas {
   return paintFighter(id, look, poseOf(id, frame), 0, zoom).out;
 }
 
 export const PORTRAIT = 72;
-/** How far to the right and down the face is, for whoever has too much hair. */
-const FACE_AT: Partial<Record<FighterId, [body: Pt, beast: Pt]>> = { zarek: [[6, 11], [20, 16]] };
+/** How far to the right and down the face is, for whoever has too much on the head. */
+const FACE_AT: Partial<Record<FighterId, [body: Pt, beast: Pt]>> = { zarek: [[6, 11], [20, 16]], alba: [[0, 43], [0, 43]] };
 
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
 export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0): PixelCanvas {
@@ -102,7 +106,7 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0
     0,
     z,
     c,
-    phase === 2 && TRANSFORMS.includes(id)
+    phase > 1 && TRANSFORMS.includes(id)
   ).out;
   // Find the top of the head, and frame from there
   const cx = (FOOT[0] + 2) * z;
@@ -112,7 +116,7 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0
     for (let x = cx - 14; x < cx + 14; x++) if (pc.alpha(x, top) > 0) hit = true;
     if (hit) break;
   }
-  const [right, down] = FACE_AT[id]?.[phase === 2 ? 1 : 0] ?? [0, 0];
+  const [right, down] = FACE_AT[id]?.[phase > 1 ? 1 : 0] ?? [0, 0];
   const dx = cx - PORTRAIT / 2 + right;
   const dy = top - 5 + down;
   for (let y = 0; y < PORTRAIT; y++) {
@@ -158,6 +162,10 @@ const SPECIAL: Record<FighterId, Beat[]> = {
   niva: [[6, 'special_a'], [14, 'special_c'], [24, 'special_d'], [99, 'special_e']],
   nadir: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
   zarek: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
+  mirela: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  // Opens his arms, closes them, and lifts what he found
+  boldo: [[11, 'special_a'], [19, 'special_c'], [30, 'special_d'], [99, 'special_e']],
+  alba: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
 };
 
 const SKILL: Record<FighterId, Beat[]> = {
@@ -173,6 +181,9 @@ const SKILL: Record<FighterId, Beat[]> = {
   oriel: [[8, 'skill_a'], [24, 'skill_c'], [99, 'skill_e']],
   nadir: [[10, 'skill_a'], [30, 'skill_c'], [99, 'skill_e']],
   zarek: [[8, 'skill_a'], [33, 'skill_c'], [39, 'skill_d'], [99, 'skill_e']],
+  mirela: [[9, 'skill_a'], [26, 'skill_c'], [99, 'skill_e']],
+  boldo: [[8, 'skill_a'], [31, 'skill_c'], [99, 'skill_e']],
+  alba: [[8, 'skill_a'], [30, 'skill_c'], [99, 'skill_e']],
 };
 
 function pick(beats: Beat[], af: number): FrameName {
@@ -189,6 +200,7 @@ const RUSH: Partial<Record<FighterId, [number, number, number]>> = {
   niva: [9, 6, 5],
   nadir: [10, 8, 4],
   zarek: [9, 6, 5],
+  mirela: [9, 6, 5],
 };
 
 /** Ultras: the rushes alternate blows, the others keep the arms up. */
@@ -214,6 +226,8 @@ function superFrame(id: FighterId, af: number): FrameName {
   }
   // One beat of the drum for every bolt
   if (id === 'tambo') return af < 9 ? 'super_a' : af > 42 ? 'super_e' : (af - 9) % 10 < 5 ? 'super_c' : 'super_b';
+  // Fists down for every row of thorns
+  if (id === 'boldo') return af < 7 ? 'super_a' : af > 42 ? 'super_e' : (af - 7) % 9 < 4 ? 'super_b' : af > 33 ? 'super_d' : 'super_c';
   if (id === 'bram') return af < 5 ? 'super_a' : af < 12 ? 'super_b' : af < 26 ? 'super_c' : af < 40 ? 'super_d' : 'super_e';
   return af < 5 ? 'super_a' : af < 13 ? 'super_b' : af < 24 ? 'super_c' : af < 34 ? 'super_d' : 'super_e';
 }
@@ -251,6 +265,12 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return superFrame(f.kind, af);
     case 'ultra':
       return ultraFrame(f);
+    case 'air_power': {
+      if (!air) return 'sky_e';
+      if (af < 8) return 'sky_a';
+      // Those who spin have two frames for it
+      return Math.floor(af / 3) % 2 ? 'sky_c' : 'sky_d';
+    }
     case 'thrown':
       return af < 11 ? 'hit_b' : 'air_a';
     case 'hitstun':

@@ -2,6 +2,8 @@
 // Bilingual EN / ES translator for Open Clash.
 // ============================================================================
 
+import { ES_DAY } from './day';
+
 export type Lang = 'en' | 'es';
 let currentLang: Lang = 'en';
 
@@ -22,6 +24,7 @@ export function langFromLocales(sources: Array<() => unknown>): Lang {
 }
 
 export const ES: Record<string, string> = {
+  ...ES_DAY,
   'OPEN CLASH': 'OPEN CLASH',
   'ARCADE': 'ARCADE',
   'VERSUS CPU': 'VERSUS CPU',
@@ -189,7 +192,6 @@ export const ES: Record<string, string> = {
   'Awaken: with the thin bar full': 'Despertar: con la barra fina llena',
   'Stronger and faster for 12 seconds': 'Más fuerte y rápido por 12 segundos',
   'Phase 2: fill the thin bar again': 'Fase 2: llena otra vez la barra fina',
-  'Ultra: only in phase 2': 'Ultra: solo en la fase 2',
   'ULTRA': 'ULTRA',
   'Living Hurricane': 'Huracán Viviente',
   'Hundred Gale Palms': 'Cien Palmas de Vendaval',
@@ -291,7 +293,6 @@ export const ES: Record<string, string> = {
   'STORY': 'HISTORIA',
   'The Longest Night': 'La noche más larga',
   'THE LONGEST NIGHT': 'LA NOCHE MÁS LARGA',
-  '12 fighters, one endless night': '12 luchadores, una noche sin fin',
   'Beat Oriel in the story to play as her': 'Vence a Oriel en la historia para jugar con ella',
   'Finish the story to play as Nadir': 'Termina la historia para jugar con Nadir',
   'BOSS': 'JEFE',
