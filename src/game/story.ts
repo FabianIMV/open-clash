@@ -13,7 +13,7 @@ export interface Chapter {
   hero: FighterId;
   rival: FighterId;
   stage: StageId;
-  /** The rival has more health and is always about to awaken. */
+  /** The rival awakens soon, and the hero can from the first bell. */
   boss?: boolean;
   synopsis: string;
   before: Line[];
@@ -213,6 +213,12 @@ export const CHAPTERS: Chapter[] = [
 
 export const fighterIndex = (id: FighterId): number => FIGHTERS.findIndex((f) => f.id === id);
 export const stageIndex = (id: StageId): number => STAGES.findIndex((s) => s.id === id);
+
+/**
+ * How clever the rival of a chapter plays (the `rung` of the engine). It goes
+ * up every two chapters; Oriel, the first boss, takes a step back.
+ */
+export const rungOf = (at: number): number => (at === ORIEL_CHAPTER - 1 ? 1 : Math.floor(at / 2));
 
 /** How to win each boss for yourself. */
 export const BOSS_HINTS: Partial<Record<FighterId, string>> = {

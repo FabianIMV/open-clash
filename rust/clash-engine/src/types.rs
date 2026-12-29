@@ -80,10 +80,6 @@ impl FighterKind {
             _ => Self::Nadir,
         }
     }
-    /// In the arcade and the story, bosses play one step better.
-    pub fn is_boss(self) -> bool {
-        matches!(self, Self::Umbra | Self::Oriel | Self::Nadir)
-    }
     pub fn id_str(self) -> &'static str {
         match self {
             Self::Kairo => "kairo",

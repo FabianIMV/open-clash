@@ -348,20 +348,46 @@ fn the_new_skills_do_their_thing() {
 }
 
 #[test]
-fn a_story_boss_is_tougher_and_awakens_every_round() {
+fn a_story_boss_is_a_fair_fight_and_awakens() {
     let mut w = MatchWorld::with_options(FighterKind::Kairo, FighterKind::Nadir, StageKind::EdgeOfNight, GameMode::Arcade, 1, 8, 3);
     w.make_boss();
-    let full = FighterKind::Nadir.spec().max_hp;
-    assert!(w.fighters[1].hp > full && w.fighters[1].hp == w.fighters[1].max_hp);
-    let mut rounds = [false; 3];
+    let mut rounds = 0;
+    let mut awake = false;
     while w.phase != MatchPhase::MatchEnd {
+        if w.round != rounds {
+            // Every round the hero can awaken from the start, and the boss can't yet
+            rounds = w.round;
+            assert_eq!(w.fighters[1].max_hp, FighterKind::Nadir.spec().max_hp);
+            assert!(w.fighters[0].power_ready());
+            assert!(rounds > 1 || !w.fighters[1].power_ready());
+        }
         w.step(Some(0), None);
-        if w.fighters[1].power > 0 {
-            rounds[w.round as usize - 1] = true;
+        awake |= w.fighters[1].power > 0;
+    }
+    assert!(w.winner == 1 && rounds == 2 && awake);
+}
+
+/// The rushes miss from afar, and awakened they go after the rival.
+#[test]
+fn awakened_rush_supers_go_after_the_rival() {
+    for f in [FighterKind::Kairo, FighterKind::Vesper, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Niva, FighterKind::Nadir] {
+        let cast = |power: u8, guard: u32| {
+            let mut w = awakened(f, FighterKind::Bram, 300.0);
+            w.fighters[0].power = power;
+            w.fighters[0].meter = 100;
+            let hp = w.fighters[1].hp;
+            w.step(Some(IN_SUPER), Some(guard));
+            run(&mut w, 190, 0, guard);
+            hp - w.fighters[1].hp
+        };
+        let full = f.spec().super_dmg;
+        assert!(cast(0, 0) < full / 2, "{f:?}");
+        for power in [1, 2] {
+            let dealt = cast(power, 0);
+            assert!(dealt > full * 7 / 10, "{f:?}: {dealt} of {full}");
+            assert!(cast(power, IN_RIGHT) < dealt / 2, "{f:?}: it can be blocked");
         }
     }
-    assert_eq!(w.winner, 1);
-    assert!(rounds[0] && w.round == 2);
 }
 
 #[test]
@@ -656,7 +682,8 @@ fn the_ultra_is_only_for_phase_two_and_it_reaches_everywhere() {
         for gap in [60.0, 200.0, 420.0] {
             let (done, dealt) = cast(2, gap, IN_DOWN, false);
             assert_eq!(done, Action::Ultra);
-            assert!((200..=430).contains(&dealt), "{f:?} at {gap}: {dealt}");
+            // Around 40% of the health of Bram
+            assert!((380..=460).contains(&dealt), "{f:?} at {gap}: {dealt}");
             if gap < 100.0 {
                 assert!(dealt > normal, "{f:?}: ultra {dealt}, super {normal}");
             }

@@ -46,12 +46,16 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
     }
 }
 
-/// Damage of all of it, before the combo scaling and the awakening.
+/// Damage of all of it, before the combo scaling and the awakening. The more
+/// blows, the more the scaling takes: with these numbers all of them end up
+/// taking around 40% of the health of a fighter.
 pub fn ultra_dmg(kind: FighterKind) -> i32 {
     match kind {
-        FighterKind::Bram => 360,
-        FighterKind::Umbra => 310,
-        _ => 320,
+        FighterKind::Kairo => 490,
+        FighterKind::Bram => 425,
+        FighterKind::Umbra | FighterKind::Tambo => 415,
+        FighterKind::Cora | FighterKind::Oriel => 445,
+        _ => 460,
     }
 }
 

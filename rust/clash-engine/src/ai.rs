@@ -59,14 +59,13 @@ impl MatchWorld {
         bits
     }
 
-    /// The level of the CPU: bosses play one step better, except in the story,
-    /// where they already have more health and start awakened.
+    /// The level of the CPU. A story boss plays one step below its chapter: it
+    /// awakens soon, and that is enough.
     fn level_of(&self, idx: usize) -> usize {
         if let Some(levels) = self.level_override {
             return levels[idx] as usize;
         }
-        let boss = self.mode == GameMode::Arcade && !self.boss && self.fighters[idx].kind.is_boss();
-        (self.cpu_level as usize + boss as usize).min(8)
+        (self.cpu_level as usize).saturating_sub((self.boss && idx == 1) as usize)
     }
 
     fn cpu_decide(&mut self, me: usize) -> u32 {
@@ -121,7 +120,8 @@ impl MatchWorld {
         }
 
         // --- An attack is coming: guard it, parry it or eat it
-        let threat = dist < 150.0 || (foe.action == Action::Super && dist < 260.0) || foe.action == Action::Ultra;
+        // Awakened, the Supers that run go after the rival from anywhere
+        let threat = dist < 150.0 || (foe.action == Action::Super && (dist < 260.0 || foe.power > 0)) || foe.action == Action::Ultra;
         if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
             b.seen_attack = foe.serial;
             let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);

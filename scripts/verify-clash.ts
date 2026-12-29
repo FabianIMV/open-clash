@@ -35,7 +35,7 @@ import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
 import { steerStick, type Dirs } from '../src/controls/stick';
-import { BOSS_HINTS, CHAPTERS, fighterIndex, isUnlocked, stageIndex } from '../src/game/story';
+import { BOSS_HINTS, CHAPTERS, fighterIndex, isUnlocked, rungOf, stageIndex } from '../src/game/story';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
@@ -362,18 +362,17 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // The story: every chapter can be played, and its bosses are tougher
+  // The story: every chapter can be played, and in front of a boss the hero can awaken first
   const wrong: string[] = [];
   CHAPTERS.forEach((c, i) => {
     const [a, b, st] = [fighterIndex(c.hero), fighterIndex(c.rival), stageIndex(c.stage)];
     if (a < 0 || b < 0 || st < 0) return void wrong.push(`${i + 1}: ${c.hero}, ${c.rival}, ${c.stage}`);
     if (!c.before.length || !c.after.length) wrong.push(`${i + 1} says nothing`);
-    const h = clashEngine.create(a, b, st, 0, 1, Math.floor(i / 2));
-    const calm = clashEngine.snapshot(h).fighters[1];
+    const h = clashEngine.create(a, b, st, 0, 1, rungOf(i));
     if (c.boss) clashEngine.setBoss(h);
     const v = skipIntro(h);
     if (v.fighters[0].kind !== c.hero || v.fighters[1].kind !== c.rival || v.stage !== c.stage) wrong.push(`${i + 1} starts another match`);
-    if (c.boss && !(v.fighters[1].maxHp > calm.maxHp && v.fighters[1].spirit >= 100)) wrong.push(`${i + 1} has no boss`);
+    if (c.boss && !(v.fighters[0].spirit >= 100 && v.fighters[1].spirit >= 50 && v.fighters[1].spirit < 100)) wrong.push(`${i + 1} has no boss`);
     clashEngine.destroy(h);
   });
   check(`The ${CHAPTERS.length} chapters of the story start with their fighters and bosses`, wrong.length === 0, wrong.join(', '));

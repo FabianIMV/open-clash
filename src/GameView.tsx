@@ -20,7 +20,7 @@ import { prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
 import { showcase } from './game/render/showcase';
-import { CHAPTERS, fighterIndex, isUnlocked, stageIndex } from './game/story';
+import { CHAPTERS, fighterIndex, isUnlocked, stageIndex, rungOf } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
@@ -189,8 +189,7 @@ export const GameView: React.FC = () => {
     (p1: number, p2: number, stage: number, m: GameModeId, hp?: number, at = 0) => {
       const r = run.current;
       const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : m === 'story' ? `CHAPTER ${at + 1}` : '';
-      // The rivals of the story get smarter every two chapters
-      const rung = m === 'arcade' ? r.at : m === 'survival' ? r.streak : m === 'story' ? Math.floor(at / 2) : 0;
+      const rung = m === 'arcade' ? r.at : m === 'survival' ? r.streak : m === 'story' ? rungOf(at) : 0;
       open(p1, p2, stage, m, settingsRef.current.difficulty, rung, label, hp, at);
       inputRef.current = emptyInput();
       tapsRef.current = emptyInput();
