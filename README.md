@@ -1,4 +1,4 @@
-# Open Clash (`v2.1.1`)
+# Open Clash (`v2.2.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -56,7 +56,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Awakening (`Z`)
 
-The thin bar under the Super meter is the **spirit gauge**. It fills by fighting, and fastest for whoever is taking the hits. With it full, `Z` transforms your fighter for **10 seconds**: +25% damage, +14% speed, a new look and an aura. The burst cannot be interrupted and shoves the rival away without hurting. What is left when a round ends carries over to the next one, and the CPU awakens too.
+The thin bar under the Super meter is the **spirit gauge**. It fills by fighting, and fastest for whoever is taking the hits. With it full, `Z` transforms your fighter for **12 seconds**: +25% damage, +14% speed, a new look and an aura. The burst cannot be interrupted and shoves the rival away without hurting. What is left when a round ends carries over to the next one, and the CPU awakens too.
 
 | Fighter | Form | Only while awakened |
 |---|---|---|
@@ -82,11 +82,29 @@ Specials and Supers also look different while awakened, and the Super gets a new
 
 ![Leviathan, the Super of an awakened Cora](docs/leviathan.png)
 
-This is level 1. The levels are rows of `LEVELS` in `rust/clash-engine/src/power.rs`.
+### Phase 2
+
+While awakened, the spirit gauge fills again, twice as fast. Press `Z` with it full and the fighter goes up to **phase 2** for another 12 seconds: +40% damage, +22% speed, the Super bar full, and a different fighter to look at, with other colors, a crest that floats behind them and lightning around. Their specials, skill and Super come back bigger and in the colors of the new form.
+
+Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the rival wherever it is. It can be blocked.
+
+| Fighter | Phase 2 | Ultra | What it does |
+|---|---|---|---|
+| KAIRO | Living Hurricane | Hundred Gale Palms | Eight giant palms of wind, the last one from the sky |
+| BRAM | Volcano Heart | Falling Anvils | Five burning anvils fall on the rival |
+| VESPER | Zero Signal | City Blackout | The lights go out and seven cuts cross the screen |
+| CORA | Abyss Queen | Jaws of the Deep | Jaws as big as a boat come out of the floor and bite six times |
+| SOLIS | Second Sun | Rain of Suns | Six suns fall where the rival stands |
+| UMBRA | Beyond Time | Hourglass Prison | Locks the rival in an hourglass until it breaks |
+| RUMBO | Keeper of Realms | Every Door at Once | Goes through the rival from door to door |
+
+![Jaws of the Deep, the Ultra of Cora](docs/ultra.png)
+
+The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, and the Ultras live in `ultra.rs`.
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
   - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 74 frames per fighter and look while the versus screen is up; effects and seven arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.

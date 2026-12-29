@@ -26,7 +26,9 @@ const STRIDE = 58;
 /** Frames between two taps: closer than this they blur into one. */
 const GAP = 3;
 
-const POWERS = ['special', 'skill', 'super'];
+const POWERS = ['special', 'skill', 'super', 'ultra'];
+/** Those that stop time to announce themselves. */
+const BIG = ['super', 'ultra', 'power'];
 
 // How much each pattern matters: a weaker one never cuts a stronger one
 const STEP = 0;
@@ -138,14 +140,14 @@ export class Rumble {
       this.play(TAKEN, [[0, 'buzz'], [3, 'heavy'], [7, 'heavy']]);
     } else if (me.action === 'knockdown' && me0.air && !me.air) {
       this.play(TAKEN, [[0, 'heavy'], [3, 'heavy']]);
-    } else if (foe.action !== foe0.action && (foe.action === 'super' || foe.action === 'power')) {
+    } else if (foe.action !== foe0.action && BIG.includes(foe.action)) {
       this.play(CAST, [[0, 'heavy']]); // A warning
     }
 
     // What the player does
     if (dealt > 0) this.play(LANDED, landed(dealt / r.maxHp, POWERS.includes(p.action) || foe0.shot));
     if (began) {
-      if (p.action === 'super' || p.action === 'power') this.play(CAST, CHARGE);
+      if (BIG.includes(p.action)) this.play(CAST, CHARGE);
       else if (POWERS.includes(p.action)) this.play(MOVE, [[0, 'heavy']]);
       else if (p.action === 'dash') this.play(MOVE, [[0, 'heavy'], [4, 'rigid']]);
       else if (p.action === 'jump') this.play(MOVE, [[0, 'rigid']]);

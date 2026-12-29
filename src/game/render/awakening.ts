@@ -7,9 +7,10 @@ import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { auraOf, PRISM } from '../sprites/awakening';
 import type { Look } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
-import { FIGHTERS, POWER_BURST, type FighterView, type MatchView } from '../types';
-import { getFx, silhouette, type Sheet } from './assets';
-import { oval, rect, sprite, text, textW } from './draw';
+import { FIGHTERS, POWER_BURST, ULTRA_PHASE, type FighterView, type MatchView } from '../types';
+import { arc } from '../sprites/phaseTwo';
+import { getAwakenedFx, getFx, getPaints, silhouette, type Sheet } from './assets';
+import { oval, poly, rect, sprite, text, textW } from './draw';
 
 const GROUND_Y = 296;
 const PX = 2;
@@ -18,11 +19,13 @@ const TITLE_FRAMES = 84;
 const FADING = 120;
 
 export const isAwake = (f: FighterView) => f.power > 0;
+/** At the last phase, the one with the crest and the Ultra. */
+export const isPhaseTwo = (f: FighterView) => f.power >= ULTRA_PHASE;
 export const isGathering = (f: FighterView) => f.action === 'power' && f.actionFrame < POWER_BURST;
-const sinceBurst = (f: FighterView) => (isAwake(f) ? f.powerTotal - f.powerTimer : 999);
+const sinceBurst = (f: FighterView) => (isAwake(f) && !isGathering(f) ? f.powerTotal - f.powerTimer : 999);
 
 function colors(f: FighterView, look: Look, t: number): [string, string] {
-  if (f.kind !== 'rumbo') return auraOf(f.kind, look);
+  if (f.kind !== 'rumbo') return auraOf(f.kind, look, f.power);
   const n = Math.floor(t / 7);
   return [PRISM[n % PRISM.length], PRISM[(n + 2) % PRISM.length]];
 }
@@ -56,6 +59,8 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
   const lying = f.down > 0;
   const n = FX_FRAMES.aura;
   const beat = Math.floor(t / 4);
+  const two = isPhaseTwo(f);
+  if (two && !lying) drawCrest(c, f, x, t, on * Math.min(1, born / 14), flare);
   const flame = (color: string, alpha: number, frame: number, sy: number, sx: number, flip: boolean) => {
     const p = silhouette(color);
     p.setAlphaf(alpha * on);
@@ -63,6 +68,16 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
   };
   oval(c, x, GROUND_Y + 1, 42, 7, outer, 0.35 * on);
   const [sy, sx] = lying ? [0.42, 1.45] : f.low ? [0.78, 1.08] : [1, 1];
+  if (two) {
+    // Taller, and the ground glows and comes apart
+    flame(outer, 0.45, beat + 3, sy * 1.32, sx * 1.22, true);
+    oval(c, x, GROUND_Y + 2, 62 + Math.sin(t * 0.2) * 5, 9, inner, 0.35 * on);
+    for (let i = 0; i < 6; i++) {
+      const rise = (t * (0.7 + (i % 3) * 0.2) + i * 31) % 74;
+      const s = 3 + (i % 3) * 2;
+      rect(c, x - 58 + i * 22 + Math.sin(t * 0.06 + i) * 3, GROUND_Y - rise - s, s, s, i % 2 ? '#1a1626' : outer, (1 - rise / 74) * on);
+    }
+  }
   flame(outer, 0.55, beat, sy, sx, false);
   flame(outer, 0.6, beat + 2, sy * 0.92, sx * 0.92, true);
   flame(inner, 0.75, beat + 1, sy * 0.8, sx * 0.72, false);
@@ -71,6 +86,32 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
   rim.setAlphaf(0.95 * on);
   const flip = f.facing < 0;
   for (const [dx, dy] of [[-PX, 0], [PX, 0], [0, -PX]]) sprite(c, sheet, name, x + dx, f.y + dy, PX, flip, rim);
+}
+
+/** The crest floats behind the chest. */
+function drawCrest(c: SkCanvas, f: FighterView, x: number, t: number, alpha: number, grow: number): void {
+  const sheet = getAwakenedFx(f.kind, ULTRA_PHASE);
+  if (!sheet || alpha <= 0) return;
+  const { sprite: paint } = getPaints();
+  paint.setAlphaf(0.92 * alpha);
+  const lift = f.low ? 40 : 62;
+  const beat = f.kind === 'vesper' || f.kind === 'cora' ? 7 : 5;
+  sprite(c, sheet, `crest${Math.floor(t / beat) % 4}`, x - f.facing * 5, f.y - lift + Math.sin(t * 0.09) * 2, PX * 0.86 * grow, f.facing < 0, paint);
+  paint.setAlphaf(1);
+}
+
+/** Lightning that jumps around whoever is at phase 2. */
+function drawArcs(c: SkCanvas, f: FighterView, inner: string, t: number, on: number): void {
+  const beat = Math.floor(t / 4);
+  for (let i = 0; i < 3; i++) {
+    if ((beat + i * 3) % 7 > 2) continue;
+    const a = (beat * 2.4 + i * 2.1) % 6.28;
+    const pts = arc(f.x + Math.cos(a) * 20, f.y - 46 + Math.sin(a) * 34, f.x + Math.cos(a) * 58, f.y - 46 + Math.sin(a) * 58, beat + i * 7);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [[x0, y0], [x1, y1]] = [pts[k], pts[k + 1]];
+      poly(c, [x0 - 1, y0 - 1, x1 - 1, y1 - 1, x1 + 1, y1 + 1, x0 + 1, y0 + 1], k % 2 ? '#ffffff' : inner, 0.95 * on);
+    }
+  }
 }
 
 const CORA_BLOWS: Record<string, number> = { light: 46, heavy: 46, low: 12, sweep: 10, special: 48 };
@@ -85,6 +126,7 @@ export function drawAuraSparks(c: SkCanvas, f: FighterView, look: Look, t: numbe
     const s = i % 3 ? 2 : 4;
     rect(c, f.x + Math.sin(i * 2.6) * 34 + Math.sin(t * 0.08 + i) * 5, f.y - life, s, s, i % 2 ? inner : outer, (1 - life / 92) * on);
   }
+  if (isPhaseTwo(f) && !f.down) drawArcs(c, f, inner, t, on);
   // High Tide: a crest of water goes on where the lance ends
   const up = f.kind === 'cora' ? CORA_BLOWS[f.action] : undefined;
   if (up !== undefined && f.actionFrame >= 5 && f.actionFrame <= 14) {
@@ -136,7 +178,8 @@ export function drawFormName(c: SkCanvas, font: SkFont | null | undefined, f: Fi
   const meta = FIGHTERS.find((x) => x.id === f.kind) ?? FIGHTERS[0];
   const [outer] = colors(f, look, t);
   const size = 0.8 * (age < 8 ? 1 + (8 - age) * 0.1 : 1);
-  const half = textW(meta.powerName, size) / 2 + 6;
+  const name = isPhaseTwo(f) ? meta.phaseTwoName : meta.powerName;
+  const half = textW(name, size) / 2 + 6;
   const x = Math.max(left + half, Math.min(right - half, f.x));
-  text(c, font, meta.powerName, x, Math.max(96, f.y - 122), '#ffffff', size, 0.5, outer, Math.min(1, (TITLE_FRAMES - age) / 14));
+  text(c, font, name, x, Math.max(96, f.y - 122), '#ffffff', size, 0.5, outer, Math.min(1, (TITLE_FRAMES - age) / 14));
 }

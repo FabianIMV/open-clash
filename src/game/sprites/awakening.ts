@@ -2,18 +2,22 @@
 // How every fighter looks once awakened: the colors that change (hair, cloth,
 // metal) and the two colors of the aura. The sheet is not painted again: the
 // colors of the normal one are swapped, a few rows at a time.
-// A higher level would be another table like `LOOKS`.
+// `LOOKS` is phase 1 and `HIGHER` phase 2, which also lights up the outline.
+// What else phase 2 has is in `phaseTwo.ts`.
 // ============================================================================
 
 import type { FighterId } from '../types';
 import type { AtlasData } from './atlas';
 import { COLORS, dark, type Colors } from './costumes';
-import { ramp } from './rig';
+import { hex } from './pixels';
+import { OUTLINE, ramp } from './rig';
 
 interface AwakeLook {
   colors: Partial<Omit<Colors, 'glow' | 'skin'>>;
   /** Outer flame and inner flame. */
   aura: [string, string];
+  /** Color of the outline, instead of black. */
+  line?: string;
 }
 
 /** Rumbo's aura goes around the prism. */
@@ -57,12 +61,53 @@ const LOOKS: Record<FighterId, [AwakeLook, AwakeLook]> = {
   ],
 };
 
-export function auraOf(id: FighterId, look: 0 | 1): [string, string] {
-  return LOOKS[id][look].aura;
+/** Phase 2: no longer the same clothes with more light, but somebody else. */
+const HIGHER: Record<FighterId, [AwakeLook, AwakeLook]> = {
+  // Living Hurricane: the violet of the storm and the gold of its lightning
+  kairo: [
+    { colors: { hair: '#fff4b0', primary: '#6a35e0', secondary: '#ffc21f', accent: '#ffffff', boot: '#3b1f8a' }, aura: ['#8a4dff', '#ffe45c'], line: '#2a0f6b' },
+    { colors: { hair: '#ffffff', primary: '#0f8f7a', secondary: '#ffe27a', accent: '#c9fff0', boot: '#0c4a5a' }, aura: ['#19e0a8', '#fff6b0'], line: '#04403a' },
+  ],
+  // Volcano Heart: black rock and lava
+  bram: [
+    { colors: { hair: '#ffd23c', metal: '#4a2f3a', primary: '#ff4a12', secondary: '#2a1620', accent: '#ffb01f', boot: '#38202a' }, aura: ['#e0201f', '#ffc93d'], line: '#5a0d10' },
+    { colors: { hair: '#c4f6ff', metal: '#24385a', primary: '#1fd0ff', secondary: '#131c38', accent: '#b8fbff', boot: '#1c2a4a' }, aura: ['#1f8fff', '#b8fbff'], line: '#0a2470' },
+  ],
+  // Zero Signal: only the light of the screens
+  vesper: [
+    { colors: { hair: '#eafff8', primary: '#12e6a8', secondary: '#0e2436', accent: '#ffffff', boot: '#0f5f6b' }, aura: ['#12e6a8', '#eafff8'], line: '#045a4c' },
+    { colors: { hair: '#ffffff', primary: '#ff3b3b', secondary: '#1f0f1c', accent: '#ffe95c', boot: '#7a1020' }, aura: ['#ff3b3b', '#ffe9c2'], line: '#6b0a1c' },
+  ],
+  // Abyss Queen: the blue where the light ends
+  cora: [
+    { colors: { hair: '#c9e6ff', primary: '#3a34d6', secondary: '#7fe0ff', accent: '#ffe27a', boot: '#241a8a', metal: '#dff2ff' }, aura: ['#4338ff', '#a8e8ff'], line: '#160c6b' },
+    { colors: { hair: '#ffd6f2', primary: '#c02a9a', secondary: '#ffb0e6', accent: '#c9fff4', boot: '#6b1470', metal: '#fff0fa' }, aura: ['#e03ac0', '#ffe0f6'], line: '#570a52' },
+  ],
+  // Second Sun: white robes in a red dawn
+  solis: [
+    { colors: { hair: '#fff0c2', primary: '#fff6ea', secondary: '#ff3d4f', accent: '#ff9a3d', metal: '#ffcf4a' }, aura: ['#ff4a4a', '#ffe9b0'], line: '#8a1436' },
+    { colors: { hair: '#e9d8ff', primary: '#20164a', secondary: '#8f6bff', accent: '#ffe9a8', metal: '#ffe27a' }, aura: ['#7a4dff', '#ffe9a8'], line: '#1a0a52' },
+  ],
+  // Beyond Time: new brass and green flame
+  umbra: [
+    { colors: { primary: '#0e5a5f', secondary: '#0a2a38', accent: '#5cffe0', metal: '#ffcf4a' }, aura: ['#12c9b0', '#ffe9a8'], line: '#053a40' },
+    { colors: { primary: '#f0ead8', secondary: '#8a7a5a', accent: '#ff3b6b', metal: '#ffffff' }, aura: ['#ffffff', '#ffb0c4'], line: '#6b5030' },
+  ],
+  // Keeper of Realms: the night with every door in it
+  rumbo: [
+    { colors: { hair: '#ffffff', primary: '#ffd23f', secondary: '#3a4fe0', accent: '#ffffff', boot: '#ffb01f' }, aura: ['#4f6bff', '#fff2b0'], line: '#1c1f7a' },
+    { colors: { hair: '#ffffff', primary: '#f4f8ff', secondary: '#ff4f8f', accent: '#ffe95c', boot: '#8fb0ff' }, aura: ['#ff6bc4', '#ffffff'], line: '#6b1a5a' },
+  ],
+};
+
+const lookOf = (id: FighterId, look: 0 | 1, phase: number) => (phase > 1 ? HIGHER : LOOKS)[id][look];
+
+export function auraOf(id: FighterId, look: 0 | 1, phase = 1): [string, string] {
+  return lookOf(id, look, phase).aura;
 }
 
-export function awakenedColors(id: FighterId, look: 0 | 1): Colors {
-  return { ...COLORS[id][look], ...LOOKS[id][look].colors };
+export function awakenedColors(id: FighterId, look: 0 | 1, phase = 1): Colors {
+  return { ...COLORS[id][look], ...lookOf(id, look, phase).colors };
 }
 
 const pack = (c: ArrayLike<number>, i = 0) => (c[i] << 16) | (c[i + 1] << 8) | c[i + 2];
@@ -76,11 +121,13 @@ export class AwakenJob {
   constructor(
     id: FighterId,
     look: 0 | 1,
-    private data: AtlasData
+    private data: AtlasData,
+    phase = 1
   ) {
     this.out = data.pixels.slice();
     const from = COLORS[id][look];
-    const to = LOOKS[id][look].colors;
+    const { colors: to, line } = lookOf(id, look, phase);
+    if (line) this.swaps.set(pack(OUTLINE), hex(line));
     for (const key of Object.keys(to) as Array<keyof typeof to>) {
       const [a, b] = [ramp(from[key]), ramp(to[key]!)];
       const [da, db] = [dark(a), dark(b)];

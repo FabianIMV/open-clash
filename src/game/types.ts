@@ -125,6 +125,9 @@ export interface FighterMeta {
   powerPerk: string;
   /** What the Super becomes while awakened. */
   powerSuper: string;
+  /** Phase 2, and the Super that only it has (down + the star). */
+  phaseTwoName: string;
+  ultraName: string;
   homeStage: number;
   accent: string;
   power: number; // 1..5
@@ -150,6 +153,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'With the last gear silent, Kairo opened the pagoda doors and let the wind go wherever it wanted.',
     superName: 'Tempest Cyclone',
     powerSuper: 'Heaven Storm',
+    phaseTwoName: 'Living Hurricane',
+    ultraName: 'Hundred Gale Palms',
     powerName: 'Storm Heart',
     powerPerk: 'Jumps again in the air',
     homeStage: 0,
@@ -170,6 +175,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Bram melted the crown of Umbra and forged seven bells, one for each world.',
     superName: 'Volcano Quake',
     powerSuper: 'White Eruption',
+    phaseTwoName: 'Volcano Heart',
+    ultraName: 'Falling Anvils',
     powerName: 'White Steel',
     powerPerk: 'Heavy blows burn through blocks',
     homeStage: 1,
@@ -190,6 +197,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Vesper left her name in lights over the whole city. By morning, nobody could find her.',
     superName: 'Phantom Blitz',
     powerSuper: 'Thousand Neon Cuts',
+    phaseTwoName: 'Zero Signal',
+    ultraName: 'City Blackout',
     powerName: 'Neon Overload',
     powerPerk: 'Throws two blades',
     homeStage: 2,
@@ -210,6 +219,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Cora brought the harbor clock back from the deep. The tide has been on time ever since.',
     superName: 'Tidal Surge',
     powerSuper: 'Leviathan',
+    phaseTwoName: 'Abyss Queen',
+    ultraName: 'Jaws of the Deep',
     powerName: 'High Tide',
     powerPerk: 'Reaches much farther',
     homeStage: 3,
@@ -230,6 +241,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Solis charted a new star with the light he took back, and gave it no name at all.',
     superName: 'Eclipse Nova',
     powerSuper: 'Last Noon',
+    phaseTwoName: 'Second Sun',
+    ultraName: 'Rain of Suns',
     powerName: 'High Noon',
     powerPerk: 'A bigger sun that burns twice',
     homeStage: 4,
@@ -250,6 +263,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Umbra stopped the great clock with one hand. For the first time, it was he who chose the hour.',
     superName: 'Void Rend',
     powerSuper: 'End of Time',
+    phaseTwoName: 'Beyond Time',
+    ultraName: 'Hourglass Prison',
     powerName: 'Thirteenth Hour',
     powerPerk: 'Every hit gives him life',
     homeStage: 5,
@@ -271,6 +286,8 @@ export const FIGHTERS: FighterMeta[] = [
     ending: 'Rumbo went home to Root Village with a new story, and a new door to look behind.',
     superName: 'Prism Rush',
     powerSuper: 'Rainbow Star',
+    phaseTwoName: 'Keeper of Realms',
+    ultraName: 'Every Door at Once',
     powerName: 'Prism Heart',
     powerPerk: 'Juggles two boomerangs',
     homeStage: 6,
@@ -431,11 +448,14 @@ export interface FighterView {
 /** Frame of the 'power' action when the light bursts (as in the Rust engine). */
 export const POWER_BURST = 20;
 
+/** The phase of the awakening that has an Ultra, the last one (`LEVELS` in the Rust engine). */
+export const ULTRA_PHASE = 2;
+
 /** What `note` says (see `note` in the Rust engine). */
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;

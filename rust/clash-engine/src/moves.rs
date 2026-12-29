@@ -117,6 +117,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
                 start + n * gap + 16
             }
         }
+        Action::Ultra => crate::ultra::ultra_total(kind),
         Action::Throw => 30,
         _ => 0,
     }
@@ -215,6 +216,7 @@ pub fn hit_at(kind: FighterKind, action: Action, af: u16) -> Option<Hit> {
         }
         Action::Skill => skill_hit(kind, af)?,
         Action::Super => super_hit(kind, af)?,
+        Action::Ultra => crate::ultra::ultra_hit(kind, af, BLOW)?,
         _ => return None,
     };
     if af >= hit.from && af <= hit.to {

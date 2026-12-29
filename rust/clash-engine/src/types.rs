@@ -308,6 +308,7 @@ pub enum Action {
     Getup = 22,
     Stagger = 23, // Parried: wide open
     Power = 24,   // Awakening (see `power.rs`)
+    Ultra = 25,   // The Super of phase 2 (see `ultra.rs`)
 }
 
 impl Action {
@@ -338,6 +339,7 @@ impl Action {
             Self::Getup => "getup",
             Self::Stagger => "stagger",
             Self::Power => "power",
+            Self::Ultra => "ultra",
         }
     }
 }
@@ -515,6 +517,7 @@ impl Fighter {
                 | Action::Special
                 | Action::Skill
                 | Action::Super
+                | Action::Ultra
         )
     }
 
@@ -570,6 +573,9 @@ pub mod shot {
     pub const GRAVITY_WELL: u8 = 6;
     pub const BOOMERANG: u8 = 7;
     pub const LAVA_PILLAR: u8 = 8;
+    /// Ultras: what falls from the sky, and the trap.
+    pub const RAIN: u8 = 9;
+    pub const RIFT: u8 = 10;
 }
 
 #[derive(Clone, Debug)]
@@ -595,7 +601,7 @@ pub struct Projectile {
 impl Projectile {
     /// Flies across the screen (it can be cancelled out by another one).
     pub fn travels(&self) -> bool {
-        !matches!(self.kind, shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR)
+        !matches!(self.kind, shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR | shot::RAIN | shot::RIFT)
     }
 }
 

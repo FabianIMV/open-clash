@@ -20,14 +20,16 @@ import {
   packInput,
   POWER_BURST,
   STAGES,
+  ULTRA_PHASE,
   type InputState,
   type MatchView,
 } from '../src/game/types';
 import { FRAME_NAMES, FighterSheetJob, frameOf, paintPortrait, type Look } from '../src/game/sprites/fightersArt';
-import { AWAKENED_FX, AwakenedFxJob } from '../src/game/sprites/awakenedFx';
-import { AwakenJob } from '../src/game/sprites/awakening';
+import { AWAKENED_FX } from '../src/game/sprites/awakenedFx';
+import { AwakenJob, auraOf } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
+import { artOf, AwakenedFxJob, PHASE_TWO_ONLY } from '../src/game/sprites/phaseTwo';
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
@@ -310,7 +312,7 @@ console.log('\n2. Core Fighting Mechanics');
           if (!burst && v.fighters[0].power === 1) burst = v.fighters[0].actionFrame;
         }
         const g = v.fighters[0];
-        if (burst !== POWER_BURST || g.power !== 1 || g.spirit !== 0 || !(g.powerTimer > 0 && g.powerTimer < g.powerTotal)) wrong.push(`${f.name}: burst ${burst}`);
+        if (burst !== POWER_BURST || g.power !== 1 || g.spirit >= 100 || !(g.powerTimer > 0 && g.powerTimer < g.powerTotal)) wrong.push(`${f.name}: burst ${burst}`);
       }
       for (let i = 0; i < 200 && v.fighters[1].x - v.fighters[0].x > 50; i++) v = clashEngine.step(h, inp({ right: true }), 0);
       const hp = v.fighters[1].hp;
@@ -331,6 +333,29 @@ console.log('\n2. Core Fighting Mechanics');
     if (!(calm > 0 && awake > calm)) wrong.push(`${f.name}: ${calm} -> ${awake}`);
   }
   check(`All ${FIGHTERS.length} fighters awaken with Z, hit harder and calm down`, wrong.length === 0, wrong.join(', '));
+}
+
+{
+  // Phase 2 and its Ultra: the gauge fills again, down + star, from far away
+  const wrong: string[] = [];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, 1, 0, 3, 1);
+    let v = clashEngine.step(h, inp({ power: true }), 0);
+    for (let i = 0; i < 400 && v.fighters[0].power < ULTRA_PHASE; i++) v = clashEngine.step(h, i % 20 === 0 && v.fighters[0].spirit >= 100 ? inp({ power: true }) : 0, 0);
+    if (v.fighters[0].power !== ULTRA_PHASE || v.fighters[0].meter < 100) wrong.push(`${f.name} has no phase 2`);
+    for (let i = 0; i < 40; i++) v = clashEngine.step(h, 0, 0);
+    const hp = v.fighters[1].hp;
+    v = clashEngine.step(h, inp({ down: true, superMove: true }), 0);
+    if (v.fighters[0].action !== 'ultra') wrong.push(`${f.name}: ${v.fighters[0].action}`);
+    let low = hp;
+    for (let i = 0; i < 170; i++) {
+      v = clashEngine.step(h, 0, 0);
+      low = Math.min(low, v.fighters[1].hp);
+    }
+    if (hp - low < 200) wrong.push(`${f.name}'s Ultra only takes ${hp - low}`);
+    clashEngine.destroy(h);
+  }
+  check('Phase 2 comes with Z again, and brings an Ultra (down + star)', wrong.length === 0, wrong.join(', '));
 }
 
 // 3. Sprites, effects & arenas
@@ -355,10 +380,10 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
 
   let slowest = 0;
   const plain: string[] = [];
-  for (const f of FIGHTERS) {
+  for (const [f, phase] of FIGHTERS.flatMap((f) => [[f, 1], [f, 2]] as const)) {
     for (const look of [0, 1] as Look[]) {
       const sheet = sheets.get(`${f.id}${look}`)!;
-      const job = new AwakenJob(f.id, look, sheet);
+      const job = new AwakenJob(f.id, look, sheet, phase);
       const t0 = performance.now();
       let awake: AtlasData | null = null;
       while (!awake) awake = job.step(1);
@@ -370,26 +395,27 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
         solidPx++;
         if (sheet.pixels[i] !== awake.pixels[i] || sheet.pixels[i + 1] !== awake.pixels[i + 1] || sheet.pixels[i + 2] !== awake.pixels[i + 2]) changed++;
       }
-      if (changed < solidPx * 0.08) plain.push(`${f.id}${look} ${Math.round((changed / solidPx) * 100)}%`);
+      // Phase 2 has to be another one, not phase 1 again
+      if (changed < solidPx * (phase === 2 ? 0.3 : 0.08) || (phase === 2 && auraOf(f.id, look, 2)[0] === auraOf(f.id, look, 1)[0])) plain.push(`${f.id}${look} phase ${phase} ${Math.round((changed / solidPx) * 100)}%`);
     }
   }
-  check(`Everybody looks different once awakened (slowest ${slowest.toFixed(0)} ms)`, plain.length === 0, plain.join(', '));
+  check(`Everybody looks different in each phase of the awakening (slowest ${slowest.toFixed(0)} ms)`, plain.length === 0, plain.join(', '));
 
   let slowestFx = 0;
   const badFx: string[] = [];
-  for (const f of FIGHTERS) {
-    const job = new AwakenedFxJob(f.id);
+  for (const [f, phase] of FIGHTERS.flatMap((f) => [[f, 1], [f, 2]] as const)) {
+    const job = new AwakenedFxJob(f.id, phase);
     let art: AtlasData | null = null;
     while (!art) {
       const t0 = performance.now();
       art = job.step(0); // One frame at a time
       slowestFx = Math.max(slowestFx, performance.now() - t0);
     }
-    for (const [name, a] of Object.entries(AWAKENED_FX[f.id])) {
-      for (let n = 0; n < a.frames; n++) if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 8) badFx.push(`${f.id} ${name}${n}`);
+    for (const name of [...Object.keys(AWAKENED_FX[f.id]), ...(phase === 2 ? PHASE_TWO_ONLY : [])]) {
+      for (let n = 0; n < artOf(f.id, name).frames; n++) if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 8) badFx.push(`${f.id} ${name}${n} phase ${phase}`);
     }
   }
-  check(`Specials and Supers of the 7 awakened fighters paint (slowest frame ${slowestFx.toFixed(0)} ms)`, badFx.length === 0, badFx.join(', '));
+  check(`Specials, Supers and Ultras of both phases paint for the ${FIGHTERS.length} fighters (slowest frame ${slowestFx.toFixed(0)} ms)`, badFx.length === 0, badFx.join(', '));
 
   // Whatever happens in a match, there is a frame for it
   const missing = new Set<string>();
@@ -468,7 +494,7 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 // Every text the player can read: rosters, engine banners, and each tr('...')
 // or `name`/`label` that the menus and the HUD pass on
 const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
-for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.quote, f.ending]) texts.add(s);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.ultraName, f.quote, f.ending]) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {

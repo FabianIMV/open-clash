@@ -46,10 +46,10 @@ export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: num
 export const PORTRAIT = 72;
 
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
-export function paintPortrait(id: FighterId, look: Look, bust = false, awake = false): PixelCanvas {
+export function paintPortrait(id: FighterId, look: Look, bust = false, phase = 0): PixelCanvas {
   const z = 4;
   const out = new PixelCanvas(PORTRAIT, PORTRAIT);
-  const c = awake ? awakenedColors(id, look) : COLORS[id][look];
+  const c = phase ? awakenedColors(id, look, phase) : COLORS[id][look];
   const night = hex('#0b0f24');
   const a = mix(hex(c.primary), night, 0.25);
   const b = mix(hex(c.primary), night, 0.78);
@@ -142,6 +142,18 @@ const RUSH: Partial<Record<FighterId, [number, number, number]>> = {
   rumbo: [8, 6, 5],
 };
 
+/** Ultras: the rushes alternate blows, the others keep the arms up. */
+function ultraFrame(f: FighterView): FrameName {
+  const af = f.actionFrame;
+  const left = f.actionTotal - af;
+  if (f.kind === 'kairo' || f.kind === 'vesper' || f.kind === 'rumbo') {
+    if (af < 11) return 'super_a';
+    if (left < 10) return 'super_e';
+    return left < 26 ? 'super_d' : Math.floor(af / 3) % 2 ? 'super_b' : 'super_c';
+  }
+  return af < 8 ? 'power_a' : left < 9 ? 'power_c' : 'power_b';
+}
+
 function superFrame(id: FighterId, af: number): FrameName {
   const rush = RUSH[id];
   if (rush) {
@@ -186,6 +198,8 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return pick(SKILL[f.kind], af);
     case 'super':
       return superFrame(f.kind, af);
+    case 'ultra':
+      return ultraFrame(f);
     case 'thrown':
       return af < 11 ? 'hit_b' : 'air_a';
     case 'hitstun':

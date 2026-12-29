@@ -19,7 +19,8 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `rust/clash-engine/src/types.rs` | Fighters, stats, stages, projectiles, sparks, input bitflags |
 | `rust/clash-engine/src/moves.rs` | Frame data of every move |
 | `rust/clash-engine/src/sim.rs` | 60 Hz fighting loop: physics, pushbox, hits, cancels, guard, throws, parry, dash, supers, projectiles |
-| `rust/clash-engine/src/power.rs` | Awakening: spirit gauge, the transformation and what each fighter gains. A new level is a new row of `LEVELS`: the gauge then fills during the level before it and the same button goes up. After touching it run `cargo test --release balance -- --ignored --nocapture` (win rate of every fighter) and `an_awakened_fighter_has_no_endless_combo` |
+| `rust/clash-engine/src/power.rs` | Awakening: spirit gauge, the transformation and what each fighter gains. Two phases, rows of `LEVELS`: the gauge fills during the one before and the same button goes up. After touching it run `cargo test --release balance -- --ignored --nocapture` (win rate of every fighter) and `an_awakened_fighter_has_no_endless_combo` |
+| `rust/clash-engine/src/ultra.rs` | The second Super, only for phase 2 (`ULTRA_POWER`): a rush, a rain or a trap per fighter, its numbers and its damage. The client repeats the timing of the rushes in `RUSH` of `ultraMoves.ts` and the phase in `ULTRA_PHASE` of `types.ts`: change both |
 | `rust/clash-engine/src/ai.rs` | CPU player and training dummies |
 | `rust/clash-engine/src/json.rs` | Compact JSON snapshot serialization |
 | `rust/clash-engine/src/lib.rs` | `ce_*` WASM/FFI exports & `VERSION` |
@@ -31,6 +32,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 7 arenas |
 | `src/game/sprites/awakening.ts`, `src/game/render/awakening.ts` | Colors and aura of each awakened fighter (the normal sheet with its colors swapped, `AwakenJob`), and how the transformation is drawn |
 | `src/game/sprites/awakenedFx.ts`, `src/game/render/awakenedMoves.ts` | Art of the awakened specials and Supers (one small sheet per fighter), and when each one is drawn. Only scenery: hitboxes and timing live in the engine |
+| `src/game/sprites/phaseTwo.ts`, `src/game/render/ultraMoves.ts` | Phase 2: the crest, the Ultra and the tones that recolor the effects of phase 1 (`AwakenedFxJob` paints one sheet per phase), and how the Ultras are drawn. The colors of the clothes and the aura are in `HIGHER` of `awakening.ts` |
 | `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`) |
 | `src/game/screen.ts` | The screen, always landscape: the only place where the window size and its margins are read |
 | `src/game/rumble.ts` | What the phone vibrates in a match, from the player's side: steps, blows landed and taken, powers. Pure and frame by frame; `GameView` plays the taps |

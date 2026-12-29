@@ -5,12 +5,12 @@
 
 import { ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
 import { auraOf, PRISM } from '../sprites/awakening';
-import { AWAKENED_FX } from '../sprites/awakenedFx';
+import { artOf, PHASE_TWO } from '../sprites/phaseTwo';
 import type { Look } from '../sprites/fightersArt';
 import { hash2 } from '../sprites/pixels';
 import { SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { getAwakenedFx, getFx, getPaints, silhouette } from './assets';
-import { isAwake } from './awakening';
+import { isAwake, isPhaseTwo } from './awakening';
 import { oval, poly, rect, sprite } from './draw';
 
 const GROUND_Y = 296;
@@ -18,12 +18,24 @@ const PX = 2;
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+/** Phase 2 does everything bigger. */
+const GROW = 1.2;
+/** One color in phase 1 and another in phase 2. */
+const either = (f: FighterView, one: string, two: number) => (isPhaseTwo(f) ? PHASE_TWO[f.kind].tones[two] : one);
+const phaseOf = (f: FighterView) => (isPhaseTwo(f) ? 2 : 1);
+
 /** Draws an awakened effect. `n` can be any number: it goes around. */
-function fx(c: SkCanvas, f: FighterView, name: string, n: number, x: number, y: number, scale: number, alpha = 1, flip = f.facing < 0, scaleX = scale): void {
-  const sheet = getAwakenedFx(f.kind);
+export function fx(c: SkCanvas, f: FighterView, name: string, n: number, x: number, y: number, scale: number, alpha = 1, flip = f.facing < 0, scaleX = scale): void {
+  // Only phase 2 has an Ultra, but what it threw can outlive it
+  const own = name === 'ultra' || name === 'crest';
+  const sheet = getAwakenedFx(f.kind, own ? 2 : phaseOf(f));
   if (!sheet || alpha <= 0) return;
+  if (!own && isPhaseTwo(f)) {
+    scale *= GROW;
+    scaleX *= GROW;
+  }
   const { sprite: paint } = getPaints();
-  const frames = AWAKENED_FX[f.kind][name].frames;
+  const frames = artOf(f.kind, name).frames;
   paint.setAlphaf(clamp(alpha, 0, 1));
   sprite(c, sheet, `${name}${Math.floor(n) % frames}`, x, y, PX * scale, flip, paint, PX * scaleX);
   paint.setAlphaf(1);
@@ -37,14 +49,16 @@ const swell = (af: number, from: number, to: number, edge = 4) => clamp(Math.min
 /** Behind everybody: the sky of an awakened Super. */
 export function drawSuperSky(c: SkCanvas, m: MatchView, looks: [Look, Look], x0: number, x1: number, top: number): void {
   m.fighters.forEach((f, i) => {
-    if (f.action !== 'super' || !isAwake(f)) return;
+    const ultra = f.action === 'ultra';
+    if ((f.action !== 'super' && !ultra) || !isAwake(f)) return;
     const frozen = m.superFreeze > 0;
     const k = frozen ? clamp((34 - m.superFreeze) / 8, 0, 1) : clamp((f.actionTotal - f.actionFrame) / 14, 0, 1);
     if (k <= 0) return;
-    const [outer, inner] = auraOf(f.kind, looks[i]);
+    const [outer, inner] = auraOf(f.kind, looks[i], f.power);
     const t = m.frame;
     const height = GROUND_Y + 80 - top;
-    if (!frozen) rect(c, x0, top, x1 - x0, height, '#07051a', 0.5 * k);
+    if (!frozen) rect(c, x0, top, x1 - x0, height, '#07051a', (ultra ? 0.86 : 0.5) * k);
+    if (ultra) fx(c, f, 'crest', t / 4, f.x, f.y - 90, 3.4 + Math.sin(t * 0.1) * 0.12, 0.3 * k);
     // Rays that turn around the fighter
     const cx = f.x;
     const cy = f.y - 46;
@@ -63,8 +77,8 @@ export function drawSuperSky(c: SkCanvas, m: MatchView, looks: [Look, Look], x0:
 }
 
 /** Two big hands of a clock. */
-function hands(c: SkCanvas, x: number, y: number, t: number, alpha: number): void {
-  for (const [a, long, w, color] of [[t * 0.35, 84, 4, '#ffffff'], [t * 0.06, 56, 6, '#ff5f86']] as Array<[number, number, number, string]>) {
+function hands(c: SkCanvas, x: number, y: number, t: number, alpha: number, second: string): void {
+  for (const [a, long, w, color] of [[t * 0.35, 84, 4, '#ffffff'], [t * 0.06, 56, 6, second]] as Array<[number, number, number, string]>) {
     const [dx, dy] = [Math.cos(a), Math.sin(a)];
     poly(c, [x - dy * w, y + dx * w, x + dx * long, y + dy * long, x + dy * w, y - dx * w], color, alpha);
   }
@@ -78,6 +92,11 @@ export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
   const af = f.actionFrame;
   const t = m.frame;
   const face = f.facing;
+  if (isPhaseTwo(f) && (f.action === 'special' || f.action === 'skill' || f.action === 'super') && m.superFreeze === 0) {
+    // The crest opens up with every power
+    const k = clamp((af - 2) / 20, 0, 1);
+    if (k < 1) fx(c, f, 'crest', t / 3, f.x, f.y - 60, 0.9 + 1.5 * k, 0.75 * (1 - k));
+  }
   if (f.action === 'skill') {
     if (f.kind === 'kairo') {
       const k = swell(af, 2, 36, 6);
@@ -100,7 +119,7 @@ export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
     case 'umbra': {
       const [x, y] = [f.x + face * 46, GROUND_Y - 96];
       fx(c, f, 'clock', 0, x, y, 2.4 * (0.5 + 0.5 * k), 0.92 * k, false);
-      hands(c, x, y, t * 1.6, k);
+      hands(c, x, y, t * 1.6, k, either(f, '#ff5f86', 2));
       break;
     }
     case 'rumbo': {
@@ -173,7 +192,7 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
       for (let s = 0; s * 20 < long; s++) {
         const y = GROUND_Y + 6 + (s % 2 ? 5 : -2);
         const x = f.x + face * (40 + s * 20);
-        poly(c, [x, y - 4, x + face * 22, y + (s % 2 ? -8 : 4), x + face * 22, y + (s % 2 ? -2 : 10), x, y + 4], s % 3 ? '#ffd84a' : '#ffffff', k);
+        poly(c, [x, y - 4, x + face * 22, y + (s % 2 ? -8 : 4), x + face * 22, y + (s % 2 ? -2 : 10), x, y + 4], s % 3 ? either(f, '#ffd84a', 2) : '#ffffff', k);
       }
       break;
     }
@@ -186,7 +205,7 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
         const step = (age % 25) / 2.4;
         if (step < 5) fx(c, f, 'slash', step, f.x + face * (10 + hash2(s, n, 4) * 100), f.y - 14 - hash2(s, n, 9) * 90, 1.1 + hash2(s, n, 6) * 0.8, 1, s % 2 === 0);
       }
-      for (let s = 0; s < 6; s++) rect(c, f.x - 420 + ((t * 41 + s * 173) % 840), f.y - 104 + s * 18, 120, 2, s % 2 ? '#ff6bf2' : '#4fe9ff', 0.8 * k);
+      for (let s = 0; s < 6; s++) rect(c, f.x - 420 + ((t * 41 + s * 173) % 840), f.y - 104 + s * 18, 120, 2, s % 2 ? either(f, '#ff6bf2', 2) : either(f, '#4fe9ff', 1), 0.8 * k);
       break;
     case 'umbra':
       if (af >= 9 && af < 38) {
@@ -202,20 +221,30 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
 
 /** Copies of a shot that stay behind, each fainter than the last. */
 function trail(c: SkCanvas, f: FighterView, p: ProjectileView, name: string, n: number, scale: number, colors: string[]): void {
-  const sheet = getAwakenedFx(f.kind);
+  const two = isPhaseTwo(f);
+  const sheet = getAwakenedFx(f.kind, two ? 2 : 1);
   if (!sheet) return;
-  const frames = AWAKENED_FX[f.kind][name].frames;
+  if (two && f.kind !== 'rumbo') colors = [PHASE_TWO[f.kind].tones[2], PHASE_TWO[f.kind].tones[3]];
+  const long = two ? 5 : 3;
+  if (two) scale *= GROW;
+  const frames = artOf(f.kind, name).frames;
   const dir = Math.sign(p.vx) || 1;
-  for (let k = 3; k >= 1; k--) {
+  for (let k = long; k >= 1; k--) {
     const paint = silhouette(colors[k % colors.length]);
-    paint.setAlphaf(0.5 - k * 0.12);
-    sprite(c, sheet, `${name}${(Math.floor(n) + 4 * frames - k) % frames}`, p.x - dir * k * 15 * Math.min(1, scale), p.y, PX * scale * (1 - k * 0.14), dir < 0, paint);
+    paint.setAlphaf(0.5 - (k * 0.36) / long);
+    sprite(c, sheet, `${name}${(Math.floor(n) + 6 * frames - k) % frames}`, p.x - dir * k * 15 * Math.min(1, scale), p.y, PX * scale * (1 - (k * 0.42) / long), dir < 0, paint);
+  }
+  if (!two) return;
+  // Four lights that go around it
+  for (let k = 0; k < 4; k++) {
+    const a = p.age * 0.32 + (k / 4) * TAU;
+    rect(c, p.x + Math.cos(a) * 34 - 3, p.y + Math.sin(a) * 26 - 3, 6, 6, f.kind === 'rumbo' ? PRISM[(k + Math.floor(p.age / 4)) % 6] : PHASE_TWO[f.kind].tones[k % 2 ? 1 : 2]);
   }
 }
 
 /** Draws the shot of an awakened fighter. False: it has no version of its own. */
 export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
-  if (!isAwake(f) || !getAwakenedFx(f.kind)) return false;
+  if (!isAwake(f) || !getAwakenedFx(f.kind, phaseOf(f))) return false;
   const kind = SHOTS[p.kind];
   const flip = p.vx < 0;
   const dir = flip ? -1 : 1;
@@ -245,7 +274,7 @@ export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView,
     case 'pillar': {
       if (p.age < p.delay) return false; // The warning stays the same: it has to be read
       const open = clamp((p.age - p.delay) / 4, 0.1, 1) * close;
-      rect(c, p.x - 11 * open, -400, 22 * open, 400 + GROUND_Y - 190, '#fff6b8', 0.85);
+      rect(c, p.x - 11 * open, -400, 22 * open, 400 + GROUND_Y - 190, either(f, '#fff6b8', 1), 0.85);
       fx(c, f, 'beam', t / 3, p.x, GROUND_Y + 4, 1.05, 1, false, 1.05 * open);
       return true;
     }
@@ -278,7 +307,7 @@ export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView,
       for (let r = 0; r < 8; r++) {
         const a = (r / 8) * TAU + t * 0.05;
         const long = 88 + Math.sin(t * 0.4 + r * 2) * 16;
-        poly(c, [p.x + Math.cos(a - 0.14) * 30, p.y + Math.sin(a - 0.14) * 30, p.x + Math.cos(a) * long, p.y + Math.sin(a) * long, p.x + Math.cos(a + 0.14) * 30, p.y + Math.sin(a + 0.14) * 30], r % 2 ? '#fff6b8' : '#ffa51f', 0.75 * close);
+        poly(c, [p.x + Math.cos(a - 0.14) * 30, p.y + Math.sin(a - 0.14) * 30, p.x + Math.cos(a) * long, p.y + Math.sin(a) * long, p.x + Math.cos(a + 0.14) * 30, p.y + Math.sin(a + 0.14) * 30], r % 2 ? either(f, '#fff6b8', 1) : either(f, '#ffa51f', 3), 0.75 * close);
       }
       fx(c, f, 'nova', t / 3, p.x, p.y, 1.4 * close, 1, flip);
       paint.setAlphaf(1);

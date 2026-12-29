@@ -5,9 +5,8 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
-import { AtlasBuilder, type AtlasData } from './atlas';
 import { PRISM } from './awakening';
-import { paint, steps } from './fxArt';
+import { steps } from './fxArt';
 import { hash2, hex, type RGBA } from './pixels';
 
 export interface FxArt {
@@ -36,7 +35,7 @@ const night = [hex('#0a0616'), hex('#251650'), hex('#5a2ab8'), hex('#a35cff')];
 const prism = PRISM.map((c) => hex(c));
 
 /** Zigzag of a lightning bolt at a height. */
-const zig = (y: number, n: number, width: number) => {
+export const zig = (y: number, n: number, width: number) => {
   const k = Math.floor(y / 9);
   const t = y / 9 - k;
   const p = (i: number) => (hash2(i, n, 11) - 0.5) * width;
@@ -382,31 +381,3 @@ export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
     },
   },
 };
-
-/** Paints the sheet of a fighter, one frame at a time. */
-export class AwakenedFxJob {
-  private ab = new AtlasBuilder();
-  private todo: Array<[string, FxArt, number]> = [];
-  private total: number;
-
-  constructor(id: FighterId) {
-    for (const [name, art] of Object.entries(AWAKENED_FX[id])) for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n]);
-    this.total = this.todo.length;
-  }
-
-  get progress(): number {
-    return 1 - this.todo.length / this.total;
-  }
-
-  step(ms: number): AtlasData | null {
-    const end = Date.now() + ms;
-    do {
-      const next = this.todo.pop();
-      if (!next) break;
-      const [name, art, n] = next;
-      const pc = paint(art.w, art.h, (x, y) => art.at(n, x, y));
-      this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
-    } while (Date.now() < end);
-    return this.todo.length ? null : this.ab.build(512);
-  }
-}
