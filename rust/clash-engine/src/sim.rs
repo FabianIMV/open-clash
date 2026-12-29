@@ -18,8 +18,9 @@ const THROW_RELEASE: u16 = 18;
 const JUMP_AIM: f32 = 0.5;
 /// Frames a mirror of Oriel stands.
 const MIRROR_LIFE: u16 = 120;
-/// Health of a story boss, in percent.
-const BOSS_HP: i32 = 110;
+/// Spirit a story boss has at least at the start of a round. The hero that
+/// faces it has the gauge full, so the hero can awaken first.
+const BOSS_SPIRIT: i32 = SPIRIT_MAX / 2;
 
 impl MatchWorld {
     pub fn new(
@@ -94,10 +95,9 @@ impl MatchWorld {
 
     fn boss_up(&mut self) {
         if self.boss {
-            let f = &mut self.fighters[1];
-            f.max_hp = f.kind.spec().max_hp * BOSS_HP / 100;
-            f.hp = f.max_hp;
-            f.add_spirit(SPIRIT_MAX);
+            for (f, least) in self.fighters.iter_mut().zip([SPIRIT_MAX, BOSS_SPIRIT]) {
+                f.spirit = f.spirit.max(least);
+            }
         }
     }
 
@@ -984,6 +984,7 @@ impl MatchWorld {
             }
             return;
         }
+        let rival_x = self.fighters[1 - idx].x;
         let f = &mut self.fighters[idx];
         let face = f.facing as f32;
         let x = f.x;
@@ -1012,6 +1013,15 @@ impl MatchWorld {
             return;
         }
         let last = crate::moves::last_active(kind, Action::Super);
+        if f.power > 0 {
+            // Awakened, the rush goes after the rival
+            if af + 5 < last {
+                let side = if rival_x >= x { 1.0 } else { -1.0 };
+                f.facing = side as i8;
+                f.vx = side * (((rival_x - x).abs() - 46.0) * 0.3).clamp(0.0, if af < 8 { 26.0 } else { 14.0 });
+            }
+            return;
+        }
         if af == 3 {
             f.vx = face * 9.5;
         } else if af > 7 && af + 5 < last {

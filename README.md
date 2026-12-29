@@ -1,4 +1,4 @@
-# Open Clash (`v3.1.0`)
+# Open Clash (`v3.2.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -47,7 +47,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Game Modes
 
-- **Story**: *The Longest Night*, in ten chapters. The great clock has stopped and the night forgot to end. Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again.
+- **Story**: *The Longest Night*, in ten chapters. The great clock has stopped and the night forgot to end. Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
 - **Arcade**: five rivals in random order and then a boss (Umbra, and any of the three once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
@@ -82,7 +82,7 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | ORIEL | Silver Truth | Raises two mirrors at once |
 | NADIR | Dying Sun | Nothing stops his heavy blows |
 
-Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way: only their looks change.
+Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva and Nadir) go after the rival, however far it is.
 
 | Fighter | Special | Skill | Super |
 |---|---|---|---|
@@ -104,7 +104,7 @@ Specials and Supers also look different while awakened, and the Super gets a new
 
 While awakened, the spirit gauge fills again, twice as fast. Press `Z` with it full and the fighter goes up to **phase 2** for another 12 seconds: +40% damage, +22% speed, the Super bar full, and a different fighter to look at, with other colors, a crest that floats behind them and lightning around. Their specials, skill and Super come back bigger and in the colors of the new form.
 
-Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the rival wherever it is. It can be blocked.
+Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the rival wherever it is and takes around 40% of its health. It can be blocked.
 
 | Fighter | Phase 2 | Ultra | What it does |
 |---|---|---|---|
