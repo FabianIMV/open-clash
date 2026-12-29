@@ -1,6 +1,6 @@
 // ============================================================================
-// Touch controls. The left side of the screen is one big pad that follows the
-// thumb; on the right, every touch belongs to the nearest button, so thumbs
+// Touch controls. The left side of the screen is one big pad that never
+// moves; on the right, every touch belongs to the nearest button, so thumbs
 // can slide from one to another and miss by a little.
 // ============================================================================
 
@@ -46,17 +46,14 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
 
   // ------------------------------------------------------------------ pad
-  const origin = useRef(home);
-  const cx = useSharedValue(home.x);
-  const cy = useSharedValue(home.y);
   const knobX = useSharedValue(0);
   const knobY = useSharedValue(0);
   const padTouch = useRef<string | null>(null);
 
   const steer = useCallback(
     (px: number, py: number) => {
-      const dx = px - origin.current.x;
-      const dy = py - origin.current.y;
+      const dx = px - home.x;
+      const dy = py - home.y;
       const d = Math.hypot(dx, dy);
       const i = inputRef.current;
       const was = { ...i };
@@ -72,32 +69,34 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       knobX.value = c * reach;
       knobY.value = s * reach;
     },
-    [inputRef, knobX, knobY, onTouch, padR]
+    [home, inputRef, knobX, knobY, onTouch, padR]
   );
 
   const letGo = useCallback(() => {
     padTouch.current = null;
     const i = inputRef.current;
     i.left = i.right = i.up = i.down = false;
-    origin.current = home;
-    cx.value = home.x;
-    cy.value = home.y;
     knobX.value = 0;
     knobY.value = 0;
-  }, [cx, cy, home, inputRef, knobX, knobY]);
+  }, [inputRef, knobX, knobY]);
 
-  useEffect(letGo, [letGo]);
+  useEffect(letGo, [letGo, home]);
+
+  // The system can take a finger away without telling (its own gestures do):
+  // whatever a missing finger was holding is released with the next touch
+  const held = useRef(new Map<string, Key>());
+  const forgetMissing = (e: GestureResponderEvent) => {
+    const here = new Set(Array.from(e.nativeEvent.touches, (t) => String(t.identifier)));
+    if (padTouch.current !== null && !here.has(padTouch.current)) letGo();
+    for (const id of held.current.keys()) if (!here.has(id)) held.current.delete(id);
+    refresh();
+  };
 
   const padStart = (e: GestureResponderEvent) => {
+    forgetMissing(e);
     if (padTouch.current !== null) return;
     const t = e.nativeEvent.changedTouches[0] ?? e.nativeEvent;
     padTouch.current = String(t.identifier);
-    // Outside the drawn pad, the pad comes to the thumb
-    if (Math.hypot(t.pageX - home.x, t.pageY - home.y) > padR * 1.15) {
-      origin.current = { x: Math.max(padR * 0.7, t.pageX), y: Math.min(height - padR * 0.5, t.pageY) };
-      cx.value = origin.current.x;
-      cy.value = origin.current.y;
-    }
     steer(t.pageX, t.pageY);
   };
   const padMove = (e: GestureResponderEvent) => {
@@ -125,7 +124,6 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
     ];
   }, [width, height, insets.right, insets.bottom, k]);
 
-  const held = useRef(new Map<string, Key>());
   const [down, setDown] = useState('');
   const refresh = () => {
     const keys = new Set(held.current.values());
@@ -157,6 +155,10 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
     }
     refresh();
   };
+  const pressStart = (e: GestureResponderEvent) => {
+    forgetMissing(e);
+    press(e);
+  };
   const release = (e: GestureResponderEvent) => {
     for (const t of e.nativeEvent.changedTouches) held.current.delete(String(t.identifier));
     refresh();
@@ -173,7 +175,6 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
     [inputRef]
   );
 
-  const padStyle = useAnimatedStyle(() => ({ transform: [{ translateX: cx.value - padR }, { translateY: cy.value - padR }] }));
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
   const knob = padR * 0.78;
   const pauseTop = Math.max(insets.top, 0) + 62 * k;
@@ -188,9 +189,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
         onTouchEnd={padEnd}
         onTouchCancel={padEnd}
       />
-      <View testID="buttons" style={[styles.zone, { right: 0, width: width * 0.45, top: height * 0.3 }]} onTouchStart={press} onTouchMove={press} onTouchEnd={release} onTouchCancel={release} />
+      <View testID="buttons" style={[styles.zone, { right: 0, width: width * 0.45, top: height * 0.3 }]} onTouchStart={pressStart} onTouchMove={press} onTouchEnd={release} onTouchCancel={release} />
 
-      <Animated.View pointerEvents="none" style={[styles.pad, { width: padR * 2, height: padR * 2, borderRadius: padR }, padStyle]}>
+      <View pointerEvents="none" testID="pad-ring" style={[styles.pad, { left: home.x - padR, top: home.y - padR, width: padR * 2, height: padR * 2, borderRadius: padR }]}>
         {(['▲', '▼', '◀', '▶'] as const).map((a, i) => (
           <Txt
             key={a}
@@ -202,7 +203,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
           </Txt>
         ))}
         <Animated.View style={[styles.knob, { width: knob, height: knob, borderRadius: knob / 2 }, knobStyle]} />
-      </Animated.View>
+      </View>
 
       {buttons.map((b) => {
         const on = down.includes(b.key);
@@ -238,8 +239,6 @@ const styles = StyleSheet.create({
   zone: { position: 'absolute', bottom: 0 },
   pad: {
     position: 'absolute',
-    left: 0,
-    top: 0,
     backgroundColor: 'rgba(10, 10, 24, 0.36)',
     borderWidth: 3,
     borderColor: 'rgba(255, 255, 255, 0.32)',

@@ -45,7 +45,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Combat System & Controls
 
-- **Pad**: move, jump (`▲`), crouch (`▼`), double-tap to dash. **Hold away from the rival to block**; down-back blocks low attacks, standing blocks air attacks.
+- **Pad** (always in the same place): move, jump (`▲`), crouch (`▼`), double-tap to dash. **Hold away from the rival to block**; down-back blocks low attacks, standing blocks air attacks.
 - **`A` (Light)**: fast jab that chains up to three times and cancels into everything. `▼`+`A` hits low.
 - **`B` (Heavy)**: big damage, cancels into specials. `▼`+`B` sweeps the rival to the floor.
 - **`◀`/`▶` + `B` up close**: **throw**, which beats blocking. Press `B` to escape one.
