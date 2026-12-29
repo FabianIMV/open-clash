@@ -11,6 +11,7 @@ import { type EdgeInsets } from 'react-native-safe-area-context';
 import type { InputState } from '../game/types';
 import { tr } from '../i18n';
 import { C, Txt } from '../ui/kit';
+import { aimOf, steerStick } from './stick';
 
 interface Props {
   inputRef: React.MutableRefObject<InputState>;
@@ -40,8 +41,6 @@ interface Button {
   r: number;
 }
 
-const DEAD = 11;
-
 export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, width, height, insets, onPause, onTouch }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
@@ -50,6 +49,8 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
   // ------------------------------------------------------------------ pad
   const knobX = useSharedValue(0);
   const knobY = useSharedValue(0);
+  const aim = useSharedValue(0);
+  const lit = useSharedValue(0);
   const padTouch = useRef<string | null>(null);
 
   const steer = useCallback(
@@ -58,20 +59,20 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       const dy = py - home.y;
       const d = Math.hypot(dx, dy);
       const i = inputRef.current;
-      const was = { ...i };
-      const on = d > DEAD;
-      const c = on ? dx / d : 0;
-      const s = on ? dy / d : 0;
-      i.left = c < -0.4;
-      i.right = c > 0.4;
-      i.up = s < -0.55; // A bit stricter: nobody likes jumping by accident
-      i.down = s > 0.42;
-      if ((i.left && !was.left) || (i.right && !was.right) || (i.up && !was.up) || (i.down && !was.down)) onTouch('pad');
-      const reach = Math.min(d, padR * 0.6);
-      knobX.value = c * reach;
-      knobY.value = s * reach;
+      const next = steerStick(dx, dy, i);
+      const jumps = next.up && !i.up;
+      if (jumps || (next.left && !i.left) || (next.right && !i.right) || (next.down && !i.down)) onTouch('pad');
+      Object.assign(i, next);
+      // A flick up can begin and end between two frames too
+      if (jumps) Object.assign(tapsRef.current, { up: true, left: next.left, right: next.right });
+      const to = aimOf(next);
+      lit.value = to === null ? 0 : 1;
+      if (to !== null) aim.value = to;
+      const reach = to === null ? 0 : Math.min(d, padR * 0.6) / d;
+      knobX.value = dx * reach;
+      knobY.value = dy * reach;
     },
-    [home, inputRef, knobX, knobY, onTouch, padR]
+    [aim, home, inputRef, knobX, knobY, lit, onTouch, padR, tapsRef]
   );
 
   const letGo = useCallback(() => {
@@ -80,7 +81,8 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
     i.left = i.right = i.up = i.down = false;
     knobX.value = 0;
     knobY.value = 0;
-  }, [inputRef, knobX, knobY]);
+    lit.value = 0;
+  }, [inputRef, knobX, knobY, lit]);
 
   useEffect(letGo, [letGo, home]);
 
@@ -178,6 +180,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
   );
 
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { translateY: knobY.value }] }));
+  const aimStyle = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ rotate: `${aim.value}deg` }] }));
   const knob = padR * 0.78;
   const pauseTop = Math.max(insets.top, 0) + 62 * k;
 
@@ -194,16 +197,18 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       <View testID="buttons" style={[styles.zone, { right: 0, width: width * 0.45, top: height * 0.3 }]} onTouchStart={pressStart} onTouchMove={press} onTouchEnd={release} onTouchCancel={release} />
 
       <View pointerEvents="none" testID="pad-ring" style={[styles.pad, { left: home.x - padR, top: home.y - padR, width: padR * 2, height: padR * 2, borderRadius: padR }]}>
-        {(['▲', '▼', '◀', '▶'] as const).map((a, i) => (
-          <Txt
-            key={a}
-            size={12 * k}
-            color="rgba(255,255,255,0.75)"
-            style={[styles.arrow, i === 0 && { top: 5 }, i === 1 && { bottom: 5 }, i === 2 && { left: 8 }, i === 3 && { right: 8 }]}
-          >
-            {a}
-          </Txt>
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+          <View key={deg} style={[styles.spoke, { transform: [{ rotate: `${deg}deg` }] }]}>
+            <Txt size={(deg % 90 ? 9 : 12) * k} color={`rgba(255,255,255,${deg % 90 ? 0.5 : 0.75})`}>
+              ▶
+            </Txt>
+          </View>
         ))}
+        <Animated.View style={[styles.spoke, aimStyle]}>
+          <Txt size={14 * k} color={C.gold}>
+            ▶
+          </Txt>
+        </Animated.View>
         <Animated.View style={[styles.knob, { width: knob, height: knob, borderRadius: knob / 2 }, knobStyle]} />
       </View>
 
@@ -248,7 +253,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  arrow: { position: 'absolute' },
+  spoke: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, paddingRight: 7, alignItems: 'flex-end', justifyContent: 'center' },
   knob: { backgroundColor: 'rgba(255, 255, 255, 0.3)', borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.55)' },
   btn: { position: 'absolute', borderWidth: 3, borderColor: 'rgba(255, 255, 255, 0.6)', alignItems: 'center', justifyContent: 'center' },
   ready: { borderColor: C.cream, borderWidth: 4 },

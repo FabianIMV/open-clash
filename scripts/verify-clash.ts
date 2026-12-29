@@ -34,6 +34,7 @@ import { artOf, AwakenedFxJob, PHASE_TWO_ONLY } from '../src/game/sprites/phaseT
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
+import { steerStick, type Dirs } from '../src/controls/stick';
 import { BOSS_HINTS, CHAPTERS, fighterIndex, isUnlocked, stageIndex } from '../src/game/story';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
@@ -545,6 +546,17 @@ check(
   'First language comes from the phone',
   langFromLocales([() => ['es-CL', 'en']]) === 'es' && langFromLocales([() => 'en-US']) === 'en' && langFromLocales([() => { throw new Error('no'); }, () => 'es_MX']) === 'es' && langFromLocales([]) === 'en'
 );
+
+// The pad: eight zones, none of them hard to find, that hold on to the thumb
+{
+  const none: Dirs = { left: false, right: false, up: false, down: false };
+  const name = (d: Dirs) => `${d.up ? 'up' : d.down ? 'down' : ''}${d.left ? 'left' : d.right ? 'right' : ''}`;
+  const at = (deg: number, was = none, r = 40) => steerStick(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r, was);
+  const size: Record<string, number> = {};
+  for (let deg = 0; deg < 360; deg++) size[name(at(deg + 0.5))] = (size[name(at(deg + 0.5))] ?? 0) + 1;
+  check(`The pad has 8 directions of a similar size (${Object.entries(size).map(([n, s]) => `${n} ${s}°`).join(', ')})`, Object.keys(size).length === 8 && Object.values(size).every((s) => s >= 40 && s <= 52));
+  check('A shaking thumb keeps its diagonal, and the center is quiet', name(at(-22, at(-45))) === 'upright' && name(at(-22)) === 'right' && name(at(-72, at(-45))) === 'upright' && name(at(-72)) === 'up' && name(at(-45, none, 8)) === '');
+}
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
 if (failed > 0) process.exit(1);

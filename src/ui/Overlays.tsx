@@ -66,6 +66,8 @@ export interface MatchResult {
   arcadeDone: boolean;
   /** Bosses that can be played from now on. */
   unlocked: number[];
+  /** The phone has confirmed that the progress is saved. */
+  saved?: boolean;
 }
 
 interface ResultProps {
@@ -103,6 +105,11 @@ export const ResultPanel: React.FC<ResultProps> = ({ result: r, onNext, onRematc
           <Txt size={8} color={C.soft}>
             {r.mode === 'survival' ? `${tr('WIN STREAK')}: ${r.streak}` : `${tr('SCORE')}: ${r.score}`}
           </Txt>
+          {r.saved && r.won && r.mode === 'story' && (
+            <Txt size={8} color={C.green}>
+              {tr('PROGRESS SAVED')}
+            </Txt>
+          )}
           {r.record && (
             <Txt size={8} color={C.green}>
               {tr('NEW RECORD!')}

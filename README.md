@@ -1,4 +1,4 @@
-# Open Clash (`v3.0.0`)
+# Open Clash (`v3.1.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -55,7 +55,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Combat System & Controls
 
-- **Pad** (always in the same place): move, jump (`▲`), crouch (`▼`), double-tap to dash. **Hold away from the rival to block**; down-back blocks low attacks, standing blocks air attacks.
+- **Pad** (always in the same place): eight directions of the same size. Move, jump (`▲`), crouch (`▼`), double-tap to dash. The diagonals jump forwards or backwards, even if the side comes a moment after `▲`. **Hold away from the rival to block**; down-back blocks low attacks, standing blocks air attacks.
 - **`A` (Light)**: fast jab that chains up to three times and cancels into everything. `▼`+`A` hits low.
 - **`B` (Heavy)**: big damage, cancels into specials. `▼`+`B` sweeps the rival to the floor.
 - **`◀`/`▶` + `B` up close**: **throw**, which beats blocking. Press `B` to escape one.

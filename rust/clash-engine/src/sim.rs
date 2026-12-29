@@ -13,6 +13,9 @@ const THROW_REACH: f32 = 66.0;
 const THROW_GRAB: u16 = 4;
 const THROW_TECH: u16 = 11;
 const THROW_RELEASE: u16 = 18;
+/// A jump takes its direction while it rises faster than this part of its first
+/// speed: around ten frames, what a thumb takes to roll from one to the other.
+const JUMP_AIM: f32 = 0.5;
 /// Frames a mirror of Oriel stands.
 const MIRROR_LIFE: u16 = 120;
 /// Health of a story boss, in percent.
@@ -623,6 +626,10 @@ impl MatchWorld {
             // Subtle air control
             let top = speed * 1.15;
             f.vx = (f.vx + move_dir as f32 * 0.18).clamp(-top, top);
+            // Up and then a side, a moment later, is a diagonal jump too
+            if move_dir != 0 && f.vy < spec.jump_vy * JUMP_AIM {
+                f.vx = move_dir as f32 * speed * 0.95;
+            }
             f.action = Action::Jump;
             if f.buf[B_UP] > 0 && !f.air_jump && f.awakened_as(FighterKind::Kairo) {
                 // Storm Heart: the wind carries him up once more

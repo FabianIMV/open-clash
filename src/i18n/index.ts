@@ -124,6 +124,7 @@ export const ES: Record<string, string> = {
   'STAND': 'DE PIE',
   'CROUCH': 'AGACHADO',
   'JUMP': 'SALTA',
+  'PROGRESS SAVED': 'PROGRESO GUARDADO',
   'GUARD': 'CUBRE',
   'CPU': 'CPU',
   'CONTINUE': 'CONTINUAR',

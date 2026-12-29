@@ -44,10 +44,14 @@ export async function loadProgress(): Promise<SaveProgress> {
   }
 }
 
-export async function saveProgress(prog: SaveProgress): Promise<void> {
+/** Answers whether it was really saved. */
+export async function saveProgress(prog: SaveProgress): Promise<boolean> {
   try {
     await AsyncStorage.setItem(PROGRESS_KEY, JSON.stringify(prog));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** `phoneLanguage` is only asked on the very first start (nothing saved yet). */
