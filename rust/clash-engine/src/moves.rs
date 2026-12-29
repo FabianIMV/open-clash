@@ -76,6 +76,8 @@ fn rush(kind: FighterKind) -> (u16, u16, u16) {
         FighterKind::Kairo => (5, 10, 6),
         FighterKind::Vesper => (4, 9, 7),
         FighterKind::Rumbo => (5, 8, 6),
+        FighterKind::Niva => (5, 9, 6),
+        FighterKind::Nadir => (4, 10, 8),
         _ => (3, 10, 9),
     }
 }
@@ -106,11 +108,15 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             FighterKind::Solis => 34,
             FighterKind::Umbra => 34,
             FighterKind::Rumbo => 46,
+            FighterKind::Niva => 38,
+            FighterKind::Tambo => 42,
+            FighterKind::Oriel => 32,
+            FighterKind::Nadir => 38,
         },
         Action::Super => {
             if kind.spec().super_projectile {
                 44
-            } else if kind == FighterKind::Bram {
+            } else if matches!(kind, FighterKind::Bram | FighterKind::Tambo) {
                 52
             } else {
                 let (n, start, gap) = rush(kind);
@@ -301,14 +307,29 @@ fn skill_hit(kind: FighterKind, af: u16) -> Option<Hit> {
             launch: true,
             ..BLOW
         },
-        // Sun Pillar and Gravity Well are projectiles
-        FighterKind::Solis | FighterKind::Umbra => return None,
+        // Quake Step: the ground shakes on both sides, block it low or jump
+        FighterKind::Tambo => Hit {
+            from: 18,
+            to: 22,
+            dmg: 116,
+            reach: 98.0,
+            back: 98.0,
+            top: 24.0,
+            bottom: 0.0,
+            knock_x: 3.0,
+            knock_y: -8.0,
+            level: Level::Low,
+            launch: true,
+            ..BLOW
+        },
+        // The rest are projectiles
+        FighterKind::Solis | FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir => return None,
     })
 }
 
 fn super_hit(kind: FighterKind, af: u16) -> Option<Hit> {
     let spec = kind.spec();
-    if spec.super_projectile {
+    if spec.super_projectile || kind == FighterKind::Tambo {
         return None;
     }
     if kind == FighterKind::Bram {

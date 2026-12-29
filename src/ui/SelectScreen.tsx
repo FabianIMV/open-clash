@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
+import { BOSS_HINTS, isUnlocked } from '../game/story';
 import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
 
@@ -29,6 +30,7 @@ interface Props {
 
 /** Height of the strip of tiles: the canvas leaves this part free. */
 export const STRIP_H = 104;
+const GAP = 5;
 
 type Slot = 'p1' | 'p2' | 'stage';
 
@@ -65,15 +67,15 @@ const Info: React.FC<{ f: FighterMeta }> = ({ f }) => (
 export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, picks, onPick, onBack, onStart }) => {
   const [slot, setSlot] = useState<Slot>('p1');
   const pickRival = mode === 'versus' || mode === 'training';
-  const locked = (f: FighterMeta) => Boolean(f.boss) && !progress.umbraUnlocked && mode !== 'training';
-  const [hint, setHint] = useState(false);
+  const locked = (f: FighterMeta) => !isUnlocked(f, progress) && mode !== 'training';
+  const [hint, setHint] = useState('');
   const side = Math.max(insets.left, insets.right, 12);
-  const tile = Math.min(58, (width - side * 2 - 7 * 7) / 8);
+  const tile = Math.min(58, (width - side * 2 - FIGHTERS.length * GAP) / (FIGHTERS.length + 1) - 6);
 
   const choose = (i: number) => {
     if (slot === 'stage') return onPick({ ...picks, stage: i }, 'stage');
-    if (slot === 'p1' && locked(FIGHTERS[i])) return setHint(true);
-    setHint(false);
+    if (slot === 'p1' && locked(FIGHTERS[i])) return setHint(BOSS_HINTS[FIGHTERS[i].id] ?? '');
+    setHint('');
     onPick({ ...picks, [slot]: i }, slot);
   };
   const random = () => {
@@ -121,13 +123,13 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
             ))
           ) : (
             <Txt size={8} color={hint ? C.red : C.cream}>
-              {hint ? tr('Clear the arcade to play as Umbra') : tr('SELECT FIGHTER')}
+              {hint ? tr(hint) : tr('SELECT FIGHTER')}
             </Txt>
           )}
         </View>
-        {pickRival && hint && (
+        {pickRival && hint !== '' && (
           <Txt size={7} color={C.red} style={{ textAlign: 'center' }}>
-            {tr('Clear the arcade to play as Umbra')}
+            {tr(hint)}
           </Txt>
         )}
         {slot === 'stage' ? (
@@ -194,7 +196,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, height: 22, marginBottom: 5 },
   tab: { flexDirection: 'row', gap: 7, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: '#262a55' },
   tabOn: { backgroundColor: C.gold },
-  tiles: { flexDirection: 'row', justifyContent: 'center', gap: 7, flexGrow: 1 },
+  tiles: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: GAP, flexGrow: 1 },
   tile: { borderWidth: 3, borderRadius: 4, overflow: 'hidden', backgroundColor: C.ink },
   tileOn: { transform: [{ translateY: -4 }] },
   lock: { alignItems: 'center', justifyContent: 'center' },

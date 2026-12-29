@@ -48,6 +48,22 @@ export const COLORS: Record<FighterId, [Colors, Colors]> = {
     { skin: '#f2c08c', hair: '#5a3820', primary: '#38b2a4', secondary: '#f2b33d', accent: '#ff7051', metal: '#c9d3df', boot: '#6b4326', glow: '#8be9ff' },
     { skin: '#b67a4e', hair: '#2c2230', primary: '#e0527a', secondary: '#6aa7ff', accent: '#ffe066', metal: '#e8d7a0', boot: '#3c4a6b', glow: '#ffd1f0' },
   ],
+  niva: [
+    { skin: '#f4cdb6', hair: '#e4f2ff', primary: '#24458f', secondary: '#f4f9ff', accent: '#ff6f91', metal: '#a5e4f7', boot: '#35589f', glow: '#a9f0ff' },
+    { skin: '#a86f52', hair: '#3b2350', primary: '#8c2f5a', secondary: '#ffeef4', accent: '#5ad1ff', metal: '#d3e9ff', boot: '#5d2148', glow: '#ffd7ec' },
+  ],
+  tambo: [
+    { skin: '#8f5736', hair: '#33201f', primary: '#2f9455', secondary: '#f4c53a', accent: '#ff5a34', metal: '#f1dcb0', boot: '#5b3520', glow: '#fff27a' },
+    { skin: '#d79a6c', hair: '#c9452e', primary: '#5b48b8', secondary: '#ff9f43', accent: '#38d6c0', metal: '#fbe9cf', boot: '#3a2c55', glow: '#c2fff2' },
+  ],
+  oriel: [
+    { skin: '#e9d9ee', hair: '#3a1a4a', primary: '#c9d2ee', secondary: '#6a357c', accent: '#22c7b8', metal: '#f2f6ff', boot: '#7d4a90', glow: '#d2fff8' },
+    { skin: '#cfe0d6', hair: '#7a1c30', primary: '#f0d9a8', secondary: '#26544a', accent: '#ff5f7a', metal: '#fff6df', boot: '#356b5f', glow: '#ffe3c2' },
+  ],
+  nadir: [
+    { skin: '#3a3478', hair: '#ff8a3a', primary: '#2b2460', secondary: '#4a3d9e', accent: '#ffb545', metal: '#8d97ea', boot: '#211b4c', glow: '#ffdf9e' },
+    { skin: '#5a2340', hair: '#58f0d0', primary: '#431632', secondary: '#7c2c58', accent: '#4fe8c8', metal: '#e08fb8', boot: '#32102a', glow: '#c9fff0' },
+  ],
 };
 
 interface Kit {
@@ -366,6 +382,224 @@ function kitOf(id: FighterId, c: Colors): Kit {
             p.ball(along(b.handF, a, 6 * z), 3.4 * z, [OUTLINE, hex('#1a0f33'), hex('#1a0f33')]);
             p.end();
           }
+        },
+      };
+    case 'niva':
+      return {
+        body: { ...BODY, legs: [11, 11], legR: [3.3, 2.6, 2.1], armR: [2.3, 2, 1.8], waist: 3.7, chest: 5.4, shoulder: 3.8 },
+        upper: pri,
+        fore: sec,
+        hand: skin,
+        handR: 2.1,
+        thigh: ramp('#3b4f8a'),
+        shin: ramp('#3b4f8a'),
+        boot,
+        bootR: 2.2,
+        // Navy jacket with white fur down the front, tied in pink
+        trunk: (u, v) => (u < 0.16 ? acc : u > 0.84 ? sec : v > 0.16 && v < 0.42 ? sec : pri),
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          p.ribbon([b.hip[0] - 3 * z, b.hip[1] - 2 * z], [pose.wind[0] * 0.9, pose.wind[1] - 1], z, 20, 1.6, acc, ph);
+          p.end();
+          p.ribbon([b.hip[0] - 3 * z, b.hip[1] - 1 * z], [pose.wind[0] * 0.75, pose.wind[1] - 5], z, 15, 1.5, dark(acc), ph + 2);
+          p.end();
+        },
+        over: (p, b) => {
+          const z = b.zoom;
+          // Short skirt with a fur hem, and a blade under each boot
+          skirt(p, b, 0.46, 4.4, pri);
+          p.limb(lerp(b.hipF, b.kneeF, 0.46), lerp(b.hipN, b.kneeN, 0.46), 1.7 * z, 1.7 * z, sec);
+          p.end();
+          for (const [k, f] of [[b.kneeF, b.footF], [b.kneeN, b.footN]] as Array<[Pt, Pt]>) {
+            const d = Math.hypot(f[0] - k[0], f[1] - k[1]) || 1;
+            const [ux, uy] = [(f[0] - k[0]) / d, (f[1] - k[1]) / d];
+            const at: Pt = [f[0] + ux * 2.6 * z, f[1] + uy * 2.6 * z];
+            p.limb([at[0] - uy * -4 * z, at[1] + ux * -4 * z], [at[0] + uy * 7 * z, at[1] - ux * 7 * z], 0.9 * z, 0.4 * z, metal);
+            p.limb(lerp(k, f, 0.42), lerp(k, f, 0.5), 2.9 * z, 2.9 * z, sec);
+          }
+          p.end();
+          p.limb([b.neck[0] - 3.4 * z, b.neck[1] + 0.8 * z], [b.neck[0] + 3.4 * z, b.neck[1] + 1.4 * z], 2.2 * z, 2 * z, sec);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          if (pose.prop !== 'ice') return;
+          const z = b.zoom;
+          for (let i = 0; i < 6; i++) p.limb(b.handN, along(b.handN, i * 60 + 12, 6 * z), 1.2 * z, 0.5 * z, glow);
+          p.end(hex(c.metal));
+        },
+      };
+    case 'tambo':
+      return {
+        body: { legs: [9.5, 10], arms: [8.5, 8], legR: [4.4, 3.7, 3], armR: [3.7, 3.1, 2.7], torso: 13.5, waist: 6.2, chest: 8, shoulder: 5.8 },
+        upper: skin,
+        fore: skin,
+        hand: skin,
+        handR: 2.8,
+        thigh: pri,
+        shin: sec,
+        boot,
+        bootR: 2.6,
+        // Bare chest under an open vest
+        trunk: (u, v) => (u < 0.16 ? acc : v > -0.12 && v < 0.62 ? skin : Math.floor(u * 9) % 3 === 0 ? sec : pri),
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // The great drum on his back
+          const at: Pt = [b.neck[0] - 8 * z, b.neck[1] + 4 * z];
+          p.ball(at, 9.6 * z, acc);
+          p.ball([at[0] - 0.6 * z, at[1]], 7.8 * z, metal);
+          p.end();
+          for (let i = 0; i < 3; i++) p.limb(along(at, ph * 3 + i * 120, 1 * z), along(at, ph * 3 + i * 120 + 50, 5.4 * z), 1.3 * z, 0.5 * z, acc);
+          p.end();
+          p.ribbon([b.hip[0] - 4 * z, b.hip[1] - 1 * z], [pose.wind[0] * 0.6, -6], z, 12, 2.2, sec, ph);
+          p.end();
+        },
+        over: (p, b) => {
+          const z = b.zoom;
+          skirt(p, b, 0.34, 5, pri);
+          // Small drum at the waist, and a string of beads
+          p.limb([b.hip[0] + 2 * z, b.hip[1] - 0.6 * z], [b.hip[0] + 7 * z, b.hip[1] - 0.2 * z], 4.2 * z, 4.2 * z, acc);
+          p.ball([b.hip[0] + 7.6 * z, b.hip[1]], 3.4 * z, metal);
+          p.end();
+          for (let i = 0; i < 6; i++) p.ball([b.neck[0] + (i - 2.2) * 1.9 * z, b.neck[1] + (3 + Math.sin((i / 5) * Math.PI) * 3) * z], 1.1 * z, i % 2 ? sec : acc);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          const a = b.turn(pose.weapon);
+          for (const [hand, deg] of [[b.handF, a - 14], [b.handN, a]] as Array<[Pt, number]>) {
+            p.limb(along(hand, deg, -3 * z), along(hand, deg, 13 * z), 1.2 * z, 1.5 * z, ramp('#a8713c'));
+            p.end();
+            p.ball(along(hand, deg, 14.5 * z), (pose.prop === 'storm' ? 4 : 2.9) * z, pose.prop === 'storm' ? glow : acc);
+            p.end(pose.prop === 'storm' ? hex(c.accent) : undefined);
+          }
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          p.limb(lerp(b.elbowN, b.handN, 0.55), lerp(b.elbowN, b.handN, 0.75), 3.3 * z, 3.3 * z, sec);
+          p.end();
+        },
+      };
+    case 'oriel':
+      return {
+        body: { legs: [11.5, 12], arms: [8.5, 8.5], legR: [3.4, 2.7, 2.1], armR: [2.3, 2, 1.8], torso: 14, waist: 3.7, chest: 5.8, shoulder: 4.2 },
+        upper: sec,
+        fore: metal,
+        hand: skin,
+        handR: 2.1,
+        thigh: sec,
+        shin: sec,
+        boot,
+        bootR: 2.2,
+        // Every facet of the dress gives back another light
+        trunk: (u, v) => {
+          if (u < 0.12) return acc;
+          const k = (Math.floor((u + v * 0.35) * 6) + Math.floor((v - u * 0.4 + 2) * 3)) % 4;
+          return k === 0 ? sec : k === 1 ? metal : k === 2 ? glow : pri;
+        },
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // Shards that float behind her
+          const at: Pt = [b.neck[0] - 5 * z, b.neck[1] - 1 * z];
+          for (const [deg, far, long] of [[118, 15, 9], [146, 15, 11], [174, 15, 10], [202, 14, 8], [228, 13, 6]]) {
+            const s = along(at, deg + Math.sin(ph + deg) * 3, far * z);
+            const tip = along(s, deg, long * z);
+            const low = along(s, deg + 180, long * 0.5 * z);
+            p.limb(s, tip, 2.4 * z, 0.4 * z, deg % 3 ? pri : glow);
+            p.limb(s, low, 2.4 * z, 0.4 * z, metal);
+            p.end();
+          }
+          p.ribbon([b.neck[0] - 4 * z, b.neck[1] - 5 * z], [pose.wind[0] * 0.55, pose.wind[1] - 5], z, 19, 3, hair, ph);
+          p.end();
+        },
+        over: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // A long skirt of glass, open in front
+          const low = lerp(b.kneeF, b.footF, 0.55);
+          const back: Pt = [Math.min(b.hip[0] - 7 * z, low[0] - 2 * z) - pose.wind[0] * 0.35 * z, b.hip[1] + 17 * z + Math.sin(ph) * z];
+          for (const [k, w] of [[0, sec], [1, metal], [2, pri]] as Array<[number, Ramp]>) {
+            const to: Pt = [back[0] + k * 4.2 * z, back[1] - k * 1.4 * z];
+            p.limb([b.hip[0] - (1.6 - k * 0.9) * z, b.hip[1]], to, 3.4 * z, 3.6 * z, w);
+            p.end();
+          }
+          skirt(p, b, 0.62, 3.9, pri);
+          p.limb([b.hip[0] - 4 * z, b.hip[1] - 1.4 * z], [b.hip[0] + 4.4 * z, b.hip[1] - 1.4 * z], 1.3 * z, 1.3 * z, acc);
+          p.end();
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          p.limb([b.shoulderN[0] - 3 * z, b.shoulderN[1] - 3 * z], [b.shoulderN[0] + 1 * z, b.shoulderN[1] + 1 * z], 0.6 * z, 3 * z, metal);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          if (pose.prop !== 'shard') return;
+          const a = b.turn(pose.weapon);
+          for (const [hand, long] of [[b.handF, 10], [b.handN, 15]] as Array<[Pt, number]>) {
+            p.limb(along(hand, a, 2 * z), along(hand, a, 7 * z), 0.6 * z, 2.6 * z, metal);
+            p.limb(along(hand, a, 7 * z), along(hand, a, long * z), 2.6 * z, 0.4 * z, glow);
+            p.end(hex(c.accent));
+          }
+        },
+      };
+    case 'nadir':
+      return {
+        body: { legs: [11.5, 12], arms: [10.5, 10], legR: [4.7, 3.9, 3.2], armR: [4, 3.5, 3.7], torso: 16.5, waist: 5.6, chest: 10, shoulder: 7.4 },
+        upper: sec,
+        fore: pri,
+        hand: skin,
+        handR: 3.7,
+        thigh: pri,
+        shin: sec,
+        boot,
+        bootR: 3.1,
+        // A sky with its stars, and a dying sun where the heart would be
+        trunk: (u, v) => {
+          const d = Math.hypot((u - 0.62) * 1.9, v - 0.16);
+          if (d < 0.17) return glow;
+          if (d < 0.32) return acc;
+          if (d < 0.4) return hair;
+          const star = Math.floor(u * 11) * 7 + Math.floor((v + 1) * 6) * 13;
+          return star % 17 === 0 ? glow : Math.abs(v + u * 0.6 - 0.1) < 0.1 ? metal : u > 0.45 ? sec : pri;
+        },
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // The night follows him, burning at the edge
+          for (const [k, len] of [[3, 24], [2, 29], [1, 31], [0, 27]]) {
+            const at: Pt = [b.neck[0] - (2 + k) * z, b.neck[1] + (1 + k * 2) * z];
+            const wind: Pt = [pose.wind[0] * (0.95 - k * 0.2) - 1, pose.wind[1] - 1 - k * 5];
+            p.ribbon(at, wind, z, len + 4, 3.4, hair, ph + k);
+            p.ribbon(at, wind, z, len, 4.6, k % 2 ? sec : pri, ph + k);
+            p.end();
+          }
+        },
+        over: (p, b) => {
+          const z = b.zoom;
+          skirt(p, b, 0.36, 5.2, sec);
+          p.limb([b.shoulderF[0], b.shoulderF[1] + 1 * z], [b.shoulderF[0] + 2 * z, b.shoulderF[1] - 6 * z], 3.8 * z, 0.6 * z, dark(metal));
+          p.end();
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          // A crescent on the shoulder, and claws of light
+          p.ball([b.shoulderN[0] - 1 * z, b.shoulderN[1] + 0.4 * z], 4.8 * z, metal);
+          p.limb([b.shoulderN[0] - 4 * z, b.shoulderN[1] - 1 * z], [b.shoulderN[0] - 6 * z, b.shoulderN[1] - 9 * z], 2.6 * z, 0.4 * z, metal);
+          p.end();
+          const h = b.handN;
+          const a = Math.atan2(-(h[1] - b.elbowN[1]), h[0] - b.elbowN[0]) / RAD;
+          for (const s of [-30, 0, 30]) p.limb(along(h, a + s, 2.4 * z), along(h, a + s * 0.6, 7.6 * z), 1.2 * z, 0.4 * z, acc);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          const a = Math.atan2(-(b.handF[1] - b.elbowF[1]), b.handF[0] - b.elbowF[0]) / RAD;
+          for (const s of [-28, 0, 28]) p.limb(along(b.handF, a + s, 2 * z), along(b.handF, a + s * 0.6, 7 * z), 1.1 * z, 0.4 * z, acc);
+          p.end();
+          if (pose.prop !== 'sun') return;
+          const at = along(b.handN, a, 4 * z);
+          p.ball(at, 7 * z, hair);
+          p.ball(at, 5.4 * z, acc);
+          p.ball(at, 3 * z, glow);
+          p.end();
         },
       };
     default:

@@ -7,3 +7,4 @@ export declare function ce_snapshot(handle: number): number;
 export declare function ce_step(handle: number, p1Bits: number, p2Bits: number): number;
 export declare function ce_set_hp(handle: number, hp: number): void;
 export declare function ce_set_dummy(handle: number, dummy: number): void;
+export declare function ce_set_boss(handle: number): void;

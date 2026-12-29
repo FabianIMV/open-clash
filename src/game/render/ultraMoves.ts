@@ -16,7 +16,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** As in `ultra.rs`: frame of the first blow, frames between them and how many. */
 const FIRST = 12;
-const RUSH: Partial<Record<FighterId, [gap: number, blows: number]>> = { kairo: [6, 8], vesper: [7, 7], rumbo: [6, 7] };
+const RUSH: Partial<Record<FighterId, [gap: number, blows: number]>> = { kairo: [6, 8], vesper: [7, 7], rumbo: [6, 7], nadir: [8, 6] };
 /** What is as wide as this is the last one that falls. */
 const LAST_FALL = 92;
 
@@ -57,6 +57,20 @@ export function drawUltra(c: SkCanvas, m: MatchView, f: FighterView): void {
         const [dx, dy] = [Math.cos(b), Math.sin(b) * 0.7];
         poly(c, [x - dx * 700, y - dy * 700, x - dy * w, y + dx * w, x + dx * 700, y + dy * 700, x + dy * w, y - dx * w], last ? '#ffffff' : tones[1 + (n % 2)], 1 - k);
       }
+    } else if (f.kind === 'nadir') {
+      // Hands made of night close on the rival, one from each side
+      const near = clamp(age / 4, 0, 1);
+      const side = n % 2 ? 1 : -1;
+      const lift = last ? -170 * (1 - near) : (hash2(n, 1, 3) - 0.5) * 50;
+      c.save();
+      c.translate(x + side * (last ? 0 : 190 * (1 - near) + 22), y + lift);
+      c.rotate(last ? 180 : side * -80, 0, 0); // The fingers go first
+      fx(c, f, 'ultra', t / 6, 0, 0, last ? 2 : 1.05, 1 - Math.max(0, k - 0.5) * 2, side > 0);
+      c.restore();
+      if (last && age > 3) {
+        fx(c, f, 'crest', t / 2, x, y, 1 + k * 1.6, 1 - k, false);
+        fx(c, f, 'star', t / 3, x, GROUND_Y + 4, 1.4, 1 - k, false);
+      }
     } else {
       // Out of one door, into the next
       const open = clamp(Math.min(age / 3, (life - age) / 4), 0, 1);
@@ -90,8 +104,14 @@ export function drawUltraShotBack(c: SkCanvas, p: ProjectileView, f: FighterView
   oval(c, p.x, GROUND_Y + 2, 70 * open, 10 * open, tones[2], 0.7);
   oval(c, p.x, GROUND_Y + 2, 54 * open, 7 * open, tones[4], 0.95);
   if (f.kind === 'cora') for (let n = 0; n < 3; n++) fx(c, f, 'whirl', t / 2 + n, p.x, GROUND_Y - 16 - n * 44, 1.05 * open, 0.55, n === 1);
-  else fx(c, f, 'crest', t / 3, p.x, GROUND_Y - 84, 1.5 * open, 0.55, false);
+  else if (f.kind === 'oriel') {
+    // The mirrors of the back of the gallery
+    for (const s of [-1, 0, 1]) fx(c, f, 'ultra', crack(p), p.x + s * 62, GROUND_Y - 2 - Math.abs(s) * 6, 0.62 * open, 0.95, false, 0.5 * open);
+  } else fx(c, f, 'crest', t / 3, p.x, GROUND_Y - 84, 1.5 * open, 0.55, false);
 }
+
+/** How broken the mirrors of Oriel are, from 0 to 3. */
+const crack = (p: ProjectileView) => (p.age < p.delay ? 0 : clamp(1 + Math.floor((p.age - p.delay) / 14), 0, 3));
 
 /** What falls and what traps. False: it is not from an Ultra. */
 export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
@@ -116,6 +136,11 @@ export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
     if (f.kind === 'bram') {
       for (const s of [-1, 1]) fx(c, f, 'geyser', t / 3 + s, p.x + s * (20 + after * 2.4) * big, GROUND_Y + 4, 0.62 * big * (1 - k), 1, s < 0);
       fx(c, f, 'ultra', t / 3, p.x, GROUND_Y + 4, 0.95 * big, 1 - Math.max(0, k - 0.6) * 2.5, false);
+    } else if (f.kind === 'niva') {
+      // The glacier breaks, and leaves ice standing
+      for (const s of [-1, 1]) fx(c, f, 'spire', s + 1, p.x + s * (18 + after * 1.4) * big, GROUND_Y + 4, 0.55 * big * clamp(after / 3, 0.2, 1), 1 - k, s < 0);
+      fx(c, f, 'ultra', t / 3, p.x, GROUND_Y + 14, 0.95 * big, 1 - Math.max(0, k - 0.4) * 1.7, false);
+      fx(c, f, 'flake', t / 3, p.x, GROUND_Y - 40 * big, (0.6 + k) * big, 1 - k, false);
     } else {
       fx(c, f, 'beam', t / 3, p.x, GROUND_Y + 4, 0.95 * big, 1 - k * 0.6, false, 0.95 * big * (1 - k));
       fx(c, f, 'nova', t / 3, p.x, GROUND_Y - 34 * big, (0.7 + k * 0.8) * big, 1 - k, false);
@@ -138,8 +163,30 @@ export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
     }
     return true;
   }
-  // The hourglass comes down, runs out and breaks
   const whole = p.life > 9;
+  if (f.kind === 'tambo' && whole) {
+    // Two drums close on the rival; every hit moves their skins
+    const beat = wait ? 0 : [3, 3, 2, 2, 1, 1, 0, 0, 0, 0][after % 10];
+    const push = wait ? 0 : beat * 3;
+    for (const s of [-1, 1]) fx(c, f, 'ultra', beat, p.x + s * (62 + (1 - open) * 190 - push), GROUND_Y - 62, 0.94, 1, s > 0, 0.42);
+    if (!wait) for (const s of [-1, 1]) fx(c, f, 'boom', after / 2, p.x + s * (34 - (after % 10) * 3), GROUND_Y - 56, 0.8, 1 - (after % 10) / 10, s > 0);
+    if (!wait && after % 10 < 4) fx(c, f, 'bolt', t, p.x, GROUND_Y + 4, 1, 0.9, after % 20 < 10);
+    return true;
+  }
+  if (f.kind === 'oriel' && whole) {
+    // Two mirrors turn around the rival, and light goes from one to the other
+    for (const s of [-1, 1]) {
+      const turn = 0.42 + 0.5 * Math.abs(Math.sin(t * 0.05 + (s > 0 ? 1.5 : 0)));
+      fx(c, f, 'ultra', crack(p), p.x + s * (70 + (1 - open) * 120), GROUND_Y + 8, 0.92, open, s > 0, 0.92 * turn);
+    }
+    for (let n = 0; n < 5 && !wait; n++) {
+      const y = GROUND_Y - 24 - n * 26;
+      const y2 = y + Math.sin(t * 0.4 + n * 2) * 30;
+      poly(c, [p.x - 62, y - 3, p.x + 62, y2 - 1, p.x + 62, y2 + 1, p.x - 62, y + 3], n % 2 ? tones[2] : '#ffffff', 0.55 + 0.45 * Math.sin(t * 0.9 + n * 3));
+    }
+    return true;
+  }
+  // The hourglass comes down, runs out and breaks. So do drums and mirrors
   const sand = wait ? 0 : clamp(1 + Math.floor(after / 14), 0, 3);
   if (whole) fx(c, f, 'ultra', sand, p.x, GROUND_Y + 6 - (1 - open) * 260, 0.98, 1, false);
   else {

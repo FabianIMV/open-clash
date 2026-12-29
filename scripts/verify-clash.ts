@@ -1,10 +1,11 @@
 // ============================================================================
 // End-to-end verification suite for Open Clash:
-//   - Compiled Rust/wasm2js fighting engine across all 7 fighters & 7 worlds
+//   - Compiled Rust/wasm2js fighting engine across all 11 fighters & 11 worlds
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
-//   - 10 chiptune tracks & 32 SFX WAV synthesis
+//   - The story: its chapters, its bosses and what they unlock
+//   - 15 chiptune tracks & 32 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
@@ -33,6 +34,7 @@ import { artOf, AwakenedFxJob, PHASE_TWO_ONLY } from '../src/game/sprites/phaseT
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
+import { BOSS_HINTS, CHAPTERS, fighterIndex, isUnlocked, stageIndex } from '../src/game/story';
 import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
@@ -229,8 +231,8 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // Projectile specials (Vesper, Solis, Umbra, Rumbo)
-  for (const idx of [2, 4, 5, 6]) {
+  // Projectile specials (Vesper, Solis, Umbra, Rumbo, Tambo, Oriel)
+  for (const idx of [2, 4, 5, 6, 8, 9]) {
     const h = clashEngine.create(idx, 1, idx, 1, 1);
     let v = skipIntro(h);
     v = clashEngine.step(h, inp({ special: true }), 0);
@@ -356,6 +358,30 @@ console.log('\n2. Core Fighting Mechanics');
     clashEngine.destroy(h);
   }
   check('Phase 2 comes with Z again, and brings an Ultra (down + star)', wrong.length === 0, wrong.join(', '));
+}
+
+{
+  // The story: every chapter can be played, and its bosses are tougher
+  const wrong: string[] = [];
+  CHAPTERS.forEach((c, i) => {
+    const [a, b, st] = [fighterIndex(c.hero), fighterIndex(c.rival), stageIndex(c.stage)];
+    if (a < 0 || b < 0 || st < 0) return void wrong.push(`${i + 1}: ${c.hero}, ${c.rival}, ${c.stage}`);
+    if (!c.before.length || !c.after.length) wrong.push(`${i + 1} says nothing`);
+    const h = clashEngine.create(a, b, st, 0, 1, Math.floor(i / 2));
+    const calm = clashEngine.snapshot(h).fighters[1];
+    if (c.boss) clashEngine.setBoss(h);
+    const v = skipIntro(h);
+    if (v.fighters[0].kind !== c.hero || v.fighters[1].kind !== c.rival || v.stage !== c.stage) wrong.push(`${i + 1} starts another match`);
+    if (c.boss && !(v.fighters[1].maxHp > calm.maxHp && v.fighters[1].spirit >= 100)) wrong.push(`${i + 1} has no boss`);
+    clashEngine.destroy(h);
+  });
+  check(`The ${CHAPTERS.length} chapters of the story start with their fighters and bosses`, wrong.length === 0, wrong.join(', '));
+  const open = (storyChapter: number, umbraUnlocked: boolean) =>
+    FIGHTERS.filter((f) => isUnlocked(f, { arcadeClears: {}, bestArcadeScore: 0, bestSurvivalStreak: 0, totalWins: 0, umbraUnlocked, storyChapter })).length;
+  check(
+    'Each boss is locked until it is beaten, and says how',
+    open(0, false) === FIGHTERS.filter((f) => !f.boss).length && open(0, true) === open(7, false) && open(7, true) === open(10, false) && open(CHAPTERS.length, true) === FIGHTERS.length && FIGHTERS.every((f) => !f.boss || BOSS_HINTS[f.id])
+  );
 }
 
 // 3. Sprites, effects & arenas
@@ -504,12 +530,14 @@ for (const file of files) {
 }
 const engineSrc = readFileSync('rust/clash-engine/src/sim.rs', 'utf8');
 for (const m of engineSrc.matchAll(/"([A-Z][A-Z0-9 .!-]{3,})"/g)) texts.add(m[1]);
-for (const notText of ['survival', 'versus', 'arcade', 'training']) texts.delete(notText); // Compared, not shown
+for (const c of CHAPTERS) for (const s of [c.title, c.synopsis, ...[...c.before, ...c.after].map((l) => l[1])]) texts.add(s);
+for (const s of Object.values(BOSS_HINTS)) texts.add(s);
+for (const notText of ['story', 'survival', 'versus', 'arcade', 'training']) texts.delete(notText); // Compared, not shown
 
 setLang('es');
 const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);
 const dynOk =
-  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2' && tr('LV 1') === 'NV 1';
+  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2' && tr('CHAPTER 10') === 'CAPÍTULO 10' && tr('NADIR UNLOCKED!') === '¡NADIR YA SE PUEDE ELEGIR!' && tr('LV 1') === 'NV 1';
 setLang('en');
 check(`All ${texts.size} texts translated to ES`, missingEs.length === 0, missingEs.join(' | '));
 check('Texts with numbers are translated', dynOk);

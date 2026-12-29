@@ -2,7 +2,7 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
-export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo';
+export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir';
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
@@ -10,9 +10,13 @@ export type StageId =
   | 'coral_harbor'
   | 'amber_observatory'
   | 'clockwork_sanctum'
-  | 'root_village';
+  | 'root_village'
+  | 'frozen_carillon'
+  | 'storm_festival'
+  | 'mirror_palace'
+  | 'edge_of_night';
 
-export type GameModeId = 'arcade' | 'versus' | 'survival' | 'training';
+export type GameModeId = 'story' | 'arcade' | 'versus' | 'survival' | 'training';
 export type Difficulty = 0 | 1 | 2;
 
 export type BgmTrackId =
@@ -25,6 +29,11 @@ export type BgmTrackId =
   | 'amber_observatory'
   | 'clockwork_sanctum'
   | 'root_village'
+  | 'frozen_carillon'
+  | 'storm_festival'
+  | 'mirror_palace'
+  | 'edge_of_night'
+  | 'story'
   | 'victory';
 
 export const ALL_BGM: BgmTrackId[] = [
@@ -37,6 +46,11 @@ export const ALL_BGM: BgmTrackId[] = [
   'amber_observatory',
   'clockwork_sanctum',
   'root_village',
+  'frozen_carillon',
+  'storm_festival',
+  'mirror_palace',
+  'edge_of_night',
+  'story',
   'victory',
 ];
 
@@ -172,7 +186,7 @@ export const FIGHTERS: FighterMeta[] = [
     specialName: 'Magma Slam',
     skillName: 'Anvil Charge',
     quote: 'Good steel. A little more heat and you will hold.',
-    ending: 'Bram melted the crown of Umbra and forged seven bells, one for each world.',
+    ending: 'Bram melted the crown of Umbra and forged a bell for every world.',
     superName: 'Volcano Quake',
     powerSuper: 'White Eruption',
     phaseTwoName: 'Volcano Heart',
@@ -296,6 +310,96 @@ export const FIGHTERS: FighterMeta[] = [
     speed: 4,
     reach: 3,
   },
+  {
+    index: 7,
+    id: 'niva',
+    name: 'NIVA',
+    title: 'Frost Dancer',
+    style: 'Agile Rushdown',
+    specialName: 'Axel Cut',
+    skillName: 'Ice Spires',
+    quote: 'You fell on the third step. Everybody does.',
+    ending: 'Niva thawed the last bell and danced to the first note it had given in a hundred winters.',
+    superName: 'Winter Waltz',
+    powerSuper: 'White Night Ballet',
+    phaseTwoName: 'Heart of Winter',
+    ultraName: 'Falling Glaciers',
+    powerName: 'First Snow',
+    powerPerk: 'Raises five spires of ice',
+    homeStage: 7,
+    accent: '#7fe0ff',
+    power: 3,
+    speed: 5,
+    reach: 4,
+  },
+  {
+    index: 8,
+    id: 'tambo',
+    name: 'TAMBO',
+    title: 'Thunder Drummer',
+    style: 'Heavy Zoner',
+    specialName: 'Boom Wave',
+    skillName: 'Quake Step',
+    quote: 'You had no rhythm. Now you have a headache.',
+    ending: 'Tambo hung his drum over the gate of the festival. When it thunders, everybody dances.',
+    superName: 'Three Thunders',
+    powerSuper: 'Sky Drumline',
+    phaseTwoName: 'Voice of Thunder',
+    ultraName: 'Inside the Drum',
+    powerName: 'Storm Beat',
+    powerPerk: 'His waves run over other shots',
+    homeStage: 8,
+    accent: '#4ade80',
+    power: 5,
+    speed: 2,
+    reach: 4,
+  },
+  {
+    index: 9,
+    id: 'oriel',
+    name: 'ORIEL',
+    title: 'Mirror Queen',
+    style: 'Trickster Boss',
+    specialName: 'Mirror Shard',
+    skillName: 'Looking Glass',
+    quote: 'I only showed you what you brought with you.',
+    ending: 'Oriel turned every mirror to the wall. For one night, she did not know what she looked like, and she laughed.',
+    superName: 'Great Prism',
+    powerSuper: 'Thousand Faces',
+    phaseTwoName: 'Broken Reflection',
+    ultraName: 'Endless Gallery',
+    powerName: 'Silver Truth',
+    powerPerk: 'Raises two mirrors at once',
+    homeStage: 9,
+    accent: '#5eead4',
+    power: 4,
+    speed: 3,
+    reach: 5,
+    boss: true,
+  },
+  {
+    index: 10,
+    id: 'nadir',
+    name: 'NADIR',
+    title: 'The Last Night',
+    style: 'Colossal Boss',
+    specialName: 'Comet Fist',
+    skillName: 'Falling Stars',
+    quote: 'Close your eyes. It is late for all of you.',
+    ending: 'Nadir lifted a hand to put out the last star, and stopped. He had never looked at one so closely.',
+    superName: 'Fall of Constellations',
+    powerSuper: 'Last Star Standing',
+    phaseTwoName: 'Starless Sky',
+    ultraName: 'The Day That Never Came',
+    powerName: 'Dying Sun',
+    powerPerk: 'Nothing stops his heavy blows',
+    homeStage: 10,
+    accent: '#ffb545',
+    power: 5,
+    speed: 2,
+    reach: 4,
+    boss: true,
+  },
 ];
 
 export interface StageMeta {
@@ -371,6 +475,42 @@ export const STAGES: StageMeta[] = [
     subtitle: 'Where the Open Realms Begin',
     music: 'root_village',
     accent: '#84cc16',
+  },
+  {
+    index: 7,
+    id: 'frozen_carillon',
+    code: 'W-8',
+    name: 'FROZEN CARILLON',
+    subtitle: 'Bells Asleep Under the Ice',
+    music: 'frozen_carillon',
+    accent: '#7fe0ff',
+  },
+  {
+    index: 8,
+    id: 'storm_festival',
+    code: 'W-9',
+    name: 'STORM FESTIVAL',
+    subtitle: 'Where the Thunder Is Invited',
+    music: 'storm_festival',
+    accent: '#4ade80',
+  },
+  {
+    index: 9,
+    id: 'mirror_palace',
+    code: 'W-10',
+    name: 'MIRROR PALACE',
+    subtitle: 'Every Wall Looks Back',
+    music: 'mirror_palace',
+    accent: '#5eead4',
+  },
+  {
+    index: 10,
+    id: 'edge_of_night',
+    code: 'W-11',
+    name: 'EDGE OF NIGHT',
+    subtitle: 'The Place With No Morning',
+    music: 'edge_of_night',
+    accent: '#ffb545',
   },
 ];
 
@@ -455,7 +595,7 @@ export const ULTRA_PHASE = 2;
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;
@@ -512,6 +652,8 @@ export interface SaveProgress {
   bestSurvivalStreak: number;
   totalWins: number;
   umbraUnlocked: boolean;
+  /** Chapters of the story already won. */
+  storyChapter: number;
 }
 
 export interface GameSettings {

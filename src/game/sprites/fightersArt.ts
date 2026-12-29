@@ -117,6 +117,10 @@ const SPECIAL: Record<FighterId, Beat[]> = {
   solis: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
   umbra: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
   rumbo: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  tambo: [[8, 'special_a'], [10, 'special_b'], [22, 'special_c'], [99, 'special_e']],
+  oriel: [[8, 'special_a'], [10, 'special_b'], [20, 'special_c'], [99, 'special_e']],
+  niva: [[6, 'special_a'], [14, 'special_c'], [24, 'special_d'], [99, 'special_e']],
+  nadir: [[8, 'special_a'], [14, 'special_c'], [23, 'special_d'], [99, 'special_e']],
 };
 
 const SKILL: Record<FighterId, Beat[]> = {
@@ -127,6 +131,10 @@ const SKILL: Record<FighterId, Beat[]> = {
   solis: [[7, 'skill_a'], [26, 'skill_c'], [99, 'skill_e']],
   umbra: [[9, 'skill_a'], [26, 'skill_c'], [99, 'skill_e']],
   rumbo: [[14, 'skill_a'], [60, 'skill_c']],
+  niva: [[8, 'skill_a'], [28, 'skill_c'], [99, 'skill_e']],
+  tambo: [[16, 'skill_a'], [32, 'skill_c'], [99, 'skill_e']],
+  oriel: [[8, 'skill_a'], [24, 'skill_c'], [99, 'skill_e']],
+  nadir: [[10, 'skill_a'], [30, 'skill_c'], [99, 'skill_e']],
 };
 
 function pick(beats: Beat[], af: number): FrameName {
@@ -140,13 +148,15 @@ const RUSH: Partial<Record<FighterId, [number, number, number]>> = {
   vesper: [9, 7, 4],
   umbra: [10, 9, 3],
   rumbo: [8, 6, 5],
+  niva: [9, 6, 5],
+  nadir: [10, 8, 4],
 };
 
 /** Ultras: the rushes alternate blows, the others keep the arms up. */
 function ultraFrame(f: FighterView): FrameName {
   const af = f.actionFrame;
   const left = f.actionTotal - af;
-  if (f.kind === 'kairo' || f.kind === 'vesper' || f.kind === 'rumbo') {
+  if (['kairo', 'vesper', 'rumbo', 'nadir'].includes(f.kind)) {
     if (af < 11) return 'super_a';
     if (left < 10) return 'super_e';
     return left < 26 ? 'super_d' : Math.floor(af / 3) % 2 ? 'super_b' : 'super_c';
@@ -163,6 +173,8 @@ function superFrame(id: FighterId, af: number): FrameName {
     if (n >= hits + 1) return 'super_e';
     return n >= hits - 1 ? 'super_d' : n % 2 === 0 ? 'super_b' : 'super_c';
   }
+  // One beat of the drum for every bolt
+  if (id === 'tambo') return af < 9 ? 'super_a' : af > 42 ? 'super_e' : (af - 9) % 10 < 5 ? 'super_c' : 'super_b';
   if (id === 'bram') return af < 5 ? 'super_a' : af < 12 ? 'super_b' : af < 26 ? 'super_c' : af < 40 ? 'super_d' : 'super_e';
   return af < 5 ? 'super_a' : af < 13 ? 'super_b' : af < 24 ? 'super_c' : af < 34 ? 'super_d' : 'super_e';
 }

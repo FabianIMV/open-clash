@@ -2,7 +2,7 @@ use crate::moves::{hit_at, last_active, total, Level};
 use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
 use crate::types::*;
 
-const ALL: [FighterKind; 7] = [
+const ALL: [FighterKind; 11] = [
     FighterKind::Kairo,
     FighterKind::Bram,
     FighterKind::Vesper,
@@ -10,6 +10,10 @@ const ALL: [FighterKind; 7] = [
     FighterKind::Solis,
     FighterKind::Umbra,
     FighterKind::Rumbo,
+    FighterKind::Niva,
+    FighterKind::Tambo,
+    FighterKind::Oriel,
+    FighterKind::Nadir,
 ];
 
 fn fight(p1: FighterKind, p2: FighterKind, mode: GameMode, difficulty: u8) -> MatchWorld {
@@ -213,7 +217,7 @@ fn both_hit_at_once_and_nobody_has_priority() {
 
 #[test]
 fn projectiles_cross_the_screen_and_the_boomerang_comes_back() {
-    for f in [FighterKind::Vesper, FighterKind::Solis, FighterKind::Umbra, FighterKind::Rumbo] {
+    for f in [FighterKind::Vesper, FighterKind::Solis, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Tambo, FighterKind::Oriel] {
         let mut w = close(f, FighterKind::Bram, 240.0);
         let hp = w.fighters[1].hp;
         tap(&mut w, IN_SPECIAL, 0, 80);
@@ -286,6 +290,81 @@ fn every_skill_does_its_thing() {
 }
 
 #[test]
+fn the_new_skills_do_their_thing() {
+    let skill = IN_DOWN | IN_SPECIAL;
+    // Ice Spires grow away from her: near and far
+    for gap in [66.0, 150.0] {
+        let mut w = close(FighterKind::Niva, FighterKind::Bram, gap);
+        let hp = w.fighters[1].hp;
+        tap(&mut w, skill, 0, 40);
+        assert!(w.fighters[1].hp < hp, "at {gap}");
+    }
+
+    // Quake Step hits on both sides, and only a low block stops it
+    for (side, block, hurt) in [(1.0, 0, true), (-1.0, 0, true), (1.0, IN_RIGHT, true), (1.0, IN_RIGHT | IN_DOWN, false)] {
+        let mut w = close(FighterKind::Tambo, FighterKind::Kairo, 80.0);
+        // With a wall behind, or holding back would only walk away
+        w.fighters[1].x = ARENA_RIGHT;
+        w.fighters[0].x = ARENA_RIGHT - 80.0;
+        w.fighters[0].facing = side as i8;
+        w.fighters[0].action = Action::Dash; // Keeps looking where it was
+        w.fighters[0].action_total = 1;
+        w.step(Some(0), Some(block));
+        let hp = w.fighters[1].hp;
+        w.step(Some(skill), Some(block));
+        run(&mut w, 34, 0, block);
+        assert_eq!(w.fighters[1].hp < hp - 40, hurt, "side {side}, block {block}");
+    }
+    // ...and a jump goes over it
+    let mut w = close(FighterKind::Tambo, FighterKind::Kairo, 80.0);
+    let hp = w.fighters[1].hp;
+    run(&mut w, 8, skill, 0);
+    run(&mut w, 1, 0, IN_UP);
+    run(&mut w, 18, 0, 0);
+    assert_eq!(w.fighters[1].hp, hp);
+
+    // Looking Glass sends the shot back to whoever threw it
+    let mut w = close(FighterKind::Oriel, FighterKind::Solis, 300.0);
+    let hp = w.fighters.clone().map(|f| f.hp);
+    run(&mut w, 1, skill, IN_SPECIAL);
+    run(&mut w, 100, 0, 0);
+    assert_eq!(w.fighters[0].hp, hp[0]);
+    assert!(w.fighters[1].hp < hp[1]);
+    // A Super goes through it
+    let mut w = close(FighterKind::Oriel, FighterKind::Solis, 300.0);
+    w.fighters[1].meter = 100;
+    run(&mut w, 1, skill, IN_SUPER);
+    run(&mut w, 110, 0, 0);
+    assert!(w.fighters[0].hp < hp[0]);
+
+    // Falling Stars: standing still hurts, going forward does not
+    for (walk, hits) in [(0, true), (IN_LEFT, false)] {
+        let mut w = close(FighterKind::Nadir, FighterKind::Kairo, 260.0);
+        let hp = w.fighters[1].hp;
+        run(&mut w, 1, skill, walk);
+        run(&mut w, 50, 0, walk);
+        assert_eq!(w.fighters[1].hp < hp, hits);
+    }
+}
+
+#[test]
+fn a_story_boss_is_tougher_and_awakens_every_round() {
+    let mut w = MatchWorld::with_options(FighterKind::Kairo, FighterKind::Nadir, StageKind::EdgeOfNight, GameMode::Arcade, 1, 8, 3);
+    w.make_boss();
+    let full = FighterKind::Nadir.spec().max_hp;
+    assert!(w.fighters[1].hp > full && w.fighters[1].hp == w.fighters[1].max_hp);
+    let mut rounds = [false; 3];
+    while w.phase != MatchPhase::MatchEnd {
+        w.step(Some(0), None);
+        if w.fighters[1].power > 0 {
+            rounds[w.round as usize - 1] = true;
+        }
+    }
+    assert_eq!(w.winner, 1);
+    assert!(rounds[0] && w.round == 2);
+}
+
+#[test]
 fn nobody_can_be_hit_on_the_ground_or_juggled_forever() {
     let mut w = close(FighterKind::Kairo, FighterKind::Bram, 50.0);
     w.step(Some(IN_DOWN | IN_HEAVY), Some(0));
@@ -348,7 +427,7 @@ fn a_ko_ends_the_round_and_two_rounds_the_match() {
 #[test]
 fn the_cpu_plays_both_sides_and_matches_always_end() {
     for (i, a) in ALL.into_iter().enumerate() {
-        let b = ALL[(i + 2) % 7];
+        let b = ALL[(i + 2) % 11];
         let mut w = MatchWorld::with_options(a, b, StageKind::RootVillage, GameMode::Versus, 1, 4, i as u32 + 7);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd {
@@ -367,7 +446,7 @@ fn the_cpu_plays_both_sides_and_matches_always_end() {
 fn a_better_cpu_wins_more() {
     let mut wins = 0;
     for seed in 0..24u32 {
-        let f = ALL[seed as usize % 7];
+        let f = ALL[seed as usize % 11];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 0, 0, seed);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd && frames < 60 * 120 {
@@ -518,6 +597,36 @@ fn everybody_awakens_in_their_own_way() {
         assert_eq!(w.fighters[1].hp < hp, hits);
     }
 
+    // Niva raises five spires, Oriel two mirrors
+    for (f, normal, more) in [(FighterKind::Niva, 3, 5), (FighterKind::Oriel, 1, 2)] {
+        for (mut w, n) in [(close(f, FighterKind::Bram, 400.0), normal), (awakened(f, FighterKind::Bram, 400.0), more)] {
+            tap(&mut w, IN_DOWN | IN_SPECIAL, 0, 10);
+            assert_eq!(w.projectiles.len(), n, "{f:?}");
+        }
+    }
+
+    // Tambo's waves run over other shots
+    for (mut w, left) in [(close(FighterKind::Tambo, FighterKind::Rumbo, 300.0), 0), (awakened(FighterKind::Tambo, FighterKind::Rumbo, 300.0), 1)] {
+        w.step(Some(IN_SPECIAL), Some(0));
+        run(&mut w, 11, 0, 0);
+        let mut rock = w.projectiles[0].clone();
+        rock.owner = 1;
+        rock.kind = shot::GEAR;
+        rock.vx = -rock.vx;
+        rock.x += 90.0;
+        w.projectiles.push(rock);
+        run(&mut w, 12, 0, 0);
+        assert_eq!(w.projectiles.len(), left);
+    }
+
+    // Nadir's heavy goes through a jab
+    let jabbed = |mut w: MatchWorld| {
+        w.step(Some(IN_HEAVY), Some(IN_LIGHT));
+        run(&mut w, 20, 0, 0).contains(&"armor")
+    };
+    assert!(!jabbed(close(FighterKind::Nadir, FighterKind::Bram, 50.0)));
+    assert!(jabbed(awakened(FighterKind::Nadir, FighterKind::Bram, 50.0)));
+
     // Umbra gets some health back
     let mut w = awakened(FighterKind::Umbra, FighterKind::Bram, 50.0);
     w.fighters[0].hp = 500;
@@ -586,13 +695,13 @@ fn an_awakened_fighter_has_no_endless_combo() {
 fn the_cpu_awakens_too() {
     let mut used = 0;
     for (i, a) in ALL.into_iter().enumerate() {
-        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 7], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
+        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 11], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);
             used += w.fighters.iter().filter(|f| f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 9).count();
         }
     }
-    assert!((7..=35).contains(&used), "{used} awakenings in 7 matches");
+    assert!((11..=66).contains(&used), "{used} awakenings in 11 matches");
 }
 
 /// `cargo test --release balance -- --ignored --nocapture`: every pair of
@@ -600,7 +709,7 @@ fn the_cpu_awakens_too() {
 #[test]
 #[ignore]
 fn balance() {
-    let mut rate = [0u32; 7];
+    let mut rate = [0u32; 11];
     let (mut frames, mut rounds) = (0u64, 0u64);
     const N: u32 = 60;
     for a in ALL {
@@ -625,7 +734,7 @@ fn balance() {
         println!("{:8}{line}", a.id_str());
     }
     for a in ALL {
-        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (12 * N));
+        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (20 * N));
     }
     println!("{:.1} s per round", frames as f64 / rounds as f64 / 60.0);
 }
@@ -635,7 +744,7 @@ fn balance() {
 fn neither_side_has_an_advantage() {
     let (mut p1, mut n) = (0, 0);
     for seed in 0..700u32 {
-        let f = ALL[seed as usize % 7];
+        let f = ALL[seed as usize % 11];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 1, 4, seed + 1);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);

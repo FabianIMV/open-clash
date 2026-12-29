@@ -1,4 +1,4 @@
-# Open Clash (`v2.2.0`)
+# Open Clash (`v3.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -8,6 +8,7 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 |---|---|
 | ![Title screen](docs/title.png) | ![Fighter selection](docs/select.png) |
 | ![A match in Root Village](docs/fight.png) | ![Super move](docs/super.png) |
+| ![A scene of the story](docs/story.png) | ![Nadir, the last boss](docs/nadir.png) |
 | ![Umbra awakens](docs/awakening.png) | ![Vesper and Cora, both awakened](docs/awakened.png) |
 
 ## Roster & Worlds
@@ -21,8 +22,16 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 | 5 | **SOLIS** | Sun Alchemist | Arcane Zoner | Solar Orb | Sun Pillar | Eclipse Nova | **W-5 Amber Observatory** |
 | 6 | **UMBRA** *(Boss)* | Clockwork Boss | All-Rounder Boss | Gear Slash | Gravity Well | Void Rend | **W-6 Clockwork Sanctum** |
 | 7 | **RUMBO** | Realm Explorer | Tricky All-Rounder | Boomerang | Drill Drop | Prism Rush | **W-7 Root Village** |
+| 8 | **NIVA** | Frost Dancer | Agile Rushdown | Axel Cut | Ice Spires | Winter Waltz | **W-8 Frozen Carillon** |
+| 9 | **TAMBO** | Thunder Drummer | Heavy Zoner | Boom Wave | Quake Step | Three Thunders | **W-9 Storm Festival** |
+| 10 | **ORIEL** *(Boss)* | Mirror Queen | Trickster Boss | Mirror Shard | Looking Glass | Great Prism | **W-10 Mirror Palace** |
+| 11 | **NADIR** *(Boss)* | The Last Night | Colossal Boss | Comet Fist | Falling Stars | Fall of Constellations | **W-11 Edge of Night** |
 
-*Beat **Arcade** once to unlock **UMBRA** as a playable fighter (Training always has him).*
+Bosses have to be earned (Training always has them):
+
+- **UMBRA**: beat Arcade once.
+- **ORIEL**: beat her in chapter 7 of the story.
+- **NADIR**: finish the story.
 
 ## Vibration
 
@@ -38,7 +47,8 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Game Modes
 
-- **Arcade**: five rivals in random order and then Umbra, each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
+- **Story**: *The Longest Night*, in ten chapters. The great clock has stopped and the night forgot to end. Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again.
+- **Arcade**: five rivals in random order and then a boss (Umbra, and any of the three once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
@@ -67,6 +77,10 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | SOLIS | High Noon | Solar Orb is much bigger and burns twice |
 | UMBRA | Thirteenth Hour | Gets back 10% of the damage he deals as health |
 | RUMBO | Prism Heart | Can have two boomerangs in the air |
+| NIVA | First Snow | Ice Spires raises five spires |
+| TAMBO | Storm Beat | His waves run over other shots |
+| ORIEL | Silver Truth | Raises two mirrors at once |
+| NADIR | Dying Sun | Nothing stops his heavy blows |
 
 Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way: only their looks change.
 
@@ -79,6 +93,10 @@ Specials and Supers also look different while awakened, and the Super gets a new
 | SOLIS | A sun with a ring | The whole noon falls down | Last Noon |
 | UMBRA | A clock whose hands run | A hole in the night | End of Time |
 | RUMBO | Three-armed prism boomerang | A drill of light | Rainbow Star |
+| NIVA | A turning snowflake | Tall spires of ice | White Night Ballet |
+| TAMBO | Rings of sound | The floor breaks open | Sky Drumline |
+| ORIEL | A shard of stained glass | Two standing mirrors | Thousand Faces |
+| NADIR | A fist with a comet's tail | A burning star | Last Star Standing |
 
 ![Leviathan, the Super of an awakened Cora](docs/leviathan.png)
 
@@ -97,6 +115,10 @@ Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the ri
 | SOLIS | Second Sun | Rain of Suns | Six suns fall where the rival stands |
 | UMBRA | Beyond Time | Hourglass Prison | Locks the rival in an hourglass until it breaks |
 | RUMBO | Keeper of Realms | Every Door at Once | Goes through the rival from door to door |
+| NIVA | Heart of Winter | Falling Glaciers | Six glaciers fall where the rival stands |
+| TAMBO | Voice of Thunder | Inside the Drum | Two giant drums close on the rival, and lightning strikes between them |
+| ORIEL | Broken Reflection | Endless Gallery | Shuts the rival in a gallery of mirrors that crack with every hit |
+| NADIR | Starless Sky | The Day That Never Came | Hands made of night close on the rival, the last one from the sky |
 
 ![Jaws of the Deep, the Ultra of Cora](docs/ultra.png)
 
@@ -106,9 +128,10 @@ The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, and the Ult
 
 - **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 74 frames per fighter and look while the versus screen is up; effects and seven arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 74 frames per fighter and look while the versus screen is up; effects and eleven arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
-  - `src/audio/`: 10 original 4-channel chiptune tracks + 32 synthesized combat SFX.
+  - `src/game/story.ts`: the chapters of the story and what everybody says in them.
+  - `src/audio/`: 15 original 4-channel chiptune tracks + 32 synthesized combat SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI

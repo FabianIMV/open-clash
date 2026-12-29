@@ -42,6 +42,10 @@ const TONES: Record<FighterId, PhaseTwo['tones']> = {
   solis: ['#ffffff', '#ffe9c2', '#ff8f4d', '#f0305a', '#7a1250'],
   umbra: ['#ffffff', '#fff0b0', '#f2c14e', '#1fb8a6', '#0c2f3f'],
   rumbo: ['#ffffff', '#fff2b0', '#ffd23f', '#5f8bff', '#1f2470'],
+  niva: ['#ffffff', '#d8ffe8', '#5cf0b0', '#a86bff', '#2a1f7a'],
+  tambo: ['#ffffff', '#fff9b0', '#8fb4ff', '#4a5cd8', '#171c4a'],
+  oriel: ['#ffffff', '#ffe9b8', '#ff7ab8', '#c02f8a', '#3a1048'],
+  nadir: ['#ffffff', '#dfe6ff', '#8fa8ff', '#3f5cff', '#101a5c'],
 };
 
 const tone = (id: FighterId) => TONES[id].map((c) => hex(c));
@@ -52,6 +56,10 @@ const C = tone('cora');
 const S = tone('solis');
 const U = tone('umbra');
 const R = tone('rumbo');
+const N = tone('niva');
+const T = tone('tambo');
+const O = tone('oriel');
+const D = tone('nadir');
 
 export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
   kairo: {
@@ -385,6 +393,191 @@ export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
         const swirl = Math.sin(a * 2 + e * 9 - (n / 4) * TAU);
         if (hash2(Math.floor(x / 2) + 40, Math.floor(y / 2) + 60, n) > 0.965) return W;
         return swirl > 0.55 ? R[1] : swirl > 0 ? R[3] : R[4];
+      },
+    },
+  },
+  niva: {
+    tones: TONES.niva,
+    // Curtains of aurora that end in points of ice
+    crest: {
+      frames: 4,
+      w: 112,
+      h: 90,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        const k = Math.floor(px / 10);
+        const u = (px % 10) / 10;
+        if (px > 54) return null;
+        const wave = Math.sin(px * 0.13 - (n / 4) * TAU) * 5;
+        const low = 16 - k * 5 + wave;
+        const top = -34 + Math.pow(px / 54, 2) * 26 + wave;
+        // Each strip hangs, and ends in an icicle
+        const tip = low + 14 * (1 - Math.abs(u - 0.5) * 2);
+        if (y < top || y > tip) return null;
+        if (y < top + 2) return W;
+        if (y > tip - 2) return N[1];
+        if (u < 0.12) return N[2];
+        const v = (y - top) / (tip - top);
+        return v < 0.35 ? soft(N[2], 215) : v < 0.68 ? soft(N[3], 190) : soft(N[4], 150);
+      },
+    },
+    // A piece of glacier that falls point first
+    ultra: {
+      frames: 3,
+      w: 62,
+      h: 108,
+      standing: true,
+      at: (n, x, y) => {
+        const v = (y + 54) / 108; // 0 top, 1 tip
+        const w = v < 0.2 ? 14 + v * 65 : 27 * Math.pow((1 - v) / 0.8, 0.75);
+        const jag = (hash2(Math.floor(y / 9), x < 0 ? 1 : 2, 5) - 0.5) * 5 * (1 - v);
+        const q = Math.abs(x) - w - jag;
+        if (q > 0) return null;
+        if (q > -1.6) return x < 0 ? W : N[4];
+        const facet = x + Math.sin(y * 0.09) * 9;
+        if (Math.abs(facet) < 1) return W;
+        if (wrap(y - x * 0.7 + n * 10, 33) < 4) return W;
+        return facet < -9 ? N[1] : facet < 0 ? hex('#9ff7e0') : facet < 10 ? N[2] : N[3];
+      },
+    },
+  },
+  tambo: {
+    tones: TONES.tambo,
+    // Six drums in a ring; every beat another one lights up
+    crest: {
+      frames: 4,
+      w: 112,
+      h: 112,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        for (let k = 0; k < 8; k++) {
+          const at = (k / 8) * TAU - TAU / 4;
+          const e = Math.hypot(x - Math.cos(at) * 43, y - Math.sin(at) * 43);
+          if (e > 11.5) continue;
+          const lit = k % 4 === n;
+          if (e > 10) return T[4];
+          if (e > 7.6) return lit ? T[1] : T[3];
+          if (e > 6.6) return T[4];
+          const swirl = Math.sin(Math.atan2(y - Math.sin(at) * 43, x - Math.cos(at) * 43) * 3 + e * 0.7);
+          return swirl > 0.35 ? (lit ? hex('#ff9a2e') : T[2]) : lit ? W : T[1];
+        }
+        const jag = (hash2(Math.floor(Math.atan2(y, x) * 8), n, 6) - 0.5) * 6;
+        const line = Math.abs(d - 31 - jag);
+        return line < 1 ? W : line < 2.2 ? T[2] : Math.abs(d - 43) < 1.2 ? T[3] : null;
+      },
+    },
+    // The skin of a drum as big as a house: 0 still, 3 right after the blow
+    ultra: {
+      frames: 4,
+      w: 124,
+      h: 124,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x);
+        if (d > 61) return null;
+        if (d > 59) return T[4];
+        if (d > 49) {
+          // Rim with its studs
+          const stud = wrap((a / TAU) * 20, 1) - 0.5;
+          if (Math.hypot(stud * 15, d - 54) < 2.8) return T[1];
+          return d > 57 || d < 51 ? T[3] : hex('#2c3690');
+        }
+        if (d > 47.4) return T[4];
+        // The skin moves in rings
+        const ring = n ? Math.sin(d * 0.55 - n * 2.4) : 0;
+        if (n && ring > 0.72) return n === 3 ? hex('#ffd23c') : W;
+        const swirl = Math.sin(a * 3 + d * 0.13);
+        if (d < 30 && d > 6 && swirl > 0.45) return d > 28 ? T[4] : T[3];
+        return d < 6 ? T[3] : n === 3 ? W : T[1];
+      },
+    },
+  },
+  oriel: {
+    tones: TONES.oriel,
+    // A great broken mirror, and every piece on its own
+    crest: {
+      frames: 4,
+      w: 108,
+      h: 104,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) + 0.2, TAU);
+        const k = Math.floor((a / TAU) * 9);
+        const u = wrap((a / TAU) * 9, 1);
+        const out = 3.5 + 3 * Math.sin((n / 4) * TAU + k * 2.1); // How far it has moved
+        const mid = ((k + 0.5) / 9) * TAU - 0.2;
+        const e = Math.hypot(x - Math.cos(mid) * out, y - Math.sin(mid) * out);
+        const long = 34 + hash2(k, 1, 7) * 15;
+        const near = 12 + hash2(k, 2, 7) * 6;
+        const gap = Math.min(u, 1 - u) * d * (TAU / 9);
+        if (e < near || e > long || gap < 1.6) return d < 7 ? (d < 3 ? W : O[2]) : null;
+        if (e > long - 1.8 || gap < 3) return W;
+        return wrap(x * 0.8 + y + n * 5 + k * 9, 30) < 5 ? W : k % 3 === 0 ? soft(O[1], 215) : k % 3 === 1 ? soft(O[2], 215) : soft(O[3], 200);
+      },
+    },
+    // One mirror of the gallery: it cracks from 0 to 3
+    ultra: {
+      frames: 4,
+      w: 54,
+      h: 122,
+      standing: true,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        const arch = y < -34 ? 26 * Math.sqrt(Math.max(0, 1 - Math.pow((-34 - y) / 26, 2))) : 26;
+        if (px > arch) return null;
+        if (px > arch - 1.4 || y > 59.5) return O[4];
+        if (px > arch - 5 || y > 55 || (y < -34 && px > arch - 7)) return wrap(y, 11) < 3 ? O[1] : hex('#f0b04a');
+        if (px > arch - 6.4) return O[4];
+        for (let k = 0; k < n * 3; k++) {
+          const at = hash2(k, 4, 2) * TAU;
+          const q = Math.abs(-x * Math.sin(at) + (y + 6) * Math.cos(at) + Math.sin((x * Math.cos(at) + y * Math.sin(at)) * 0.35 + k) * 2);
+          if (q < 0.8 && x * Math.cos(at) + (y + 6) * Math.sin(at) > 0) return O[4];
+        }
+        const gleam = wrap(x + y * 0.55 + n * 13, 44);
+        return gleam < 6 ? W : gleam < 22 ? O[1] : gleam < 34 ? O[2] : O[3];
+      },
+    },
+  },
+  nadir: {
+    tones: TONES.nadir,
+    // An eclipse with the arms of a galaxy
+    crest: {
+      frames: 4,
+      w: 118,
+      h: 112,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y * 1.06);
+        const a = Math.atan2(y, x);
+        if (d < 21) return D[4];
+        if (d < 23.4) return W;
+        if (d < 26) return D[1];
+        if (d > 57) return null;
+        const arm = Math.sin(a * 2 - d * 0.115 + (n / 4) * TAU);
+        const edge = -0.1 + (d - 26) * 0.026;
+        if (hash2(Math.floor(x / 2) + 70, Math.floor(y / 2) + 70, 9) > 0.975 && arm > edge - 0.5) return W;
+        if (arm < edge) return null;
+        return arm > edge + 0.75 ? D[1] : arm > edge + 0.42 ? D[2] : soft(D[3], 220);
+      },
+    },
+    // A hand made of night that comes down open
+    ultra: {
+      frames: 2,
+      w: 96,
+      h: 100,
+      at: (n, x, y) => {
+        let d = Math.hypot(x / 1.1, y - 14) - 22;
+        for (const [x0, y0, x1, y1, r] of [[-18, 4, -34, -22, 6], [-7, -2, -13, -42, 6.4], [7, -2, 11, -43, 6.4], [19, 4, 33, -26, 5.8], [-20, 22, -42, 10, 5.8]]) {
+          const [dx, dy] = [x1 - x0, y1 - y0];
+          const t = clamp(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0, 1);
+          d = Math.min(d, Math.hypot(x - x0 - dx * t, y - y0 - dy * t) - r * (1 - t * 0.72));
+        }
+        if (d > 3) return null;
+        if (d > 1.2) return D[2];
+        if (d > -0.8) return W;
+        if (hash2(Math.floor(x / 2) + 50, Math.floor(y / 2) + 50, n) > 0.94) return W;
+        const e = Math.hypot(x, y - 14);
+        if (e < 8) return e < 4 ? W : D[1];
+        return Math.sin(Math.atan2(y - 14, x) * 2 + e * 0.32 + n * 2) > 0.35 ? D[3] : D[4];
       },
     },
   },

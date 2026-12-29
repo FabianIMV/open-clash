@@ -15,6 +15,7 @@ export const DEFAULT_PROGRESS: SaveProgress = {
   bestSurvivalStreak: 0,
   totalWins: 0,
   umbraUnlocked: false,
+  storyChapter: 0,
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -36,6 +37,7 @@ export async function loadProgress(): Promise<SaveProgress> {
       bestSurvivalStreak: typeof p.bestSurvivalStreak === 'number' ? p.bestSurvivalStreak : 0,
       totalWins: typeof p.totalWins === 'number' ? p.totalWins : 0,
       umbraUnlocked: Boolean(p.umbraUnlocked),
+      storyChapter: typeof p.storyChapter === 'number' && p.storyChapter > 0 ? Math.floor(p.storyChapter) : 0,
     };
   } catch {
     return { ...DEFAULT_PROGRESS };

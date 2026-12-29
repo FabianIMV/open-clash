@@ -13,6 +13,10 @@ const THROW_REACH: f32 = 66.0;
 const THROW_GRAB: u16 = 4;
 const THROW_TECH: u16 = 11;
 const THROW_RELEASE: u16 = 18;
+/// Frames a mirror of Oriel stands.
+const MIRROR_LIFE: u16 = 120;
+/// Health of a story boss, in percent.
+const BOSS_HP: i32 = 110;
 
 impl MatchWorld {
     pub fn new(
@@ -45,6 +49,7 @@ impl MatchWorld {
             cpu_level: (difficulty * 2 + rung.min(16) / 2).min(8),
             level_override: None,
             dummy: dummy::STAND,
+            boss: false,
             fighters: [
                 Fighter::new(p1, START_P1, 1),
                 Fighter::new(p2, START_P2, -1),
@@ -76,6 +81,21 @@ impl MatchWorld {
             w.fighters[0].spirit = SPIRIT_MAX;
         }
         w
+    }
+
+    /// Makes a boss of the second fighter, before the first bell.
+    pub fn make_boss(&mut self) {
+        self.boss = true;
+        self.boss_up();
+    }
+
+    fn boss_up(&mut self) {
+        if self.boss {
+            let f = &mut self.fighters[1];
+            f.max_hp = f.kind.spec().max_hp * BOSS_HP / 100;
+            f.hp = f.max_hp;
+            f.add_spirit(SPIRIT_MAX);
+        }
     }
 
     pub(crate) fn next_rand(&mut self) -> u32 {
@@ -123,6 +143,7 @@ impl MatchWorld {
             self.fighters[i] = f;
             self.brains[i] = Brain { wait: 14, ..Brain::default() };
         }
+        self.boss_up();
         self.projectiles.clear();
         self.sparks.clear();
         self.first_hit = false;
@@ -653,7 +674,11 @@ impl MatchWorld {
         match action {
             Action::Light => f.vx = f.facing as f32 * 2.2,
             Action::Low => f.vx = f.facing as f32 * 1.4,
-            Action::Heavy => f.vx = f.facing as f32 * 3.4,
+            Action::Heavy => {
+                f.vx = f.facing as f32 * 3.4;
+                // Nadir, awakened: nothing stops a heavy blow
+                f.armor = f.awakened_as(FighterKind::Nadir) as u8;
+            }
             Action::Sweep => f.vx = f.facing as f32 * 1.8,
             _ => f.air_used = true,
         }
@@ -879,6 +904,56 @@ impl MatchWorld {
                     self.spawn_ground_shot(idx, shot::GRAVITY_WELL, at, 46.0, 70.0, 74, 34);
                 }
             }
+            FighterKind::Niva => {
+                if af == 9 {
+                    // Ice Spires: a row that grows away from her
+                    let many = if f.power > 0 { 5 } else { 3 };
+                    for k in 0..many {
+                        let at = x + face * (62.0 + 46.0 * k as f32);
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::ICE, at, 34.0, 76.0, 72, 4 + 6 * k);
+                        }
+                    }
+                }
+            }
+            FighterKind::Tambo => {
+                if af == 4 {
+                    // Comes down right when the stomp hits
+                    f.vy = -4.9;
+                }
+                if af == 18 {
+                    self.shake = self.shake.max(8);
+                    for side in [-1.0, 1.0] {
+                        self.spark(4, x + side * 40.0, GROUND_Y - 4.0, 14);
+                        self.spark(4, x + side * 84.0, GROUND_Y - 4.0, 18);
+                    }
+                    self.emit("thud");
+                }
+            }
+            FighterKind::Oriel => {
+                if af == 9 {
+                    // Looking Glass: sends shots back; awakened, one on each side
+                    let sides: &[f32] = if f.power > 0 { &[1.0, -1.0] } else { &[1.0] };
+                    for side in sides {
+                        let at = (x + face * side * 66.0).clamp(ARENA_LEFT, ARENA_RIGHT);
+                        self.spawn_ground_shot(idx, shot::MIRROR, at, 26.0, 104.0, 70, 10);
+                        if let Some(p) = self.projectiles.last_mut() {
+                            p.life = MIRROR_LIFE;
+                        }
+                    }
+                }
+            }
+            FighterKind::Nadir => {
+                if af == 10 {
+                    // Falling Stars: one where the rival is, one where it would run to
+                    for (away, delay) in [(0.0, 20), (92.0, 30)] {
+                        let at = rival_x + face * away;
+                        if (ARENA_LEFT..=ARENA_RIGHT).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::METEOR, at, 46.0, 120.0, 72, delay);
+                        }
+                    }
+                }
+            }
             FighterKind::Rumbo => {
                 if af == 1 {
                     f.vy = -10.6;
@@ -917,6 +992,15 @@ impl MatchWorld {
                         self.shake = 9;
                     }
                 }
+            }
+            return;
+        }
+        if kind == FighterKind::Tambo {
+            // Storm Festival: three bolts that follow the rival
+            if [12u16, 22, 32].contains(&af) {
+                let to = self.fighters[1 - idx].x.clamp(ARENA_LEFT, ARENA_RIGHT);
+                self.spawn_ground_shot(idx, shot::THUNDER, to, 58.0, 170.0, spec.super_dmg / 3, 11);
+                self.shake = 9;
             }
             return;
         }
@@ -1047,6 +1131,8 @@ impl MatchWorld {
             FighterKind::Vesper => (shot::PULSE, 10.5, 24.0, 14.0, 62, 1),
             FighterKind::Solis => (shot::ORB, 6.4, 24.0, 24.0, 100, 1),
             FighterKind::Rumbo => (shot::BOOMERANG, 12.0, 24.0, 16.0, 120, 2),
+            FighterKind::Tambo => (shot::WAVE, 7.6, 30.0, 34.0, 84, 1),
+            FighterKind::Oriel => (shot::SHARD, 9.4, 28.0, 14.0, 70, 1),
             _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
         };
         let dmg = f.kind.spec().special_dmg;
@@ -1060,7 +1146,8 @@ impl MatchWorld {
             owner: idx as u8,
             kind,
             x: f.x + dir * 32.0,
-            y: f.y - 44.0,
+            // The drum sends its wave along the ground
+            y: if kind == shot::WAVE { GROUND_Y - 18.0 } else { f.y - 44.0 },
             vx: dir * speed,
             w,
             h,
@@ -1082,7 +1169,11 @@ impl MatchWorld {
         let tide = f.kind == FighterKind::Cora;
         let shot = Projectile {
             owner: idx as u8,
-            kind: if tide { shot::TIDE } else { shot::ECLIPSE },
+            kind: match f.kind {
+                FighterKind::Cora => shot::TIDE,
+                FighterKind::Oriel => shot::PRISM,
+                _ => shot::ECLIPSE,
+            },
             x: f.x + dir * 44.0,
             y: if tide { GROUND_Y - 44.0 } else { f.y - 46.0 },
             vx: dir * if tide { 8.0 } else { 7.0 },
@@ -1117,7 +1208,7 @@ impl MatchWorld {
             delay,
             hits: 1,
             cool: 0,
-            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT),
+            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER),
         });
         self.emit("projectile");
     }
@@ -1131,7 +1222,11 @@ impl MatchWorld {
                     continue;
                 }
                 if (a.x - b.x).abs() < (a.w + b.w) * 0.5 && (a.y - b.y).abs() < (a.h + b.h) * 0.5 {
-                    let (sa, sb) = (a.is_super, b.is_super);
+                    // Awakened, Tambo's waves are as strong as a Super
+                    let strong = |p: &Projectile| {
+                        p.is_super || (p.kind == shot::WAVE && self.fighters[p.owner as usize].awakened_as(FighterKind::Tambo))
+                    };
+                    let (sa, sb) = (strong(a), strong(b));
                     let (x, y) = ((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
                     if sa == sb || sb {
                         self.projectiles[i].life = 0;
@@ -1144,6 +1239,8 @@ impl MatchWorld {
                 }
             }
         }
+
+        self.reflect_shots();
 
         // Cora's spinning lance breaks them
         for i in 0..2 {
@@ -1225,6 +1322,35 @@ impl MatchWorld {
         self.projectiles.retain(|p| p.life > 0);
     }
 
+    /// Oriel's mirrors send back what the rival throws. A Super breaks them.
+    fn reflect_shots(&mut self) {
+        for m in 0..self.projectiles.len() {
+            let mirror = &self.projectiles[m];
+            if mirror.kind != shot::MIRROR || mirror.delay > 0 || mirror.life == 0 {
+                continue;
+            }
+            let (owner, mx, mw) = (mirror.owner, mirror.x, mirror.w);
+            for k in 0..self.projectiles.len() {
+                let p = &mut self.projectiles[k];
+                if p.owner == owner || !p.travels() || p.life == 0 || (p.x - mx).abs() > (p.w + mw) * 0.5 + 4.0 {
+                    continue;
+                }
+                let (x, y) = (p.x, p.y);
+                if p.is_super {
+                    self.projectiles[m].life = 0;
+                } else {
+                    p.owner = owner;
+                    p.vx = -p.vx;
+                    p.hits = 1;
+                    p.cool = 0;
+                    p.life = p.life.max(60);
+                }
+                self.spark(3, x, y, 14);
+                self.emit("clash");
+            }
+        }
+    }
+
     fn projectile_contact(&mut self, i: usize, input: [u32; 2]) {
         let p = self.projectiles[i].clone();
         let def_idx = 1 - p.owner as usize;
@@ -1270,6 +1396,9 @@ impl MatchWorld {
         }
         if p.kind == shot::BOOMERANG {
             self.projectiles[i].hits = 0;
+        }
+        if p.kind == shot::MIRROR {
+            self.projectiles[i].life = 8; // It breaks on whoever walks into it
         }
         let from = if ground { None } else { Some(p.vx) };
         if self.apply_hit(p.owner as usize, def_idx, &hit, input[def_idx], Some((p.x, from))) {

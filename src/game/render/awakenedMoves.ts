@@ -134,6 +134,20 @@ export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
       fx(c, f, 'prism', t / 3, f.x, f.y - 46, 1.25 * (0.6 + 0.4 * k), 0.95 * k, false);
       break;
     }
+    case 'niva':
+      // A snowflake turns behind the waltz
+      fx(c, f, 'flake', t / 3, f.x + face * 20, f.y - 50, 2 * (0.5 + 0.5 * k), 0.85 * k, false);
+      break;
+    case 'nadir':
+      fx(c, f, 'chart', t / 5, f.x + face * 40, f.y - 76, 1.9 * (0.6 + 0.4 * k), 0.95 * k);
+      break;
+    case 'tambo':
+      // The sound comes out of him with every beat
+      for (let n = 0; n < 3; n++) {
+        const age = (af + n * 7) % 21;
+        for (const s of [-1, 1]) fx(c, f, 'boom', n + 1, f.x + s * (24 + age * 5), f.y - 46, 1 + age * 0.03, k * (1 - age / 21), s < 0);
+      }
+      break;
     default:
   }
 }
@@ -155,6 +169,12 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
     } else if (f.kind === 'cora') {
       const k = swell(af, 6, 27);
       fx(c, f, 'serpent', t / 4, f.x + face * (44 + Math.min(af, 20) * 3), f.y - 48, 0.95 * (0.5 + 0.5 * k), k);
+    } else if (f.kind === 'niva') {
+      const k = swell(af, 5, 25);
+      fx(c, f, 'flake', t / 1.5, f.x + face * 34, f.y - 42, 1.1 * (0.4 + 0.6 * k), 0.92 * k);
+    } else if (f.kind === 'nadir') {
+      const k = swell(af, 7, 27);
+      fx(c, f, 'comet', t / 2, f.x + face * 26, f.y - 50, 1.15 * (0.5 + 0.5 * k), k);
     }
   }
   if (f.action === 'skill') {
@@ -172,6 +192,7 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
         c.restore();
       }
     } else if (f.kind === 'rumbo' && af >= 13) fx(c, f, 'drill', t / 2, f.x + face * 4, f.y - 2, 1.05, swell(af, 12, 46, 3));
+    else if (f.kind === 'tambo' && af >= 17 && af < 30) fx(c, f, 'quake', (af - 17) / 3.3, f.x, GROUND_Y + 6, 0.95, clamp((30 - af) / 5, 0, 1), false);
   }
   if (f.action !== 'super' || m.superFreeze > 0) return;
   const k = swell(af, 1, f.actionTotal, 7);
@@ -213,6 +234,23 @@ export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
         fx(c, f, 'claw', ((af - 9) % 9) / 1.8, f.x + face * (52 + n * 8), f.y - 50, 1.25 + n * 0.25, 1, (n % 2 === 0) === face > 0);
       }
       break;
+    case 'niva':
+      // Ice comes up wherever the blades go by
+      for (let n = 0; n < 6; n++) {
+        const age = af - 9 - n * 5;
+        if (age < 0 || age > 13 || af > 46) continue;
+        fx(c, f, 'spire', n, f.x + face * (26 + ((n * 37) % 96)), GROUND_Y + 5, 0.62 * clamp(age / 3, 0.2, 1), 1 - Math.max(0, age - 8) / 6, n % 2 === 0);
+      }
+      break;
+    case 'nadir':
+      // A star comes down with every blow
+      if (af >= 8 && af < 44) {
+        const n = Math.floor((af - 8) / 8);
+        const age = (af - 8) % 8;
+        const x = f.x + face * (40 + hash2(n, 5, 2) * 80);
+        fx(c, f, 'star', age / 2, x, GROUND_Y + 4 - (1 - age / 7) * 210, 0.85, 1);
+      }
+      break;
     default:
   }
 }
@@ -242,6 +280,25 @@ function trail(c: SkCanvas, f: FighterView, p: ProjectileView, name: string, n: 
   }
 }
 
+/** A star that falls on a mark: it lands when the wait is over, and bursts. */
+export function drawFall(c: SkCanvas, p: ProjectileView, star: (y: number, scale: number, alpha: number) => void, color: string): void {
+  const k = clamp(p.age / Math.max(1, p.delay), 0, 1);
+  if (p.age < p.delay) {
+    oval(c, p.x, GROUND_Y + 1, (p.w / 2 + 8) * (1.6 - k * 0.6), 7, color, 0.3 + 0.4 * k);
+    oval(c, p.x, GROUND_Y + 1, (p.w / 2) * k, 5, '#08081a', 0.7);
+    star(GROUND_Y + 4 - 330 * (1 - k * k), 1, 1);
+    return;
+  }
+  const after = p.age - p.delay;
+  const fade = clamp(1 - after / 14, 0, 1);
+  star(GROUND_Y + 4, 1, fade);
+  for (let i = 0; i < 12; i++) {
+    const a = Math.PI + (i / 11) * Math.PI;
+    const r = 18 + after * 6;
+    rect(c, p.x + Math.cos(a) * r - 4, GROUND_Y - 4 + Math.sin(a) * r, 8, 8, i % 2 ? color : '#ffffff', fade);
+  }
+}
+
 /** Draws the shot of an awakened fighter. False: it has no version of its own. */
 export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
   if (!isAwake(f) || !getAwakenedFx(f.kind, phaseOf(f))) return false;
@@ -249,6 +306,7 @@ export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView,
   const flip = p.vx < 0;
   const dir = flip ? -1 : 1;
   const close = clamp(p.life / 5, 0, 1);
+  const wait = p.age < p.delay;
   const shadow = () => oval(c, p.x, GROUND_Y + 1, p.w * 0.7, 5, '#08081a', 0.3);
   switch (kind) {
     case 'pulse':
@@ -301,6 +359,41 @@ export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView,
       fx(c, f, 'serpent', t / 4, p.x + dir * 8, GROUND_Y - 74 + Math.sin(t * 0.18) * 7, 1.5, 1, flip);
       return true;
     }
+    case 'wave':
+      shadow();
+      trail(c, f, p, 'boom', t / 3, 0.95, ['#ffe93c', '#ff8a1f']);
+      fx(c, f, 'boom', t / 3, p.x, p.y - 8, 1.1, 1, flip);
+      fx(c, f, 'quake', t / 3, p.x - dir * 6, GROUND_Y + 5, 0.42, 1, flip);
+      return true;
+    case 'shard':
+      shadow();
+      trail(c, f, p, 'splinter', t / 3, 0.95, ['#8ff5e6', '#ff9fd8']);
+      fx(c, f, 'splinter', t / 3, p.x, p.y, 0.95, 1, flip);
+      return true;
+    case 'prism':
+      shadow();
+      trail(c, f, p, 'gem', t / 3, 1.1, PRISM.map((_, i) => PRISM[(i + Math.floor(t / 3)) % 6]));
+      fx(c, f, 'gem', t / 3, p.x, p.y, 1.1, 1, flip);
+      return true;
+    case 'ice':
+      if (wait) return false;
+      fx(c, f, 'spire', p.x / 46, p.x, GROUND_Y + 5, 0.72 * clamp((p.age - p.delay) / 3, 0.25, 1), 1, false, 0.72 * close);
+      return true;
+    case 'thunder': {
+      if (wait) return false;
+      const k = clamp(p.life / 8, 0, 1);
+      rect(c, p.x - 14 * k, -400, 28 * k, 400 + GROUND_Y - 200, either(f, '#fffbc0', 1), 0.9 * k);
+      fx(c, f, 'bolt', t / 2, p.x, GROUND_Y + 4, 1.05, 1, false, 1.05 * k);
+      return true;
+    }
+    case 'mirror': {
+      const open = clamp(p.age / Math.max(1, p.delay), 0.1, 1);
+      fx(c, f, 'mirror', t / 5, p.x, GROUND_Y + 4, 0.72, wait ? 0.6 : 1, false, 0.72 * open * close);
+      return true;
+    }
+    case 'meteor':
+      drawFall(c, p, (y, k, alpha) => fx(c, f, 'star', t / 3, p.x, y, 0.82 * k, alpha, false), either(f, '#ffb03c', 2));
+      return true;
     case 'eclipse': {
       // The sun explodes behind the moon
       const paint = getPaints().sprite;

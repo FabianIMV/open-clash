@@ -12,7 +12,7 @@ import { FX_FRAMES } from '../sprites/fxArt';
 import { FLOOR_H, FLOOR_W, SKY_W, STAGE_H, STAGE_W } from '../sprites/stageArt';
 import { FIGHTERS, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView } from '../types';
 import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isPhaseTwo } from './awakening';
-import { drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky } from './awakenedMoves';
+import { drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky, drawFall } from './awakenedMoves';
 import { drawCutInCrest, drawUltra, drawUltraShot, drawUltraShotBack } from './ultraMoves';
 import { getFx, getPaints, getPortrait, getPose, getSheet, getStage, silhouette } from './assets';
 import { clipPoly, oval, picture, poly, rect, sprite, text, textW } from './draw';
@@ -88,6 +88,43 @@ function ambience(c: SkCanvas, id: string, t: number, vw: number, cam: number, f
       for (let i = 0; i < (front ? 6 : 12); i++) {
         const glow = 0.35 + 0.45 * Math.sin(t * 0.05 + i * 1.7);
         if (glow > 0) rect(c, drift(i, 0.25, w), 60 + ((i * 47) % 210) + Math.sin(t * 0.02 + i) * 12, 2, 2, '#ffe9a8', glow);
+      }
+      break;
+    case 'frozen_carillon':
+      for (let i = 0; i < (front ? 12 : 22); i++) {
+        const y = ((i * 53 + t * (front ? 1.3 : 0.8) * (1 + (i % 3) * 0.25)) % 330) - 20;
+        const s = front && i % 4 === 0 ? 4 : i % 3 ? 2 : 3;
+        rect(c, drift(i, -0.7 - (i % 4) * 0.25, w) + Math.sin(t * 0.04 + i) * 9, y, s, s, '#ffffff', front ? 0.85 : 0.7);
+      }
+      break;
+    case 'storm_festival':
+      if (!front && t % 380 < 7) rect(c, -20, -200, vw + 40, 700, '#fff6c0', 0.24 * (1 - (t % 380) / 7));
+      for (let i = 0; i < (front ? 7 : 10); i++) {
+        // Paper that falls from the stalls
+        const y = ((i * 67 + t * (0.8 + (i % 3) * 0.2)) % 320) - 10;
+        const turn = Math.abs(Math.sin(t * 0.08 + i * 2));
+        rect(c, drift(i, Math.sin(i * 5) * 0.8, w), y, 2 + turn * 4, 3, ['#ff5a4a', '#ffd23c', '#4ad0a0', '#ff8ac0'][i % 4], 0.95);
+      }
+      break;
+    case 'mirror_palace':
+      for (let i = 0; i < (front ? 7 : 12); i++) {
+        const k = Math.sin(t * 0.06 + i * 1.9);
+        if (k <= 0) continue;
+        const [x, y] = [drift(i, 0.15, w), 46 + ((i * 59) % 220)];
+        rect(c, x - 4 * k, y - 0.5, 8 * k + 1, 1, '#ffffff', k);
+        rect(c, x - 0.5, y - 4 * k, 1, 8 * k + 1, i % 2 ? '#9ff0e4' : '#ffc0e4', k);
+      }
+      break;
+    case 'edge_of_night':
+      for (let i = 0; i < (front ? 8 : 15); i++) {
+        // What is left of the day goes up and goes out
+        const life = (t * (0.5 + (i % 4) * 0.22) + i * 41) % 290;
+        rect(c, drift(i, Math.sin(i * 3) * 0.35, w), GROUND_Y - life, i % 3 ? 2 : 4, i % 3 ? 2 : 4, i % 4 ? '#8d97ea' : '#ffb545', 0.9 * (1 - life / 300));
+      }
+      if (!front && t % 210 < 26) {
+        const k = (t % 210) / 26;
+        const x = ((Math.floor(t / 210) * 173) % vw) + k * 150;
+        poly(c, [x, 20 + k * 60, x - 46, 4 + k * 60, x, 23 + k * 60], '#ffffff', 1 - k);
       }
       break;
     default:
@@ -207,6 +244,31 @@ function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
     } else sprite(c, fx, name, p.x, GROUND_Y + 4, PX, false, paint, PX * open * close);
     return;
   }
+  if (kind === 'ice' || kind === 'thunder' || kind === 'mirror') {
+    const color = kind === 'ice' ? '#8fdcf5' : kind === 'thunder' ? '#fff27a' : '#d2f2f7';
+    if (p.age < p.delay) drawWarning(c, p, color, t);
+    if (p.age < p.delay && kind !== 'mirror') return;
+    const open = clamp((p.age - (kind === 'mirror' ? 0 : p.delay)) / (kind === 'mirror' ? p.delay || 1 : 3), 0.2, 1);
+    const close = clamp(p.life / 5, 0, 1);
+    paint.setAlphaf(p.age < p.delay ? 0.6 : 1);
+    if (kind === 'ice') sprite(c, fx, name, p.x, GROUND_Y + 4, PX * open, false, paint, PX * close);
+    else sprite(c, fx, name, p.x, GROUND_Y + 4, PX, false, paint, PX * open * close);
+    paint.setAlphaf(1);
+    return;
+  }
+  if (kind === 'meteor') {
+    drawFall(
+      c,
+      p,
+      (y, k, alpha) => {
+        paint.setAlphaf(alpha);
+        sprite(c, fx, name, p.x, y, PX * k, false, paint);
+        paint.setAlphaf(1);
+      },
+      '#ffb545'
+    );
+    return;
+  }
   if (kind === 'tide') {
     // A big wave with a smaller one behind it
     const dir = flip ? -1 : 1;
@@ -219,7 +281,7 @@ function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   oval(c, p.x, GROUND_Y + 1, p.w * 0.6, 4, '#08081a', 0.3);
   // The sun of an awakened Solis is a bigger one
   const big = kind === 'orb' ? p.w / 24 : 1;
-  if (kind === 'pulse' || kind === 'orb' || kind === 'gear') {
+  if (kind === 'pulse' || kind === 'orb' || kind === 'gear' || kind === 'shard' || kind === 'prism' || kind === 'wave') {
     paint.setAlphaf(0.3);
     sprite(c, fx, name, p.x - Math.sign(p.vx) * 13 * big, p.y, PX * 0.8 * big, flip, paint);
     paint.setAlphaf(1);

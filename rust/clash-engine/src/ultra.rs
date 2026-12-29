@@ -39,6 +39,10 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
         FighterKind::Solis => UltraStyle::Rain(6, 7),
         FighterKind::Cora => UltraStyle::Rift(6),
         FighterKind::Umbra => UltraStyle::Rift(5),
+        FighterKind::Niva => UltraStyle::Rain(6, 7),
+        FighterKind::Tambo => UltraStyle::Rift(5),
+        FighterKind::Oriel => UltraStyle::Rift(6),
+        FighterKind::Nadir => UltraStyle::Rush(6, 8),
     }
 }
 
