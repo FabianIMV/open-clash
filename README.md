@@ -28,12 +28,13 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 
 The phone tells you what happens to your fighter, and only to yours:
 
+- **Touching**: the pad and the buttons answer at once, before the fighter moves.
 - **Moving**: a tap with each step (quick fighters step faster), and others for jumps, landings and dashes. Pushing against a wall doesn't vibrate.
 - **Blows you take**: stronger and longer the more they hurt. Punches are dry; specials and Supers roll.
 - **Blows you land**: the same idea, always shorter.
 - **Super, awakening, parry, guard, falls and K.O.** have their own pattern.
 
-It can be switched off on the title screen; switching it on gives a strong buzz to test it. iPhones don't vibrate in Low Power Mode, or with *Settings → Sounds & Haptics → System Haptics* off.
+It can be switched off on the title screen; switching it on gives a strong buzz to test it. If an iPhone stays still, check *Settings → Sounds & Haptics → System Haptics*.
 
 ## Game Modes
 

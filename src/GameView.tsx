@@ -135,8 +135,10 @@ export const GameView: React.FC = () => {
     if (!settingsRef.current.hapticsEnabled) return;
     const strong = tap === 'buzz';
     void Haptics.impactAsync(strong ? Haptics.ImpactFeedbackStyle.Heavy : (tap as Haptics.ImpactFeedbackStyle)).catch(() => {});
-    if (strong) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    if (strong) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
   }, []);
+
+  const touched = useCallback((what: 'pad' | 'button') => vibrate(what === 'pad' ? 'buzz' : 'heavy'), [vibrate]);
 
   const updateSettings = useCallback((patch: Partial<GameSettings>) => {
     const next = { ...settingsRef.current, ...patch };
@@ -460,7 +462,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} width={width} height={height} insets={insets} onPause={() => pause(true)} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

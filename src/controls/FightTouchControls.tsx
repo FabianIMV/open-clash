@@ -22,6 +22,8 @@ interface Props {
   height: number;
   insets: EdgeInsets;
   onPause: () => void;
+  /** Answers the thumb at once, before the engine moves: a new direction or a button. */
+  onTouch: (what: 'pad' | 'button') => void;
 }
 
 type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power';
@@ -38,7 +40,7 @@ interface Button {
 
 const DEAD = 11;
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, width, height, insets, onPause }) => {
+export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, width, height, insets, onPause, onTouch }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
@@ -57,6 +59,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       const dy = py - origin.current.y;
       const d = Math.hypot(dx, dy);
       const i = inputRef.current;
+      const was = { ...i };
       const on = d > DEAD;
       const c = on ? dx / d : 0;
       const s = on ? dy / d : 0;
@@ -64,11 +67,12 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       i.right = c > 0.4;
       i.up = s < -0.55; // A bit stricter: nobody likes jumping by accident
       i.down = s > 0.42;
+      if ((i.left && !was.left) || (i.right && !was.right) || (i.up && !was.up) || (i.down && !was.down)) onTouch('pad');
       const reach = Math.min(d, padR * 0.6);
       knobX.value = c * reach;
       knobY.value = s * reach;
     },
-    [inputRef, knobX, knobY, padR]
+    [inputRef, knobX, knobY, onTouch, padR]
   );
 
   const letGo = useCallback(() => {
@@ -144,7 +148,10 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
   const press = (e: GestureResponderEvent) => {
     for (const t of e.nativeEvent.changedTouches) {
       const key = nearest(t.pageX, t.pageY);
-      if (key && held.current.get(String(t.identifier)) !== key) tapsRef.current[key] = true;
+      if (key && held.current.get(String(t.identifier)) !== key) {
+        tapsRef.current[key] = true;
+        onTouch('button');
+      }
       if (key) held.current.set(String(t.identifier), key);
       else held.current.delete(String(t.identifier));
     }

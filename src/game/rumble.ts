@@ -4,6 +4,8 @@
  * match one step at a time and answers with the tap for that step, so pauses
  * and slow motion never leave taps behind. `GameView` plays them.
  *
+ * The buttons and the pad answer on their own, in the touch controls.
+ *
  * It is strong on purpose: with both thumbs pressing on the glass, a single
  * soft tap is not felt at all.
  */
@@ -25,7 +27,6 @@ const STRIDE = 58;
 const GAP = 3;
 
 const POWERS = ['special', 'skill', 'super'];
-const SWINGS = ['light', 'low', 'air_light', 'heavy', 'sweep', 'air_heavy', 'throw', 'parry'];
 
 // How much each pattern matters: a weaker one never cuts a stronger one
 const STEP = 0;
@@ -148,7 +149,6 @@ export class Rumble {
       else if (POWERS.includes(p.action)) this.play(MOVE, [[0, 'heavy']]);
       else if (p.action === 'dash') this.play(MOVE, [[0, 'heavy'], [4, 'rigid']]);
       else if (p.action === 'jump') this.play(MOVE, [[0, 'rigid']]);
-      else if (SWINGS.includes(p.action)) this.play(MOVE, [[0, 'medium']]);
     }
     if (p.action === 'power' && me.actionFrame >= POWER_BURST && me0.actionFrame < POWER_BURST) {
       this.play(CAST, [[0, 'buzz'], [3, 'heavy'], [6, 'heavy'], [10, 'heavy']]);
