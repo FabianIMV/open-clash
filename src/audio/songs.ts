@@ -1,5 +1,5 @@
 // ============================================================================
-// Original 4-channel chiptune soundtrack for Open Clash (10 themes).
+// Original 4-channel chiptune soundtrack for Open Clash (15 themes).
 // ============================================================================
 
 import { noteToMidi, seq, type Instrument, type Song } from './chiptune';
@@ -289,6 +289,121 @@ function rootVillageSong(): Song {
   };
 }
 
+// Bells under the ice: the lead rings alone, very high
+function frozenCarillonSong(): Song {
+  const ch = ['F#m', 'D', 'A', 'E', 'F#m', 'D', 'Bm', 'C#7'];
+  const lead = bars(
+    'F#5 . . C#6 . . A5 . F#6 . . . C#6 . . .',
+    'D6 . . A5 . . F#5 . D6 . . . A5 . . .',
+    'E6 . . C#6 . . A5 . E6 . . . C#6 . A5 .',
+    'B5 . . G#5 . . E5 . B5 . . . E6 . . .',
+    'F#6 . . C#6 . . A5 . C#6 . . . F#6 . G#6 .',
+    'A6 . . F#6 . . D6 . A5 . . . D6 . . .',
+    'B5 . D6 . F#6 . . . D6 . B5 . F#5 . . .',
+    'G#5 . B5 . C#6 . F6 . G#6 . . . - . . .'
+  );
+  return {
+    bpm: 138,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD_SHARP, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0+ . 2 . 1+ . 2 . 0+ . 2 . 1+ . 0+ .', 5) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R . . 5 . . 8 . R . . 5 . . 8 .') },
+    drums: { steps: drumLoop('K . . H . . S . K . H . S . H .', 8), gain: 0.065 },
+  };
+}
+
+// Drums first; the melody only answers them
+function stormFestivalSong(): Song {
+  const ch = ['Dm', 'Dm', 'C', 'Dm', 'F', 'C', 'A#', 'A7'];
+  const lead = bars(
+    'D5 . D5 F5 . D5 A5 . . G5 . F5 D5 . . .',
+    'D5 . D5 F5 . D5 C6 . . A5 . G5 A5 . . .',
+    'E5 . E5 G5 . E5 C6 . . G5 . E5 C5 . . .',
+    'D5 . F5 A5 . D6 . . A5 . F5 . D5 . . .',
+    'F5 . F5 A5 . F5 C6 . . D6 . C6 A5 . . .',
+    'E5 . G5 C6 . E6 . . D6 . C6 . G5 . . .',
+    'D6 . . A#5 . F5 D5 . F5 . A#5 . D6 . F6 .',
+    'E6 . C#6 . A5 . E5 . A5 . C#6 . E6 . . .'
+  );
+  return {
+    bpm: 156,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0 . . 1 . . 2 . 0+ . . 2 . 1 . .', 4) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R . R . . R . R . 5 . R 8 . 5 .') },
+    drums: { steps: drumLoop('K K . S K . S K K . S . K S S H', 8, 'K S K S K S S S K S S S S S S S'), gain: 0.1 },
+  };
+}
+
+// Every pair of bars is the same one, forwards and backwards
+function mirrorPalaceSong(): Song {
+  const ch = ['Cm', 'Cm', 'G#', 'G#', 'Fm', 'Fm', 'G7', 'G7'];
+  const lead = bars(
+    'C5 . D#5 . G5 . C6 . D#6 . D6 . C6 . G5 .',
+    'G5 . C6 . D6 . D#6 . C6 . G5 . D#5 . C5 .',
+    'G#5 . C6 . D#6 . G#6 . G6 . D#6 . C6 . A#5 .',
+    'A#5 . C6 . D#6 . G6 . G#6 . D#6 . C6 . G#5 .',
+    'F5 . G#5 . C6 . F6 . G6 . F6 . C6 . G#5 .',
+    'G#5 . C6 . F6 . G6 . F6 . C6 . G#5 . F5 .',
+    'G5 . B5 . D6 . F6 . G6 . F6 . D6 . B5 .',
+    'B5 . D6 . F6 . G6 . F6 . D6 . B5 . G5 .'
+  );
+  return {
+    bpm: 144,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD_SHARP, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0 2 1 0+ 0+ 1 2 0 0 2 1 0+ 0+ 1 2 0', 4) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R . . . 8 . 5 . 5 . 8 . . . R .') },
+    drums: { steps: drumLoop('K . H . S . . H H . . S . H . K', 8), gain: 0.075 },
+  };
+}
+
+// The last night: slow steps under a lead that cannot stop
+function edgeOfNightSong(): Song {
+  const ch = ['C#m', 'A', 'F#m', 'G#7', 'C#m', 'A', 'D#dim', 'G#7'];
+  const lead = bars(
+    'C#6 . G#5 . E5 . G#5 . C#6 . D#6 . E6 . . .',
+    'E6 . C#6 . A5 . C#6 . E6 . F#6 . E6 . C#6 .',
+    'F#6 . C#6 . A5 . F#5 . A5 . C#6 . F#6 . G#6 .',
+    'G#6 . D#6 . C6 . G#5 . C6 . D#6 . F#6 . . .',
+    'C#6 E6 G#6 . E6 . C#6 . G#5 . C#6 . E6 . G#6 .',
+    'A6 . E6 . C#6 . A5 . C#6 . E6 . A6 . . .',
+    'A6 . F#6 . D#6 . A5 . D#6 . F#6 . A6 . F#6 .',
+    'G#6 . F#6 . D#6 . C6 . G#5 . . . - . . .'
+  );
+  return {
+    bpm: 160,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0 1 2 1 0+ 1 2 1 0 1 2 1 0+ 2 1 2', 4) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R R . R R . 5 . R R . R 8 . 5 .') },
+    drums: { steps: drumLoop('K . H K S . K H K K H . S . H S', 8, 'K S K S K S S S K K S S S S S S'), gain: 0.09 },
+  };
+}
+
+// The story between one match and the next
+function storySong(): Song {
+  const ch = ['Am', 'F', 'C', 'G', 'Dm', 'Am', 'E7', 'Am'];
+  const lead = bars(
+    'A4 . . . E5 . . . C5 . . . B4 . A4 .',
+    'F4 . . . C5 . . . A4 . . . G4 . F4 .',
+    'G4 . . . E5 . . . G5 . . . E5 . C5 .',
+    'D5 . . . B4 . . . G4 . . . B4 . D5 .',
+    'F5 . . . D5 . . . A4 . . . D5 . F5 .',
+    'E5 . . . C5 . . . A4 . . . C5 . E5 .',
+    'G#5 . . . E5 . . . B4 . . . D5 . E5 .',
+    'A5 . . . - . . . E5 . . . C5 . . .'
+  );
+  return {
+    bpm: 104,
+    stepsPerBeat: 4,
+    lead: { inst: LEAD_SHARP, steps: lead },
+    harmony: { inst: ARP, steps: arp(ch, '0 . . . 1 . . . 2 . . . 1 . . .', 4) },
+    bass: { inst: BASS, steps: bassLine(ch, 'R . . . . . . . 5 . . . . . . .') },
+    drums: { steps: drumLoop('K . . . . . H . S . . . . . H .', 8), gain: 0.04 },
+  };
+}
+
 function victorySong(): Song {
   const ch = ['C', 'G', 'Am', 'F', 'C', 'G', 'C', 'C'];
   const lead = bars(
@@ -321,6 +436,11 @@ const BUILDERS: Record<BgmTrackId, () => Song> = {
   amber_observatory: amberObservatorySong,
   clockwork_sanctum: clockworkSanctumSong,
   root_village: rootVillageSong,
+  frozen_carillon: frozenCarillonSong,
+  storm_festival: stormFestivalSong,
+  mirror_palace: mirrorPalaceSong,
+  edge_of_night: edgeOfNightSong,
+  story: storySong,
   victory: victorySong,
 };
 

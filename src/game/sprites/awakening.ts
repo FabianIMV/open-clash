@@ -59,6 +59,26 @@ const LOOKS: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#ffe9a8', primary: '#fff0b0', secondary: '#ff7fd0', accent: '#5fe4ff' }, aura: ['#ffc93d', '#ffffff'] },
     { colors: { hair: '#ffe0f4', primary: '#ffb8e0', secondary: '#7df0c0', accent: '#fff8b0' }, aura: ['#e07bff', '#ffffff'] },
   ],
+  // First Snow: her jacket turns to ice
+  niva: [
+    { colors: { hair: '#ffffff', primary: '#5fc8f2', accent: '#ff9fc0', metal: '#ffffff', boot: '#8fdcf5' }, aura: ['#6fdcff', '#ffffff'] },
+    { colors: { hair: '#ffb3dd', primary: '#e8589a', accent: '#b8f4ff', metal: '#ffffff', boot: '#ff9fcf' }, aura: ['#ff7fc0', '#ffffff'] },
+  ],
+  // Storm Beat: hair and vest full of thunder
+  tambo: [
+    { colors: { hair: '#ffe95c', primary: '#8fe03a', secondary: '#fff6a0', accent: '#ff8a1f', metal: '#fffbe0' }, aura: ['#c8f03c', '#fffbd0'] },
+    { colors: { hair: '#7dfff0', primary: '#8f6bff', secondary: '#ffd08a', accent: '#5cffe0', metal: '#ffffff' }, aura: ['#7f6bff', '#d0fff6'] },
+  ],
+  // Silver Truth: polished until it blinds
+  oriel: [
+    { colors: { hair: '#c25fd8', primary: '#ffffff', secondary: '#2fb8b0', accent: '#ff6fc0', metal: '#e0fffa', boot: '#2f9a9a' }, aura: ['#4ff0dc', '#ffe0f4'] },
+    { colors: { hair: '#ff8a5c', primary: '#fff8e0', secondary: '#c23a5a', accent: '#5ce0b0', metal: '#ffffff', boot: '#a83050' }, aura: ['#ff7a8a', '#fff4d0'] },
+  ],
+  // Dying Sun: the fire gets to the skin
+  nadir: [
+    { colors: { hair: '#fff0a0', primary: '#5a1f6e', secondary: '#c2381f', accent: '#fff2b0', metal: '#ffb545' }, aura: ['#ff6a1f', '#ffe9a0'] },
+    { colors: { hair: '#e0fff6', primary: '#1f4a5a', secondary: '#1f9a86', accent: '#ffffff', metal: '#a0ffe8' }, aura: ['#2fe0b8', '#e8fff8'] },
+  ],
 };
 
 /** Phase 2: no longer the same clothes with more light, but somebody else. */
@@ -97,6 +117,26 @@ const HIGHER: Record<FighterId, [AwakeLook, AwakeLook]> = {
   rumbo: [
     { colors: { hair: '#ffffff', primary: '#ffd23f', secondary: '#3a4fe0', accent: '#ffffff', boot: '#ffb01f' }, aura: ['#4f6bff', '#fff2b0'], line: '#1c1f7a' },
     { colors: { hair: '#ffffff', primary: '#f4f8ff', secondary: '#ff4f8f', accent: '#ffe95c', boot: '#8fb0ff' }, aura: ['#ff6bc4', '#ffffff'], line: '#6b1a5a' },
+  ],
+  // Heart of Winter: the aurora over the ice
+  niva: [
+    { colors: { hair: '#c0ffe0', primary: '#1a8f7a', secondary: '#eafff6', accent: '#c07bff', metal: '#d8c0ff', boot: '#5a3fb0' }, aura: ['#2fe0a0', '#d8b8ff'], line: '#0c3a52' },
+    { colors: { hair: '#ffe0a8', primary: '#ff7a3a', secondary: '#fff4e0', accent: '#ff3f7a', metal: '#ffe9c0', boot: '#b02f6a' }, aura: ['#ff8a4a', '#ffe0f0'], line: '#5c1238' },
+  ],
+  // Voice of Thunder: a black cloud with the light inside
+  tambo: [
+    { colors: { hair: '#ffffff', primary: '#2a2f5c', secondary: '#8fb4ff', accent: '#fff27a', metal: '#cfe0ff', boot: '#1c2044' }, aura: ['#5a7dff', '#fff9b0'], line: '#0e1440' },
+    { colors: { hair: '#ffffff', primary: '#5c1f2a', secondary: '#ff9f8f', accent: '#ffe95c', metal: '#ffe0d0', boot: '#3a1018' }, aura: ['#ff4f4f', '#fff2b0'], line: '#400a14' },
+  ],
+  // Broken Reflection: black glass and what shines through the cracks
+  oriel: [
+    { colors: { hair: '#ff4f7a', primary: '#3a2050', secondary: '#ff4f9f', accent: '#ffe9a0', metal: '#ffb8e0', boot: '#c02f7a' }, aura: ['#ff3f8f', '#ffe0a8'], line: '#3a0830' },
+    { colors: { hair: '#5cf0ff', primary: '#0f3a4a', secondary: '#3fc0ff', accent: '#ffffff', metal: '#b0f0ff', boot: '#1f7ab0' }, aura: ['#2fb0ff', '#e0fbff'], line: '#062a40' },
+  ],
+  // Starless Sky: white, like the end of a star
+  nadir: [
+    { colors: { hair: '#7ab8ff', primary: '#e8ecff', secondary: '#a8b4ff', accent: '#3f5cff', metal: '#ffffff', boot: '#8a94e0' }, aura: ['#6f8cff', '#ffffff'], line: '#101a5c' },
+    { colors: { hair: '#ff5a8a', primary: '#fff0e8', secondary: '#ffb8a0', accent: '#d81f4f', metal: '#ffffff', boot: '#e08a7a' }, aura: ['#ff5a6e', '#ffffff'], line: '#5c0f20' },
   ],
 };
 

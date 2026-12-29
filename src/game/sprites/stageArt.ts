@@ -1,5 +1,5 @@
 // ============================================================================
-// The seven arenas. Each one has four layers: sky (tiled), far, mid and floor.
+// The eleven arenas. Each one has four layers: sky (tiled), far, mid and floor.
 // One painted pixel is two on the arena; the bottom of far and mid is the
 // ground line.
 // ============================================================================
@@ -893,6 +893,438 @@ function rootVillage(): StageArt {
   return { sky: sky(['#3f8df0', '#66b3fa', '#a3dbff', '#dcf5ff', '#fdfbe6']), far, mid, floor, top: '#3f8df0', bottom: '#8a5535' };
 }
 
+/** Bell with its shoulder, its lip and a clapper; `cy` is the top of the body. */
+function bell(pc: PixelCanvas, cx: number, cy: number, r: number, cols: { lit: string; body: string; dark: string; line: string }): void {
+  const h = r * 1.9;
+  for (let y = 0; y < h; y++) {
+    const v = y / h;
+    const w = r * (v < 0.16 ? Math.sqrt(v / 0.16) * 0.56 : 0.56 + Math.pow((v - 0.16) / 0.84, 2.6) * 0.44);
+    for (let x = -Math.ceil(w); x <= w; x++) {
+      const k = x / w;
+      const band = Math.abs(v - 0.24) < 0.022 || Math.abs(v - 0.8) < 0.022;
+      pc.set(cx + x, cy + y, Math.abs(k) > 0.94 ? c(cols.line) : band ? c(cols.dark) : k < -0.35 ? c(cols.dark) : k > 0.2 && k < 0.5 ? c(cols.lit) : c(cols.body));
+    }
+  }
+  pc.rect(cx - r, cy + h - 1, r * 2 + 1, 3, c(cols.dark));
+  pc.rect(cx - r, cy + h - 1, r * 2 + 1, 1, c(cols.lit));
+  disc(pc, cx, cy + h + 4, Math.max(2, r * 0.17), c(cols.line));
+  pc.rect(cx - 2, cy - 5, 4, 6, c(cols.dark));
+}
+
+function frozenCarillon(): StageArt {
+  const far = new PixelCanvas(STAGE_W, STAGE_H);
+  for (let i = 0; i < 110; i++) far.set(Math.floor(hash2(i, 1, 201) * STAGE_W), Math.floor(hash2(i, 2, 201) * 70), hash2(i, 3, 201) > 0.7 ? c('#ffffff') : c('#8fb8e8'));
+  // Aurora
+  for (let x = 0; x < STAGE_W; x++) {
+    for (const [at, tall, col, seed] of [[34, 34, '#5cf0b8', 5], [22, 26, '#a98bff', 9]] as Array<[number, number, string, number]>) {
+      const low = at + Math.sin((x / STAGE_W) * TAU * 2 + seed) * 11 + Math.sin((x / STAGE_W) * TAU * 5 + seed) * 4 + 16;
+      const ray = 0.55 + noise1(x / 4, seed) * 0.45;
+      for (let y = 0; y < tall * ray; y++) {
+        const k = 1 - y / (tall * ray);
+        if ((BAYER[((Math.floor(low - y) & 3) * 4 + (x & 3))] + 0.5) / 16 < k * 0.85) far.set(x, Math.round(low - y), c(col, 90 + k * 90));
+      }
+    }
+  }
+  range(far, 132, 74, 96, 41, c('#8fb4e6'), c('#4c6cb0'), [c('#f4fbff'), c('#b4d4f5')], 0.5);
+  hills(far, 138, 14, 60, 43, c('#dff3ff'), c('#8fb8e2'), 3);
+  // Pines under the snow
+  for (let i = 0; i < 26; i++) {
+    const x = i * 20 + hash2(i, 5, 202) * 12;
+    const h = 16 + hash2(i, 6, 202) * 14;
+    for (let y = 0; y < h; y++) {
+      const w = ((y % 8) / 8 + y / h) * 4.4;
+      far.rect(x - w, 142 - h + y, w * 2, 1, y % 8 < 3 ? c('#e8f7ff') : c('#3a5f94'));
+    }
+  }
+  const mid = new PixelCanvas(STAGE_W, STAGE_H);
+  const ice = { lit: '#ffffff', body: '#9adcf5', dark: '#5fa6dc', line: '#2d5f9e' };
+  const brass = { lit: '#fff0b8', body: '#e0b04e', dark: '#a8702e', line: '#5c3a22' };
+  // Arches of ice, and a bell in each one
+  const arch = (cx: number, half: number, top: number) => {
+    for (const side of [-1, 1]) {
+      for (let y = top; y < STAGE_H; y++) {
+        const x = cx + side * half;
+        mid.rect(x - 7, y, 14, 1, c('#7fc4ea'));
+        mid.rect(x - 7, y, 4, 1, c('#4f8fc8'));
+        mid.rect(x + 3, y, 2, 1, c('#ffffff'));
+        if ((y - top) % 21 === 0) mid.rect(x - 7, y, 14, 1, c('#4f8fc8'));
+      }
+      mid.rect(cx + side * half - 10, 140, 20, 8, c('#dff5ff'));
+      mid.rect(cx + side * half - 10, top + 2, 20, 5, c('#dff5ff'));
+    }
+    for (let a = 0; a <= 180; a += 0.6) {
+      const r = (a * Math.PI) / 180;
+      for (let k = 0; k < 9; k++) mid.set(Math.round(cx + Math.cos(r) * (half + k - 4)), Math.round(top + 4 - Math.sin(r) * ((half + k - 4) * 0.62)), k > 6 ? c('#ffffff') : k < 2 ? c('#4f8fc8') : c('#7fc4ea'));
+    }
+    // Icicles along the arch
+    for (let a = 12; a < 170; a += 9) {
+      const r = (a * Math.PI) / 180;
+      const h = 5 + hash2(a, cx, 7) * 11;
+      const [x, y] = [cx + Math.cos(r) * (half - 4), top + 4 - Math.sin(r) * (half - 4) * 0.62];
+      for (let k = 0; k < h; k++) mid.rect(x - (1 - k / h) * 2, y + k, Math.max(1, (1 - k / h) * 4), 1, k % 5 === 0 ? c('#ffffff') : c('#bdeaff'));
+    }
+  };
+  arch(92, 52, 62);
+  arch(256, 76, 58);
+  arch(420, 52, 62);
+  mid.rect(91, 32, 2, 30, c('#5c3a22'));
+  bell(mid, 92, 62, 21, brass);
+  mid.rect(419, 32, 2, 30, c('#5c3a22'));
+  bell(mid, 420, 62, 21, brass);
+  // The great bell, asleep in a block of ice
+  mid.rect(255, 12, 3, 28, c('#5c3a22'));
+  bell(mid, 256, 42, 37, brass);
+  for (let y = 40; y < 142; y++) {
+    const w = 48 + Math.sin(y * 0.13) * 3 + (y > 112 ? (y - 112) * 0.5 : 0);
+    for (let x = -Math.round(w); x <= w; x++) {
+      const edge = w - Math.abs(x);
+      const cut = (x * 0.8 + y + 200) % 52;
+      if (edge < 2) mid.set(256 + x, y, c('#ffffff'));
+      else if (cut < 3) mid.set(256 + x, y, c('#ffffff', 190));
+      else mid.set(256 + x, y, cut < 24 ? c('#c4f0ff', 118) : c('#6fc0f0', 118));
+    }
+  }
+  mid.rect(207, 39, 99, 2, c('#ffffff'));
+  // Snowed-in notes on the wall between the arches
+  for (const x of [14, 172, 340, 498]) {
+    bell(mid, x, 96, 9, ice);
+    mid.rect(x - 1, 82, 2, 10, c('#4f8fc8'));
+    mid.rect(x - 9, 78, 19, 4, c('#e8f8ff'));
+  }
+  for (let x = 0; x < STAGE_W; x++) {
+    const h = 5 + noise1(x / 13, 77) * 8;
+    mid.rect(x, STAGE_H - h, 1, h, c('#d4eeff'));
+    mid.rect(x, STAGE_H - h, 1, 2, c('#ffffff'));
+  }
+  const floor = new PixelCanvas(FLOOR_W, FLOOR_H);
+  for (let y = 0; y < FLOOR_H; y++) {
+    for (let x = 0; x < FLOOR_W; x++) {
+      // Polished ice with the light of the aurora and marks of skates
+      const g = (x + y * 2.4 + 400) % 74;
+      const a = Math.abs(((x - 280) / 46 + Math.sin(y * 0.3) * 0.2) % 3);
+      floor.set(x, y, g < 3 ? c('#ffffff') : g < 16 ? c('#c8f0ff') : a < 0.22 ? c('#8ff0d8') : y > 24 ? c('#6fb4e2') : c('#93d2f2'));
+    }
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = hash2(i, 1, 210) * FLOOR_W;
+    const y = 6 + hash2(i, 2, 210) * 26;
+    const w = 20 + hash2(i, 3, 210) * 40;
+    for (let k = 0; k < w; k++) floor.set(Math.floor(x + k), Math.round(y + Math.sin((k / w) * Math.PI) * 4), c('#ffffff', 170));
+  }
+  floor.rect(0, 0, FLOOR_W, 2, c('#ffffff'));
+  floor.rect(0, 2, FLOOR_W, 1, c('#5f9fd4'));
+  return { sky: sky(['#0c1440', '#1a2f6e', '#3560a4', '#6fa4d8', '#c4e6fa']), far, mid, floor, top: '#0c1440', bottom: '#5f9fd4' };
+}
+
+function stormFestival(): StageArt {
+  const far = new PixelCanvas(STAGE_W, STAGE_H);
+  // The storm, lit from inside
+  for (const [x, y, s, a, b, k] of [[60, 34, 60, '#4a4a86', '#2a2a5a', 1], [190, 26, 74, '#5a5796', '#2f2e62', 2], [330, 36, 66, '#4a4a86', '#28285a', 3], [470, 28, 70, '#5a5796', '#2f2e62', 4], [120, 50, 44, '#6f6aae', '#3a3872', 5], [400, 52, 46, '#6f6aae', '#3a3872', 6]] as Array<[number, number, number, string, string, number]>) cloud(far, x, y, s, c(a), c(b), k);
+  hills(far, 124, 30, 84, 61, c('#3f5c6e'), c('#22344f'), 2);
+  hills(far, 138, 20, 52, 63, c('#3a6a5c'), c('#1c3a40'), 3);
+  // Hundreds of windows on the hill
+  for (let i = 0; i < 90; i++) {
+    const x = hash2(i, 1, 220) * STAGE_W;
+    const y = 112 + hash2(i, 2, 220) * 32;
+    far.rect(x, y, 2, 2, c(['#ffd86b', '#ff9f4a', '#fff0b0'][i % 3]));
+  }
+  // A wheel of drums far away
+  const wheel = (cx: number, cy: number, r: number) => {
+    for (let a = 0; a < 360; a += 0.8) {
+      const t = (a * Math.PI) / 180;
+      far.rect(cx + Math.cos(t) * r, cy + Math.sin(t) * r, 2, 2, c('#c9763f'));
+    }
+    for (let k = 0; k < 10; k++) {
+      const t = (k / 10) * TAU;
+      far.line(cx, cy, cx + Math.cos(t) * r, cy + Math.sin(t) * r, c('#8a4a34'));
+      disc(far, cx + Math.cos(t) * r, cy + Math.sin(t) * r + 3, 5, c(['#ff5a4a', '#ffd23c', '#4ad0a0', '#ff8ac0', '#5ab4ff'][k % 5]), (x, y, d) => (d > 4 ? c('#3a1c2c') : y > 1 ? c('#fff0c8') : c(['#ff5a4a', '#ffd23c', '#4ad0a0', '#ff8ac0', '#5ab4ff'][k % 5])));
+    }
+    far.line(cx, cy, cx - 16, 147, c('#8a4a34'));
+    far.line(cx, cy, cx + 16, 147, c('#8a4a34'));
+  };
+  wheel(384, 84, 38);
+  const mid = new PixelCanvas(STAGE_W, STAGE_H);
+  const wood = ['#8f4f2c', '#5c2f22', '#c47a3e'].map((k) => c(k));
+  // Stalls with striped awnings
+  const stall = (x: number, w: number, a: string, b: string, seed: number) => {
+    mid.rect(x + 3, 92, 4, 56, wood[1]);
+    mid.rect(x + w - 7, 92, 4, 56, wood[1]);
+    mid.rect(x + 5, 96, w - 10, 28, c('#3a1c2c'));
+    mid.rect(x, 122, w, 26, wood[0]);
+    mid.rect(x, 122, w, 3, wood[2]);
+    for (let k = 0; k < w; k += 9) mid.rect(x + k, 126, 1, 22, wood[1]);
+    for (let y = 0; y < 19; y++) {
+      const wide = 4 + y * 0.35;
+      for (let k = -Math.round(wide); k < w + wide; k++) {
+        const stripe = Math.floor((k + wide) / ((w + wide * 2) / 8));
+        if (y > 15 && (k + 300) % 9 < 2) continue;
+        mid.set(x + k, 78 + y, y < 1 ? c('#ffffff') : stripe % 2 ? c(a) : c(b));
+      }
+    }
+    // Fruit, masks and small drums
+    for (let k = 0; k < 6; k++) {
+      const col = ['#ffb03c', '#ff5a4a', '#8fe05a', '#ff8ac0', '#5ab4ff'][Math.floor(hash2(k, seed, 9) * 5)];
+      disc(mid, x + 12 + k * ((w - 22) / 5), 118, 4.4, c(col), (dx, dy) => (dx + dy < -2 ? c('#ffffff', 200) : c(col)));
+    }
+    for (let k = 0; k < 3; k++) {
+      const at = x + 14 + k * ((w - 28) / 2);
+      disc(mid, at, 104, 5, c('#fff0c8'), (dx, dy, d) => (d > 4 ? c('#e0683c') : Math.abs(dy) < 1 && Math.abs(Math.abs(dx) - 2) < 1 ? c('#3a1c2c') : c('#fff0c8')));
+    }
+  };
+  stall(28, 82, '#e0483c', '#fff0d8', 1);
+  stall(404, 82, '#2f9a78', '#fff0d8', 2);
+  // The great drum on its tower
+  for (const x of [186, 318]) {
+    mid.rect(x, 28, 9, 120, wood[0]);
+    mid.rect(x, 28, 3, 120, wood[1]);
+    mid.rect(x + 7, 28, 1, 120, wood[2]);
+  }
+  roof(mid, 256, 30, 92, 22, c('#c03a3a'), c('#8a2438'), c('#ffd86b'));
+  mid.rect(180, 30, 153, 5, wood[2]);
+  mid.rect(180, 116, 153, 7, wood[0]);
+  mid.rect(180, 116, 153, 2, wood[2]);
+  for (let x = 184; x < 330; x += 12) mid.rect(x, 123, 3, 25, wood[1]);
+  disc(mid, 256, 75, 41, c('#8a2438'), (dx, dy, d) => {
+    if (d > 39.5) return c('#3a1020');
+    if (d > 33) return Math.sin(Math.atan2(dy, dx) * 14) > 0.7 ? c('#ffd86b') : dx + dy < -14 ? c('#e0544a') : c('#b83440');
+    if (d > 31.5) return c('#3a1020');
+    // Three commas that chase each other
+    const s = Math.sin(Math.atan2(dy, dx) * 3 + d * 0.16);
+    return d < 22 && d > 4 && s > 0.35 ? c('#2c2c66') : dx + dy < -16 ? c('#ffffff') : c('#f4e2bc');
+  });
+  // Poles, and strings of lanterns between them
+  for (const x of [8, 146, 366, 502]) {
+    mid.rect(x - 2, 40, 5, 108, wood[1]);
+    mid.rect(x + 1, 40, 1, 108, wood[2]);
+    disc(mid, x, 39, 4, c('#ffd86b'));
+  }
+  const lantern = (x: number, y: number, r: number, col: string, lit: string) =>
+    disc(mid, x, y, r, c(col), (dx, dy, d) => (Math.abs(dy) > r - 1.6 ? c('#4a1c24') : d < r * 0.5 ? c('#fff6cf') : Math.abs(dx) % 3 < 1 ? c(col) : c(lit)));
+  for (const [x0, x1] of [[8, 146], [366, 502], [146, 186], [327, 366]]) {
+    const n = x1 - x0 > 60 ? 6 : 2;
+    for (let k = 0; k <= 100; k++) mid.rect(x0 + ((x1 - x0) * k) / 100, 44 + Math.sin((k / 100) * Math.PI) * 13, 2, 1, c('#3a1c2c'));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const [col, lit] = [['#ff6a3c', '#ffb06b'], ['#ffc83c', '#ffe79a'], ['#ff5a7a', '#ffa0b4']][k % 3];
+      lantern(x0 + (x1 - x0) * t, 52 + Math.sin(t * Math.PI) * 13, 6.5, col, lit);
+    }
+  }
+  const floor = new PixelCanvas(FLOOR_W, FLOOR_H);
+  tiles(floor, 3, { a: '#6a5a72', b: '#584a64', line: '#33283f', lit: '#9a86a0' }, 24, 31);
+  // Puddles with the lanterns in them
+  for (let i = 0; i < 9; i++) {
+    const cx = 30 + i * 64 + hash2(i, 1, 230) * 20;
+    const cy = 11 + hash2(i, 2, 230) * 16;
+    const w = 13 + hash2(i, 3, 230) * 14;
+    for (let y = -4; y <= 4; y++) {
+      for (let x = -Math.floor(w); x <= w; x++) {
+        const d = Math.hypot(x / w, y / 4);
+        if (d < 1) floor.set(Math.round(cx + x), Math.round(cy + y), d > 0.86 ? c('#a894b8') : Math.abs(x) < 3 - Math.abs(y) * 0.3 ? c(i % 2 ? '#ffc86b' : '#ff8a5a') : c('#3a3a78'));
+      }
+    }
+  }
+  floor.rect(0, 0, FLOOR_W, 1, c('#ffd08a'));
+  floor.rect(0, 1, FLOOR_W, 2, c('#8f4f2c'));
+  return { sky: sky(['#12123a', '#22225a', '#3c3a7e', '#7a4f8a', '#e08a5a']), far, mid, floor, top: '#12123a', bottom: '#33283f' };
+}
+
+function mirrorPalace(): StageArt {
+  const far = new PixelCanvas(STAGE_W, STAGE_H);
+  // A hall that repeats inside itself until it is too small to see
+  for (let y = 0; y < STAGE_H; y++) {
+    for (let x = 0; x < STAGE_W; x++) {
+      const dx = Math.abs(((x + 128) % 256) - 128) / 128;
+      const dy = Math.abs(y - 82) / 92;
+      const d = Math.max(dx, dy);
+      const ring = -Math.log(Math.max(0.03, d)) * 2.6;
+      const k = Math.floor(ring);
+      const f = ring - k;
+      const wall = dx > dy;
+      if (d < 0.05) far.set(x, y, c('#ffffff'));
+      else if (f < 0.12) far.set(x, y, mix(c('#ffe0a0'), c('#ffffff'), Math.min(1, k / 8)));
+      else {
+        const base = wall ? (((x + 128) % 256) < 128 ? '#4f3a86' : '#6a4f9e') : y < 82 ? '#3a2a6c' : '#7a68b8';
+        far.set(x, y, mix(c(base), c('#e4fff8'), Math.min(0.9, k / 9) + (f > 0.6 && wall ? 0.1 : 0)));
+      }
+    }
+  }
+  const mid = new PixelCanvas(STAGE_W, STAGE_H);
+  const [gold, goldL, goldD] = ['#dca84a', '#fff0b4', '#8a5a2c'].map((k) => c(k));
+  // Tall mirrors, each with somebody else's silhouette
+  const mirror = (cx: number, half: number, top: number, seed: number, cracked = false) => {
+    for (let y = top; y < 146; y++) {
+      const roofY = top + half;
+      const w = y < roofY ? Math.sqrt(Math.max(0, half * half - (roofY - y) ** 2)) : half;
+      for (let x = -Math.round(w); x <= w; x++) {
+        const edge = Math.min(w - Math.abs(x), 145 - y, y < roofY ? half - Math.hypot(x, roofY - y) : 99);
+        if (edge < 1) mid.set(cx + x, y, c('#3a2030'));
+        else if (edge < 6) mid.set(cx + x, y, edge < 2.4 ? goldL : edge > 4.6 ? goldD : (y + Math.abs(x)) % 13 < 3 ? goldD : gold);
+        else if (edge < 7) mid.set(cx + x, y, c('#3a2030'));
+        else {
+          const g = (x + y * 0.7 + seed * 17 + 300) % 46;
+          let k = g < 4 ? c('#ffffff') : g < 20 ? c('#bff0ee') : g < 32 ? c('#8fd4dc') : c('#6aaec8');
+          // Head and shoulders
+          const [px, py] = [Math.abs(x), y - (roofY + 14)];
+          if (Math.hypot(px, py) < 7 || (py > 8 && px < 6 + Math.min(8, (py - 8) * 1.2) && py < 60)) k = mix(k, c('#4a3a86'), 0.62);
+          if (cracked) {
+            for (let n = 0; n < 9; n++) {
+              const a = (n / 9) * TAU + hash2(n, seed, 3);
+              const q = Math.abs(-x * Math.sin(a) + (y - 88) * Math.cos(a) + Math.sin((x * Math.cos(a) + (y - 88) * Math.sin(a)) * 0.3 + n) * 2);
+              if (q < 0.7 && x * Math.cos(a) + (y - 88) * Math.sin(a) > 2) k = c('#ffffff');
+            }
+          }
+          mid.set(cx + x, y, k);
+        }
+      }
+    }
+    disc(mid, cx, top - 2, 5, gold, (dx, dy, d) => (d < 2.4 ? c('#22c7b8') : dx + dy < 0 ? goldL : goldD));
+  };
+  mirror(256, 47, 30, 1, true);
+  mirror(150, 27, 58, 2);
+  mirror(362, 27, 58, 3);
+  mirror(56, 33, 46, 4);
+  mirror(456, 33, 46, 5);
+  // Columns of glass between them
+  for (const x of [8, 103, 193, 319, 409, 504]) {
+    for (let y = 10; y < STAGE_H; y++) {
+      for (let k = -6; k <= 6; k++) {
+        const g = (y * 0.5 + k * 3 + x) % 22;
+        mid.set(x + k, y, Math.abs(k) === 6 ? c('#5a4a9a') : k === 3 ? c('#ffffff') : g < 7 ? c('#d8c8ff') : g < 15 ? c('#a890e6') : c('#8068c4'));
+      }
+    }
+    for (const y of [10, 140]) {
+      mid.rect(x - 10, y, 21, 8, gold);
+      mid.rect(x - 10, y, 21, 2, goldL);
+    }
+  }
+  mid.rect(0, 0, STAGE_W, 10, c('#5a3a7a'));
+  mid.rect(0, 8, STAGE_W, 2, gold);
+  // Curtains gathered at the top, and chandeliers of shards
+  for (let x = 0; x < STAGE_W; x++) {
+    const h = 6 + Math.abs(Math.sin((x / STAGE_W) * Math.PI * 5)) * 15;
+    const fold = Math.sin(x * 0.55);
+    mid.rect(x, 10, 1, h, fold > 0.4 ? c('#d85a9a') : fold > -0.4 ? c('#a83a7c') : c('#6f2460'));
+    mid.rect(x, 10 + h, 1, 2, gold);
+  }
+  for (const cx of [103, 409]) {
+    for (let k = 0; k < 9; k++) {
+      const x = cx + (k - 4) * 6;
+      const h = 10 + (4 - Math.abs(k - 4)) * 3.4;
+      for (let y = 0; y < h; y++) mid.rect(x - (1 - Math.abs(y / h - 0.4)) * 2.4, 32 + y, (1 - Math.abs(y / h - 0.4)) * 4.8, 1, y % 6 < 2 ? c('#ffffff') : k % 2 ? c('#9ff0e4') : c('#ffc0e4'));
+    }
+    mid.rect(cx - 28, 30, 57, 3, goldL);
+  }
+  const floor = new PixelCanvas(FLOOR_W, FLOOR_H);
+  for (let y = 0; y < FLOOR_H; y++) {
+    const deep = 1 + y * 0.045;
+    for (let x = 0; x < FLOOR_W; x++) {
+      const u = Math.floor(((x - 280) / deep) / 26 + 100);
+      const v = Math.floor(Math.pow(y / FLOOR_H, 0.7) * 5);
+      const edge = (((x - 280) / deep / 26 + 100) % 1) < 0.05;
+      const gleam = (x + y * 1.8 + 90) % 88 < 5;
+      floor.set(x, y, edge ? goldD : gleam ? c('#ffffff') : (u + v) % 2 ? c('#efe6ff') : c('#5c4a9c'));
+    }
+  }
+  floor.rect(0, 0, FLOOR_W, 1, c('#ffffff'));
+  floor.rect(0, 1, FLOOR_W, 2, gold);
+  return { sky: sky(['#2c1f5c', '#4a3486', '#7058b0', '#a898d8', '#e0f4f4']), far, mid, floor, top: '#5a3a7a', bottom: '#4a3a86' };
+}
+
+function edgeOfNight(): StageArt {
+  const far = new PixelCanvas(STAGE_W, STAGE_H);
+  // The Milky Way
+  for (let x = 0; x < STAGE_W; x++) {
+    for (let y = 0; y < STAGE_H; y++) {
+      const band = Math.abs(y - 66 - Math.sin((x / STAGE_W) * TAU) * 26) / 34;
+      const dust = noise1(x / 15 + y / 11, 81) * 0.6 + noise1(x / 6 - y / 8, 83) * 0.4;
+      const k = (1 - band) * 0.9 + dust * 0.75 - 0.72;
+      if (k > 0 && (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 < k * 1.5) far.set(x, y, k > 0.42 ? c('#c08ae0', 200) : k > 0.2 ? c('#6a4fc0', 180) : c('#3a3490', 170));
+    }
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = Math.floor(hash2(i, 1, 240) * STAGE_W);
+    const y = Math.floor(hash2(i, 2, 240) * 140);
+    const big = hash2(i, 3, 240);
+    far.set(x, y, big > 0.5 ? c('#ffffff') : c('#8d97ea'));
+    if (big > 0.92) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) far.set(x + dx, y + dy, Math.abs(dx + dy) > 1 ? c('#8d97ea', 160) : c('#e0e6ff'));
+  }
+  // Pieces of the other worlds that drift away
+  const island = (cx: number, cy: number, r: number, top: string, body: string) => {
+    for (let x = -r; x <= r; x++) {
+      const h = (1 - (x / r) ** 2) * r * 0.9 * (0.7 + hash2(x + 50, cx, 4) * 0.4);
+      for (let y = 0; y < h; y++) far.set(cx + x, cy + y, y < 3 ? c(top) : (x + y * 2 + 90) % 7 < 2 ? c(body) : mix(c(body), c('#151038'), 0.35));
+    }
+  };
+  island(70, 92, 24, '#8fe05a', '#8a5a4a');
+  far.rect(66, 78, 9, 14, c('#fbe7c2'));
+  for (let k = 0; k < 7; k++) far.rect(63 + k, 78 - k, 15 - k * 2, 1, c('#e0544a'));
+  island(424, 74, 20, '#ff9a3c', '#6a2f38');
+  for (let k = 0; k < 8; k++) far.rect(424 - k, 60 + k * 1.8, k * 2 + 1, 2, k < 2 ? c('#ffe08a') : c('#a8503c'));
+  island(156, 48, 13, '#dff5ff', '#5f8fc8');
+  island(352, 112, 15, '#5cf0ff', '#3a3a78');
+  far.rect(346, 98, 5, 14, c('#5a4f9e'));
+  far.rect(353, 92, 6, 20, c('#443a80'));
+  for (let k = 0; k < 6; k++) far.rect(354 + (k % 2) * 3, 94 + k * 3, 1, 1, c('#ffd23c'));
+  const mid = new PixelCanvas(STAGE_W, STAGE_H);
+  // A black sun: what is left of the last day
+  disc(mid, 256, 62, 58, c('#ffb545'), (dx, dy, d) => {
+    const a = Math.atan2(dy, dx);
+    const ray = 43 + Math.sin(a * 11) * 5 + Math.sin(a * 23 + 1) * 5;
+    if (d < 33) return c('#0a0820');
+    if (d < 35) return c('#ffffff');
+    if (d < 38) return c('#ffe9a8');
+    if (d < ray - 3) return c('#ffb545');
+    return d < ray + 3 ? c('#e0562e') : d < ray + 8 && (Math.floor(dx) + Math.floor(dy)) % 2 === 0 ? c('#8a2a6a') : null;
+  });
+  // The stairs that go up to it, broken
+  for (let k = 0; k < 9; k++) {
+    const w = 78 - k * 6;
+    const y = 142 - k * 6;
+    const off = k > 5 ? Math.round((hash2(k, 1, 5) - 0.5) * 10) : 0;
+    mid.rect(256 - w + off, y, w * 2, 6, c('#3f387c'));
+    mid.rect(256 - w + off, y, w * 2, 2, c('#8d97ea'));
+    mid.rect(256 - w + off, y + 2, w, 4, c('#2c2660'));
+  }
+  // Obelisks with the hands of stopped clocks
+  const obelisk = (cx: number, h: number, w: number, tilt: number, seed: number) => {
+    for (let y = 0; y < h; y++) {
+      const v = y / h;
+      const half = v > 0.9 ? (w * (1 - v)) / 0.1 : w * (1.15 - v * 0.3);
+      const x = cx + tilt * y;
+      for (let k = -Math.round(half); k <= half; k++) {
+        const crack = Math.abs(k - Math.sin(y * 0.2 + seed) * half * 0.6) < 0.7 && hash2(y >> 3, seed, 2) > 0.5;
+        mid.set(Math.round(x) + k, 147 - y, crack ? c('#ffb545') : k < -half * 0.3 ? c('#1f1a4a') : k > half * 0.55 ? c('#7a7fd8') : c('#352e70'));
+      }
+    }
+    const at = Math.round(h * 0.68);
+    const x = cx + tilt * at;
+    disc(mid, x, 147 - at, w * 0.92, c('#ffdf9e'), (dx, dy, d) => (d > w * 0.92 - 1.6 ? c('#ffb545') : (Math.abs(dx - dy * hash2(seed, 1, 1)) < 0.9 && dy < 0) || (Math.abs(dy) < 0.9 && dx > 0) || d < 1.6 ? c('#ffdf9e') : c('#0f0c2c')));
+  };
+  obelisk(38, 112, 15, 0.04, 1);
+  obelisk(112, 78, 12, -0.09, 2);
+  obelisk(404, 86, 12, 0.1, 3);
+  obelisk(476, 118, 15, -0.03, 4);
+  // Stones that have let go of the ground
+  for (let i = 0; i < 22; i++) {
+    const x = hash2(i, 1, 250) * STAGE_W;
+    const y = 96 + hash2(i, 2, 250) * 44;
+    const r = 2 + hash2(i, 3, 250) * 5;
+    disc(mid, x, y, r, c('#352e70'), (dx, dy, d) => (Math.abs(dx) + Math.abs(dy) > r * 1.2 ? null : dy < -r * 0.3 ? c('#8d97ea') : dx > 0 ? c('#453d8a') : c('#1f1a4a')));
+  }
+  const floor = new PixelCanvas(FLOOR_W, FLOOR_H);
+  for (let y = 0; y < FLOOR_H; y++) {
+    for (let x = 0; x < FLOOR_W; x++) {
+      const cell = Math.floor((x + noise1(y / 5, 6) * 22) / 34);
+      const edge = ((x + noise1(y / 5, 6) * 22) % 34) < 1.2 || Math.abs((y + hash2(cell, 1, 8) * 14) % 15) < 0.9;
+      const n = hash2(x, y, 260);
+      floor.set(x, y, edge ? (hash2(cell, y >> 3, 9) > 0.55 ? c('#ffb545') : c('#120e34')) : n > 0.992 ? c('#ffffff') : n > 0.9 ? c('#433b86') : y < 9 ? c('#39327a') : c('#2a245e'));
+    }
+  }
+  floor.rect(0, 0, FLOOR_W, 1, c('#ffdf9e'));
+  floor.rect(0, 1, FLOOR_W, 2, c('#7a7fd8'));
+  return { sky: sky(['#07061c', '#100d34', '#1f1a56', '#3d2a78', '#8a3a6e']), far, mid, floor, top: '#07061c', bottom: '#1f1a4a' };
+}
+
 const PAINT: Record<StageId, () => StageArt> = {
   sky_pagoda: skyPagoda,
   molten_anvil: moltenAnvil,
@@ -901,6 +1333,10 @@ const PAINT: Record<StageId, () => StageArt> = {
   amber_observatory: amberObservatory,
   clockwork_sanctum: clockworkSanctum,
   root_village: rootVillage,
+  frozen_carillon: frozenCarillon,
+  storm_festival: stormFestival,
+  mirror_palace: mirrorPalace,
+  edge_of_night: edgeOfNight,
 };
 
 export function paintStage(id: StageId): StageArt {

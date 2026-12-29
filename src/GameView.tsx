@@ -20,6 +20,7 @@ import { prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
 import { showcase } from './game/render/showcase';
+import { CHAPTERS, fighterIndex, isUnlocked, stageIndex } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
@@ -38,14 +39,19 @@ import { phoneLanguage } from './i18n/phoneLanguage';
 import { DEFAULT_PROGRESS, DEFAULT_SETTINGS, loadProgress, loadSettings, saveProgress, saveSettings } from './storage/saveStorage';
 import { PauseMenu, ResultPanel, type MatchResult } from './ui/Overlays';
 import { SelectScreen, STRIP_H, type Picks } from './ui/SelectScreen';
+import { SceneScreen, StoryScreen } from './ui/StoryScreen';
 import { TitleScreen, TITLE_STRIP_H } from './ui/TitleScreen';
 
-type Screen = 'title' | 'select' | 'versus' | 'fight';
+type Screen = 'title' | 'select' | 'story' | 'scene' | 'versus' | 'fight';
+/** Screens where two fighters pose over a strip of buttons. */
+const POSING: Screen[] = ['select', 'story', 'scene'];
 
 const STEP = 1 / 60;
 const VERSUS_FRAMES = 100;
-const MODE_CODES: Record<GameModeId, number> = { arcade: 0, versus: 1, survival: 2, training: 3 };
-const UMBRA = FIGHTERS.findIndex((f) => f.boss);
+const MODE_CODES: Record<GameModeId, number> = { story: 0, arcade: 0, versus: 1, survival: 2, training: 3 };
+const UMBRA = fighterIndex('umbra');
+const BOSSES = FIGHTERS.filter((f) => f.boss).map((f) => f.index);
+const LADDER = 5;
 
 const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
@@ -69,6 +75,8 @@ interface Session {
   p2: number;
   stage: number;
   mode: GameModeId;
+  /** Chapter of the story it belongs to, from 0. */
+  chapter: number;
   label: string;
   ready: boolean;
   recorded: boolean;
@@ -95,6 +103,9 @@ export const GameView: React.FC = () => {
   const [screen, setScreen] = useState<Screen>('title');
   const [mode, setMode] = useState<GameModeId>('arcade');
   const [picks, setPicks] = useState<Picks>({ p1: 0, p2: 1, stage: 0 });
+  /** Chapter of the story, and which of its conversations is on. */
+  const [chapter, setChapter] = useState(0);
+  const [talk, setTalk] = useState<'before' | 'after'>('before');
   const [paused, setPaused] = useState(false);
   const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
@@ -114,7 +125,7 @@ export const GameView: React.FC = () => {
   const screenRef = useRef(screen);
   const pausedRef = useRef(paused);
   const picksRef = useRef({ ...picks, a: 999, b: 999 });
-  const pickRival = mode === 'versus' || mode === 'training';
+  const pickRival = mode === 'versus' || mode === 'training' || mode === 'story';
   const pickRivalRef = useRef(pickRival);
   const versusAge = useRef(0);
   screenRef.current = screen;
@@ -160,12 +171,13 @@ export const GameView: React.FC = () => {
 
   // ------------------------------------------------------------- matches
 
-  const open = useCallback((p1: number, p2: number, stage: number, m: GameModeId, difficulty: number, rung: number, label: string, hp?: number) => {
+  const open = useCallback((p1: number, p2: number, stage: number, m: GameModeId, difficulty: number, rung: number, label: string, hp?: number, at = 0) => {
     if (session.current) clashEngine.destroy(session.current.handle);
     const handle = clashEngine.create(p1, p2, stage, MODE_CODES[m], difficulty, rung, anySeed());
     if (hp) clashEngine.setP1Hp(handle, hp);
+    if (m === 'story' && CHAPTERS[at].boss) clashEngine.setBoss(handle);
     const view = clashEngine.snapshot(handle);
-    session.current = { handle, view, scene: new MatchScene(view), rumble: new Rumble(), p1, p2, stage, mode: m, label, ready: false, recorded: false };
+    session.current = { handle, view, scene: new MatchScene(view), rumble: new Rumble(), p1, p2, stage, mode: m, chapter: at, label, ready: false, recorded: false };
   }, []);
 
   const openDemo = useCallback(() => {
@@ -174,10 +186,12 @@ export const GameView: React.FC = () => {
   }, [open]);
 
   const launch = useCallback(
-    (p1: number, p2: number, stage: number, m: GameModeId, hp?: number) => {
+    (p1: number, p2: number, stage: number, m: GameModeId, hp?: number, at = 0) => {
       const r = run.current;
-      const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : '';
-      open(p1, p2, stage, m, settingsRef.current.difficulty, m === 'arcade' ? r.at : m === 'survival' ? r.streak : 0, label, hp);
+      const label = m === 'arcade' ? `STAGE ${r.at + 1}/${r.rivals.length}` : m === 'survival' ? `STREAK ${r.streak}` : m === 'training' ? 'TRAINING' : m === 'story' ? `CHAPTER ${at + 1}` : '';
+      // The rivals of the story get smarter every two chapters
+      const rung = m === 'arcade' ? r.at : m === 'survival' ? r.streak : m === 'story' ? Math.floor(at / 2) : 0;
+      open(p1, p2, stage, m, settingsRef.current.difficulty, rung, label, hp, at);
       inputRef.current = emptyInput();
       tapsRef.current = emptyInput();
       versusAge.current = 0;
@@ -197,8 +211,10 @@ export const GameView: React.FC = () => {
   const startRun = useCallback(
     (p1: number, m: 'arcade' | 'survival') => {
       const others = shuffled(FIGHTERS.filter((f) => f.index !== p1 && !f.boss).map((f) => f.index));
-      // Umbra waits at the end of the ladder, unless you are Umbra
-      const rivals = p1 === UMBRA ? others : m === 'arcade' ? [...others, UMBRA] : shuffled([...others, UMBRA]);
+      const bosses = BOSSES.filter((b) => b !== p1);
+      // Umbra waits at the end of the ladder; once he is yours, any boss may
+      const last = progressRef.current.umbraUnlocked ? shuffled(bosses)[0] : UMBRA;
+      const rivals = m === 'arcade' ? [...others.slice(0, LADDER), last] : shuffled([...others, ...bosses]);
       run.current = { rivals, at: 0, score: 0, streak: 0 };
       launch(p1, rivals[0], FIGHTERS[rivals[0]].homeStage, m);
     },
@@ -215,6 +231,7 @@ export const GameView: React.FC = () => {
     const s = session.current;
     if (!s) return;
     soundManager.playSfx('menu_select');
+    if (s.mode === 'story') return openScene('after');
     const r = run.current;
     r.at++;
     const rival = r.rivals[r.at % r.rivals.length];
@@ -229,11 +246,11 @@ export const GameView: React.FC = () => {
     soundManager.playSfx('menu_select');
     if (s.mode === 'survival') return startRun(s.p1, 'survival');
     if (s.mode === 'arcade') run.current.score = 0; // Continues cost the score
-    launch(s.p1, s.p2, s.stage, s.mode);
+    launch(s.p1, s.p2, s.stage, s.mode, undefined, chapter);
   };
 
   const goTo = useCallback(
-    (to: 'title' | 'select') => {
+    (to: 'title' | 'select' | 'story') => {
       soundManager.playSfx('menu_move');
       soundManager.setPaused(false);
       soundManager.playBgm(to);
@@ -244,6 +261,28 @@ export const GameView: React.FC = () => {
     },
     [openDemo]
   );
+
+  /** Shows the fighters and the arena of a chapter. */
+  const openChapter = (i: number) => {
+    const c = CHAPTERS[i];
+    setChapter(i);
+    pick({ p1: fighterIndex(c.hero), p2: fighterIndex(c.rival), stage: stageIndex(c.stage) }, null);
+  };
+
+  const openScene = (part: 'before' | 'after') => {
+    setTalk(part);
+    setResult(null);
+    if (part === 'after') soundManager.playBgm('story');
+    setScreen('scene');
+  };
+
+  /** The conversation is over: to the match, or to the next chapter. */
+  const endScene = () => {
+    soundManager.playSfx('menu_select');
+    if (talk === 'before') return launch(picks.p1, picks.p2, picks.stage, 'story', undefined, chapter);
+    openChapter(Math.min(chapter + 1, CHAPTERS.length - 1));
+    setScreen('story');
+  };
 
   const pause = useCallback((on: boolean) => {
     setPaused(on);
@@ -277,7 +316,8 @@ export const GameView: React.FC = () => {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen === 'title') return false;
-      if (screen === 'select' || result) goTo('title');
+      if (screen === 'scene') goTo('story');
+      else if (screen === 'select' || screen === 'story' || result) goTo('title');
       else if (screen === 'fight') pause(!paused);
       return true;
     });
@@ -302,6 +342,7 @@ export const GameView: React.FC = () => {
       bestSurvivalStreak: s.mode === 'survival' ? Math.max(before.bestSurvivalStreak, r.streak) : before.bestSurvivalStreak,
       totalWins: before.totalWins + (won && s.mode !== 'training' ? 1 : 0),
       umbraUnlocked: before.umbraUnlocked || arcadeDone,
+      storyChapter: won && s.mode === 'story' ? Math.max(before.storyChapter, s.chapter + 1) : before.storyChapter,
     };
     progressRef.current = after;
     setProgress(after);
@@ -316,7 +357,7 @@ export const GameView: React.FC = () => {
       streak: r.streak,
       record: (after.bestArcadeScore > before.bestArcadeScore && (arcadeDone || !won)) || after.bestSurvivalStreak > before.bestSurvivalStreak,
       arcadeDone,
-      unlockedUmbra: after.umbraUnlocked && !before.umbraUnlocked,
+      unlocked: FIGHTERS.filter((f) => isUnlocked(f, after) && !isUnlocked(f, before)).map((f) => f.index),
     });
   }, []);
 
@@ -368,7 +409,7 @@ export const GameView: React.FC = () => {
       const s = session.current;
       frame += steps;
 
-      if (scr === 'select') {
+      if (POSING.includes(scr)) {
         const p = picksRef.current;
         p.a += steps;
         p.b += steps;
@@ -426,20 +467,26 @@ export const GameView: React.FC = () => {
     return () => cancelAnimationFrame(raf);
   }, [width, height, insets.left, insets.right, insets.top, pixelFont, picture, finish, openDemo, vibrate]);
 
-  const pick = useCallback((p: Picks, changed: 'p1' | 'p2' | 'stage') => {
-    soundManager.playSfx('menu_move');
+  // Without `changed`, everybody is already standing there
+  const pick = useCallback((p: Picks, changed: 'p1' | 'p2' | 'stage' | null) => {
+    if (changed) soundManager.playSfx('menu_move');
     const old = picksRef.current;
-    picksRef.current = { ...p, a: changed === 'p1' ? 0 : old.a, b: changed === 'p2' ? 0 : old.b };
+    picksRef.current = { ...p, a: changed === 'p1' ? 0 : changed ? old.a : 999, b: changed === 'p2' ? 0 : changed ? old.b : 999 };
     setPicks(p);
   }, []);
 
   const chooseMode = (m: GameModeId) => {
     soundManager.playSfx('menu_select');
-    soundManager.playBgm('select');
-    // Umbra may not be available in this mode
-    const p1 = picks.p1 === UMBRA && !progress.umbraUnlocked && m !== 'training' ? 0 : picks.p1;
-    pick({ ...picks, p1 }, 'p1');
     setMode(m);
+    if (m === 'story') {
+      soundManager.playBgm('story');
+      openChapter(Math.min(progress.storyChapter, CHAPTERS.length - 1));
+      return setScreen('story');
+    }
+    soundManager.playBgm('select');
+    // A boss may not be available in this mode
+    const p1 = !isUnlocked(FIGHTERS[picks.p1], progress) && m !== 'training' ? 0 : picks.p1;
+    pick({ ...picks, p1 }, 'p1');
     setScreen('select');
   };
 
@@ -453,11 +500,32 @@ export const GameView: React.FC = () => {
       </Canvas>
 
       {screen === 'title' && (
-        <TitleScreen progress={progress} settings={settings} insets={insets} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} />
+        <TitleScreen progress={progress} settings={settings} insets={insets} width={width} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} />
       )}
 
       {screen === 'select' && (
         <SelectScreen mode={mode} progress={progress} insets={insets} width={width} picks={picks} onPick={pick} onBack={() => goTo('title')} onStart={start} />
+      )}
+
+      {screen === 'story' && (
+        <StoryScreen
+          won={progress.storyChapter}
+          at={chapter}
+          insets={insets}
+          onPick={(i) => {
+            soundManager.playSfx('menu_move');
+            openChapter(i);
+          }}
+          onBack={() => goTo('title')}
+          onStart={() => {
+            soundManager.playSfx('menu_select');
+            openScene('before');
+          }}
+        />
+      )}
+
+      {screen === 'scene' && (
+        <SceneScreen key={`${chapter}${talk}`} chapter={chapter} lines={CHAPTERS[chapter][talk]} insets={insets} onLine={() => soundManager.playSfx('menu_move')} onDone={endScene} />
       )}
 
       {screen === 'versus' && (
@@ -487,13 +555,13 @@ export const GameView: React.FC = () => {
           }}
           onResume={() => pause(false)}
           onRematch={rematch}
-          onFighters={() => goTo('select')}
+          onFighters={() => goTo(mode === 'story' ? 'story' : 'select')}
           onExit={() => goTo('title')}
         />
       )}
 
       {screen === 'fight' && result && (
-        <ResultPanel result={result} onNext={next} onRematch={rematch} onFighters={() => goTo('select')} onExit={() => goTo('title')} />
+        <ResultPanel result={result} onNext={next} onRematch={rematch} onFighters={() => goTo(mode === 'story' ? 'story' : 'select')} onExit={() => goTo('title')} />
       )}
     </View>
   );

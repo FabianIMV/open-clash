@@ -39,6 +39,13 @@ export const FX_FRAMES: Record<string, number> = {
   well: 4,
   boomerang: 4,
   lava: 3,
+  ice: 2,
+  wave: 3,
+  thunder: 3,
+  shard: 3,
+  mirror: 3,
+  meteor: 3,
+  prism: 3,
   hit: 5,
   heavy: 5,
   counter: 5,
@@ -67,7 +74,7 @@ function star(size: number, n: number, points: number, colors: RGBA[], turn: num
 export function buildFxAtlas(): AtlasData {
   const ab = new AtlasBuilder();
   // Whatever stands on the ground is anchored by its base
-  const standing = ['tide', 'pillar', 'lava', 'dust', 'aura'];
+  const standing = ['tide', 'pillar', 'lava', 'dust', 'aura', 'ice', 'thunder', 'mirror', 'meteor'];
   const each = (name: string, brush: (n: number) => PixelCanvas) => {
     for (let n = 0; n < FX_FRAMES[name]; n++) {
       const pc = brush(n);
@@ -194,6 +201,92 @@ export function buildFxAtlas(): AtlasData {
       if (d < 1) return steps(Math.min(0.99, d * 0.9 + v * 0.14), fire);
       if (hash2(Math.floor(x / 2) + 30, Math.floor((y + n * 7) / 2), 5) > 0.94 && d < 1.9) return fire[2];
       return null;
+    })
+  );
+
+  // A point of ice
+  each('ice', (n) =>
+    paint(24, 42, (x, y) => {
+      const v = (21 - y) / 42;
+      const lean = x - (v - 0.3) * 3;
+      const w = 9.5 * (v > 0.6 ? (1 - v) / 0.4 : 0.75 + v * 0.4);
+      if (Math.abs(lean) > w) return null;
+      if (Math.abs(lean) > w - 1.3) return lean < 0 ? W : hex('#2f6fb8');
+      if ((Math.floor(y + lean) + n * 7 + 60) % 17 < 2) return W;
+      return lean < -1 ? hex('#d2f7ff') : lean < 3 ? hex('#8fdcf5') : hex('#4f9fd8');
+    })
+  );
+  // Sound along the ground
+  each('wave', (n) =>
+    paint(36, 34, (x, y) => {
+      for (let k = 0; k < 3; k++) {
+        const cx = -14 + k * 7 + n * 2;
+        const d = Math.hypot((x - cx) * 1.3, y);
+        const a = Math.abs(Math.atan2(y, x - cx));
+        const off = Math.abs(d - 7 - k * 3.6 - n);
+        if (a < 1.2 && off < 2.2 - a) return off < 0.8 ? W : k > 1 ? hex('#fff27a') : hex('#4fc06a');
+      }
+      return null;
+    })
+  );
+  each('thunder', (n) =>
+    paint(42, 90, (x, y) => {
+      const v = y + 45;
+      const k = Math.floor(v / 13);
+      const t = v / 13 - k;
+      const p = (i: number) => (i >= 6 ? 0 : (hash2(i, n, 12) - 0.5) * 22);
+      const d = Math.abs(x - (p(k) + (p(k + 1) - p(k)) * t));
+      if (d < 2.4) return W;
+      if (d < 4.4) return hex('#fff27a');
+      if (d < 5.6) return hex('#e0a020');
+      return v > 82 && Math.abs(x) < 20 - (90 - v) * 1.4 ? hex('#fff27a') : null;
+    })
+  );
+  each('shard', (n) =>
+    paint(34, 16, (x, y) => {
+      const u = (x + 16) / 32;
+      const w = u > 0.6 ? 6.6 * ((1 - u) / 0.4) : 6.6 * Math.pow(Math.max(0, u) / 0.6, 1.3);
+      if (u < 0 || u > 1 || Math.abs(y) > w) return null;
+      if (Math.abs(y) > w - 1.2) return hex('#3f3a72');
+      if ((Math.floor(x - y) + 60 - n * 4) % 12 < 2) return W;
+      return y < 0 ? hex('#eafcff') : hex('#8fd8d8');
+    })
+  );
+  // A mirror with its frame
+  each('mirror', (n) =>
+    paint(28, 54, (x, y) => {
+      const e = Math.hypot(x / 12.5, (y + 3) / 23);
+      if (e < 1) {
+        if (e > 0.93) return INK;
+        if (e > 0.76) return hex('#e0b04a');
+        if (e > 0.69) return INK;
+        const gleam = (Math.floor(x + y * 0.6) + n * 6 + 90) % 18;
+        return gleam < 2 ? W : gleam < 9 ? hex('#d2f2f7') : hex('#8fc8dc');
+      }
+      return y > 18 && Math.abs(Math.abs(x) - (y - 15) * 0.8) < 1.7 ? hex('#a87a2c') : null;
+    })
+  );
+  each('meteor', (n) =>
+    paint(40, 68, (x, y) => {
+      const d = Math.hypot(x, y - 18);
+      if (d < 15) return d > 13.4 ? hex('#ffb545') : Math.abs(Math.sin(x * 0.5 + n) * 4 + (y - 18)) < 1.8 ? hex('#ffdf9e') : hex('#3a2470');
+      const v = (18 - y) / 52;
+      if (v < 0 || v > 1) return null;
+      const w = 15 * (1 - v) + Math.sin(y * 0.4 + n * 2) * 2 * v;
+      return Math.abs(x) < w ? steps(Math.abs(x) / w, [hex('#fff3c0'), hex('#ffb545'), hex('#f2601f'), hex('#8a2a6a')]) : null;
+    })
+  );
+  // Light broken in a triangle
+  each('prism', (n) =>
+    paint(54, 54, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x) + n * 0.35;
+      const k = (((a / TAU) * 6) % 1 + 1) % 1;
+      const edge = 19 / Math.cos(((k - 0.5) * TAU) / 6);
+      const side = ((Math.floor((a / TAU) * 6) % 6) + 6) % 6;
+      const colors = ['#ff7fb8', '#ffd86b', '#8ff0a0', '#6fe0f0', '#8fa0ff', '#d88fff'];
+      if (d < edge) return d > edge - 2 || Math.abs(k - 0.5) > 0.47 ? W : d < 7 ? W : hex(colors[side]);
+      return Math.abs(k - 0.5) < 0.12 && d < 26 ? hex(colors[side]) : null;
     })
   );
 

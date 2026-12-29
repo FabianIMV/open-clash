@@ -43,7 +43,7 @@ export const PauseMenu: React.FC<PauseProps> = ({ fighter, mode, dummy, height, 
             {/* Starting over in the arcade or in survival would be a free retry */}
             {(mode === 'versus' || mode === 'training') && <Btn label={tr('REMATCH')} onPress={onRematch} />}
             <View style={styles.row}>
-              <Btn label={tr('CHANGE FIGHTER')} size={7} style={styles.half} onPress={onFighters} />
+              <Btn label={tr(mode === 'story' ? 'CHAPTERS' : 'CHANGE FIGHTER')} size={7} style={styles.half} onPress={onFighters} />
               <Btn label={tr('MAIN MENU')} size={7} style={styles.half} onPress={onExit} />
             </View>
           </>
@@ -64,7 +64,8 @@ export interface MatchResult {
   streak: number;
   record: boolean;
   arcadeDone: boolean;
-  unlockedUmbra: boolean;
+  /** Bosses that can be played from now on. */
+  unlocked: number[];
 }
 
 interface ResultProps {
@@ -77,8 +78,8 @@ interface ResultProps {
 
 export const ResultPanel: React.FC<ResultProps> = ({ result: r, onNext, onRematch, onFighters, onExit }) => {
   const winner = FIGHTERS[r.won ? r.p1 : r.p2];
-  const goesOn = r.won && ((r.mode === 'arcade' && !r.arcadeDone) || r.mode === 'survival');
-  const title = r.arcadeDone ? 'ARCADE CHAMPION!' : r.won ? 'YOU WIN!' : r.mode === 'survival' ? 'SURVIVAL OVER' : 'DEFEAT';
+  const goesOn = r.won && ((r.mode === 'arcade' && !r.arcadeDone) || r.mode === 'survival' || r.mode === 'story');
+  const title = r.arcadeDone ? 'ARCADE CHAMPION!' : r.won && r.mode === 'story' ? 'CHAPTER CLEARED!' : r.won ? 'YOU WIN!' : r.mode === 'survival' ? 'SURVIVAL OVER' : 'DEFEAT';
   return (
     <View style={[kit.cover, styles.shade]}>
       <View style={[kit.panel, styles.box, styles.wide, { borderColor: winner.accent }]}>
@@ -107,19 +108,19 @@ export const ResultPanel: React.FC<ResultProps> = ({ result: r, onNext, onRematc
               {tr('NEW RECORD!')}
             </Txt>
           )}
-          {r.unlockedUmbra && (
-            <Txt size={8} color="#c79bff">
-              {tr('UMBRA UNLOCKED!')}
+          {r.unlocked.map((i) => (
+            <Txt key={i} size={8} color="#c79bff">
+              {tr(`${FIGHTERS[i].name} UNLOCKED!`)}
             </Txt>
-          )}
+          ))}
         </View>
         <View style={styles.row}>
           {goesOn ? (
-            <Btn label={`${tr('NEXT CHALLENGER')} ▶`} color={C.gold} dark style={styles.main} onPress={onNext} />
+            <Btn label={`${tr(r.mode === 'story' ? 'CONTINUE' : 'NEXT CHALLENGER')} ▶`} color={C.gold} dark style={styles.main} onPress={onNext} />
           ) : (
             <Btn label={tr(r.won && !r.arcadeDone ? 'REMATCH' : r.arcadeDone ? 'THE END' : 'TRY AGAIN')} color={C.gold} dark style={styles.main} onPress={r.arcadeDone ? onExit : onRematch} />
           )}
-          <Btn label={tr('CHANGE FIGHTER')} size={7} style={styles.half} onPress={onFighters} />
+          <Btn label={tr(r.mode === 'story' ? 'CHAPTERS' : 'CHANGE FIGHTER')} size={7} style={styles.half} onPress={onFighters} />
           {!r.arcadeDone && <Btn label={tr('MAIN MENU')} size={7} style={styles.half} onPress={onExit} />}
         </View>
       </View>

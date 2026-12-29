@@ -57,20 +57,32 @@ pub enum FighterKind {
     Solis = 4,  // Sun Alchemist (Amber Observatory)
     Umbra = 5,  // Shadow Automaton (Clockwork Sanctum)
     Rumbo = 6,  // Realm Explorer, the hero of Open Realms (Root Village)
+    Niva = 7,   // Frost Dancer (Frozen Carillon)
+    Tambo = 8,  // Thunder Drummer (Storm Festival)
+    Oriel = 9,  // Mirror Queen, a boss (Mirror Palace)
+    Nadir = 10, // The Last Night, the final boss (Edge of Night)
 }
 
 impl FighterKind {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 11;
     pub fn from_u8(v: u8) -> Self {
-        match v % 7 {
+        match v % 11 {
             0 => Self::Kairo,
             1 => Self::Bram,
             2 => Self::Vesper,
             3 => Self::Cora,
             4 => Self::Solis,
             5 => Self::Umbra,
-            _ => Self::Rumbo,
+            6 => Self::Rumbo,
+            7 => Self::Niva,
+            8 => Self::Tambo,
+            9 => Self::Oriel,
+            _ => Self::Nadir,
         }
+    }
+    /// In the arcade and the story, bosses play one step better.
+    pub fn is_boss(self) -> bool {
+        matches!(self, Self::Umbra | Self::Oriel | Self::Nadir)
     }
     pub fn id_str(self) -> &'static str {
         match self {
@@ -81,12 +93,16 @@ impl FighterKind {
             Self::Solis => "solis",
             Self::Umbra => "umbra",
             Self::Rumbo => "rumbo",
+            Self::Niva => "niva",
+            Self::Tambo => "tambo",
+            Self::Oriel => "oriel",
+            Self::Nadir => "nadir",
         }
     }
     pub fn spec(self) -> FighterSpec {
         match self {
             Self::Kairo => FighterSpec {
-                max_hp: 1080,
+                max_hp: 1090,
                 walk_speed: 4.8,
                 jump_vy: -13.6,
                 dash_speed: 9.8,
@@ -118,7 +134,7 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Vesper => FighterSpec {
-                max_hp: 990,
+                max_hp: 1015,
                 walk_speed: 5.2,
                 jump_vy: -14.2,
                 dash_speed: 11.0,
@@ -182,7 +198,7 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Rumbo => FighterSpec {
-                max_hp: 990,
+                max_hp: 1010,
                 walk_speed: 4.7,
                 jump_vy: -14.0,
                 dash_speed: 10.0,
@@ -195,6 +211,70 @@ impl FighterKind {
                 special_projectile: true,
                 special_lunge: 0.0,
                 super_dmg: 235,
+                super_projectile: false,
+            },
+            Self::Niva => FighterSpec {
+                max_hp: 1070,
+                walk_speed: 5.0,
+                jump_vy: -13.8,
+                dash_speed: 10.6,
+                light_dmg: 58,
+                light_range: 64.0,
+                heavy_dmg: 118,
+                heavy_range: 82.0,
+                special_dmg: 138,
+                special_range: 80.0,
+                special_projectile: false,
+                special_lunge: 7.6,
+                super_dmg: 245,
+                super_projectile: false,
+            },
+            Self::Tambo => FighterSpec {
+                max_hp: 1040,
+                walk_speed: 4.0,
+                jump_vy: -12.6,
+                dash_speed: 8.4,
+                light_dmg: 56,
+                light_range: 58.0,
+                heavy_dmg: 116,
+                heavy_range: 74.0,
+                special_dmg: 92,
+                special_range: 50.0,
+                special_projectile: true,
+                special_lunge: 0.0,
+                super_dmg: 255,
+                super_projectile: false,
+            },
+            Self::Oriel => FighterSpec {
+                max_hp: 1020,
+                walk_speed: 4.4,
+                jump_vy: -13.4,
+                dash_speed: 9.6,
+                light_dmg: 54,
+                light_range: 64.0,
+                heavy_dmg: 110,
+                heavy_range: 78.0,
+                special_dmg: 90,
+                special_range: 50.0,
+                special_projectile: true,
+                special_lunge: 0.0,
+                super_dmg: 250,
+                super_projectile: true,
+            },
+            Self::Nadir => FighterSpec {
+                max_hp: 1070,
+                walk_speed: 4.0,
+                jump_vy: -12.8,
+                dash_speed: 8.8,
+                light_dmg: 57,
+                light_range: 61.0,
+                heavy_dmg: 116,
+                heavy_range: 76.0,
+                special_dmg: 134,
+                special_range: 84.0,
+                special_projectile: false,
+                special_lunge: 6.0,
+                super_dmg: 265,
                 super_projectile: false,
             },
         }
@@ -229,22 +309,30 @@ pub enum StageKind {
     AmberObservatory = 4,
     ClockworkSanctum = 5,
     RootVillage = 6, // R-1 of Open Realms
+    FrozenCarillon = 7,
+    StormFestival = 8,
+    MirrorPalace = 9,
+    EdgeOfNight = 10,
 }
 
 impl StageKind {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 11;
 }
 
 impl StageKind {
     pub fn from_u8(v: u8) -> Self {
-        match v % 7 {
+        match v % 11 {
             0 => Self::SkyPagoda,
             1 => Self::MoltenAnvil,
             2 => Self::CyberRooftop,
             3 => Self::CoralHarbor,
             4 => Self::AmberObservatory,
             5 => Self::ClockworkSanctum,
-            _ => Self::RootVillage,
+            6 => Self::RootVillage,
+            7 => Self::FrozenCarillon,
+            8 => Self::StormFestival,
+            9 => Self::MirrorPalace,
+            _ => Self::EdgeOfNight,
         }
     }
     pub fn id_str(self) -> &'static str {
@@ -256,6 +344,10 @@ impl StageKind {
             Self::AmberObservatory => "amber_observatory",
             Self::ClockworkSanctum => "clockwork_sanctum",
             Self::RootVillage => "root_village",
+            Self::FrozenCarillon => "frozen_carillon",
+            Self::StormFestival => "storm_festival",
+            Self::MirrorPalace => "mirror_palace",
+            Self::EdgeOfNight => "edge_of_night",
         }
     }
 }
@@ -576,6 +668,13 @@ pub mod shot {
     /// Ultras: what falls from the sky, and the trap.
     pub const RAIN: u8 = 9;
     pub const RIFT: u8 = 10;
+    pub const ICE: u8 = 11;
+    pub const WAVE: u8 = 12;
+    pub const THUNDER: u8 = 13;
+    pub const SHARD: u8 = 14;
+    pub const MIRROR: u8 = 15;
+    pub const METEOR: u8 = 16;
+    pub const PRISM: u8 = 17;
 }
 
 #[derive(Clone, Debug)]
@@ -601,7 +700,11 @@ pub struct Projectile {
 impl Projectile {
     /// Flies across the screen (it can be cancelled out by another one).
     pub fn travels(&self) -> bool {
-        !matches!(self.kind, shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR | shot::RAIN | shot::RIFT)
+        !matches!(
+            self.kind,
+            shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR | shot::RAIN | shot::RIFT
+                | shot::ICE | shot::THUNDER | shot::MIRROR | shot::METEOR
+        )
     }
 }
 
@@ -650,6 +753,8 @@ pub struct MatchWorld {
     /// Tests only: a CPU level for each side.
     pub level_override: Option<[u8; 2]>,
     pub dummy: u8,
+    /// Story: the second fighter is a boss, tougher and always ready to awaken.
+    pub boss: bool,
     pub fighters: [Fighter; 2],
     pub projectiles: Vec<Projectile>,
     pub sparks: Vec<Spark>,

@@ -27,9 +27,10 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `rust/clash-engine/src/tests.rs` | Rust engine unit tests |
 | `src/engine/jsEngine.ts` | JS wrapper over `src/engine/generated/clashEngine.js` |
 | `src/game/types.ts` | Fighter/stage metadata, audio IDs, `MatchView`, save types |
+| `src/game/story.ts`, `src/ui/StoryScreen.tsx` | The story: chapters, scenes and who unlocks each boss (`isUnlocked`), and the screens that show them. `storyChapter` in the save is how many chapters are won: never reorder them, new ones go at the end |
 | `src/game/sprites/rig.ts`, `poses.ts`, `costumes.ts`, `heads.ts` | Fighter skeleton, its poses, and what each fighter wears |
 | `src/game/sprites/fightersArt.ts` | Sprite sheets, portraits, and which frame each action shows (`frameOf`) |
-| `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 7 arenas |
+| `src/game/sprites/fxArt.ts`, `stageArt.ts` | Effects atlas and the 11 arenas |
 | `src/game/sprites/awakening.ts`, `src/game/render/awakening.ts` | Colors and aura of each awakened fighter (the normal sheet with its colors swapped, `AwakenJob`), and how the transformation is drawn |
 | `src/game/sprites/awakenedFx.ts`, `src/game/render/awakenedMoves.ts` | Art of the awakened specials and Supers (one small sheet per fighter), and when each one is drawn. Only scenery: hitboxes and timing live in the engine |
 | `src/game/sprites/phaseTwo.ts`, `src/game/render/ultraMoves.ts` | Phase 2: the crest, the Ultra and the tones that recolor the effects of phase 1 (`AwakenedFxJob` paints one sheet per phase), and how the Ultras are drawn. The colors of the clothes and the aura are in `HIGHER` of `awakening.ts` |
@@ -40,7 +41,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |
 | `src/audio/` | 4-channel chiptune tracker (`songs.ts`, `chiptune.ts`) + WAV SFX (`wavSynth.ts`) |
 | `src/controls/FightTouchControls.tsx` | Landscape multi-touch arcade controls |
-| `src/ui/` & `src/GameView.tsx` | Title, Character/World select, Arcade/Versus/Survival/Training loop |
+| `src/ui/` & `src/GameView.tsx` | Title, Character/World select, Story/Arcade/Versus/Survival/Training loop |
 | `scripts/verify-clash.ts` | Full verification suite (`npm run verify`) |
 | `scripts/preview/` | Renders CPU matches to PNG in Node (`npm run preview`): look at them after touching art or rendering |
 | `scripts/build-icons.ts` | Procedural pixel-art app icon generator (`npm run icons:build`) |

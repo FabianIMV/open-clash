@@ -16,7 +16,7 @@ mod tests;
 use std::cell::RefCell;
 use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 2.2.0";
+pub const VERSION: &str = "open-clash-rust 3.0.0";
 
 struct Slot {
     world: Option<MatchWorld>,
@@ -153,6 +153,21 @@ pub extern "C" fn ce_set_dummy(handle: u32, dummy: u32) {
         let mut st = st.borrow_mut();
         if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
             w.dummy = dummy.min(4) as u8;
+        }
+    });
+}
+
+/// Story: the second fighter becomes a boss (more health, and it starts every
+/// round ready to awaken). Call it right after `ce_create`.
+#[no_mangle]
+pub extern "C" fn ce_set_boss(handle: u32) {
+    if handle == 0 {
+        return;
+    }
+    STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
+            w.make_boss();
         }
     });
 }

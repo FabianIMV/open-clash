@@ -38,6 +38,10 @@ fn style(kind: FighterKind) -> Style {
         FighterKind::Solis => s(26, 52, 10, 8),
         FighterKind::Umbra => s(46, 36, 14, 16),
         FighterKind::Rumbo => s(48, 34, 20, 12),
+        FighterKind::Niva => s(58, 0, 20, 10),
+        FighterKind::Tambo => s(48, 34, 10, 20),
+        FighterKind::Oriel => s(38, 42, 14, 10),
+        FighterKind::Nadir => s(54, 0, 10, 20),
     }
 }
 
@@ -55,12 +59,13 @@ impl MatchWorld {
         bits
     }
 
-    /// The bosses' level: Umbra always plays one step better.
+    /// The level of the CPU: bosses play one step better, except in the story,
+    /// where they already have more health and start awakened.
     fn level_of(&self, idx: usize) -> usize {
         if let Some(levels) = self.level_override {
             return levels[idx] as usize;
         }
-        let boss = self.mode == GameMode::Arcade && self.fighters[idx].kind == FighterKind::Umbra;
+        let boss = self.mode == GameMode::Arcade && !self.boss && self.fighters[idx].kind.is_boss();
         (self.cpu_level as usize + boss as usize).min(8)
     }
 
@@ -243,7 +248,10 @@ impl MatchWorld {
                 }
             }
             Action::Heavy if my.special_cool == 0 && (safe || r < 40) => {
-                let melee_skill = matches!(my.kind, FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora);
+                let melee_skill = matches!(
+                    my.kind,
+                    FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora | FighterKind::Niva | FighterKind::Tambo
+                );
                 if melee_skill && r % 5 < 2 {
                     IN_DOWN | IN_SPECIAL
                 } else {
@@ -284,6 +292,9 @@ impl MatchWorld {
             if r < st.shoot && special_ready {
                 return if my.kind == FighterKind::Solis && r2 < 40 { IN_DOWN | IN_SPECIAL } else { IN_SPECIAL };
             }
+            if my.kind == FighterKind::Nadir && special_ready && r < 26 {
+                return IN_DOWN | IN_SPECIAL;
+            }
             if r2 < 18 {
                 return toward | IN_DASH;
             }
@@ -301,7 +312,8 @@ impl MatchWorld {
                 if special_ready && r2 < sure / 3 {
                     return match my.kind {
                         FighterKind::Bram | FighterKind::Vesper if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
-                        FighterKind::Umbra if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Tambo if dist < 112.0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,
                         _ if !spec.special_projectile && dist > 175.0 => toward,
                         _ => IN_SPECIAL,

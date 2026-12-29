@@ -57,6 +57,10 @@ export const clashEngine = {
   setP1Hp: (handle: number, hp: number): void => {
     Engine.ce_set_hp(handle, hp >>> 0);
   },
+  /** Story: the rival is a boss, with more health and ready to awaken. */
+  setBoss: (handle: number): void => {
+    Engine.ce_set_boss(handle);
+  },
   /** Training: what the rival does (index of DUMMIES). */
   setDummy: (handle: number, dummy: number): void => {
     Engine.ce_set_dummy(handle, dummy >>> 0);

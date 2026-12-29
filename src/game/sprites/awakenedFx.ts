@@ -32,6 +32,10 @@ const deep = [hex('#f2fffb'), hex('#a8fff0'), hex('#3fe0d0'), hex('#1599b0'), he
 const sun = [W, W, hex('#fff6b8'), hex('#ffdc4a'), hex('#ffa51f'), hex('#f2601b')];
 const blood = [W, hex('#ffd0da'), hex('#ff5f86'), hex('#e0204f'), hex('#7a1040')];
 const night = [hex('#0a0616'), hex('#251650'), hex('#5a2ab8'), hex('#a35cff')];
+const frost = [W, hex('#e2fbff'), hex('#9febff'), hex('#4fbdea'), hex('#2a6fb8')];
+const volt = [W, hex('#fffbc0'), hex('#ffe93c'), hex('#9fd82f'), hex('#2f8f4a')];
+const glass = [W, hex('#e4fffb'), hex('#8ff5e6'), hex('#ff9fd8'), hex('#5a3f8a')];
+const dusk = [W, hex('#fff0b0'), hex('#ffb03c'), hex('#f2581f'), hex('#5a1f7a')];
 const prism = PRISM.map((c) => hex(c));
 
 /** Zigzag of a lightning bolt at a height. */
@@ -377,6 +381,230 @@ export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
         if (d > edge) return null;
         if (d > edge - 2.2) return W;
         return d < 11 ? W : d < 15 ? hex('#fff6c8') : prism[(Math.floor(k / 2) + (d > 28 ? 1 : 0)) % 6];
+      },
+    },
+  },
+  niva: {
+    // A snowflake as big as she is
+    flake: {
+      frames: 4,
+      w: 64,
+      h: 64,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) + (n / 4) * (TAU / 6) + TAU / 12, TAU / 6) - TAU / 12;
+        const [u, q] = [d * Math.cos(a), Math.abs(d * Math.sin(a))];
+        if (d < 5) return d < 3 ? W : frost[2];
+        if (u < 30 && q < 1.7) return W;
+        for (const [at, long] of [[11, 7], [19, 8], [25, 4]]) {
+          const branch = Math.abs(u - at - q * 0.62);
+          if (q < long && branch < 1.5) return q < long * 0.5 ? frost[1] : frost[2];
+        }
+        return u < 31 && q < 3 ? frost[3] : null;
+      },
+    },
+    // Ice that grows out of the ground in three points
+    spire: {
+      frames: 3,
+      w: 52,
+      h: 88,
+      standing: true,
+      at: (n, x, y) => {
+        for (const [cx, wide, top, lean] of [[0, 11, -42, 0.03], [-13, 8, -8, -0.22], [13, 8, 2, 0.24]]) {
+          const v = (44 - y) / (44 - top);
+          if (v < 0 || v > 1) continue;
+          const q = x - cx - lean * (44 - y);
+          const w = wide * (v > 0.72 ? (1 - v) / 0.28 : 0.8 + v * 0.28);
+          if (Math.abs(q) > w) continue;
+          if (Math.abs(q) > w - 1.2) return q < 0 ? frost[1] : frost[4];
+          if (wrap(y + q * 1.6 + n * 9, 27) < 3) return W;
+          return q < -w * 0.2 ? frost[1] : q < w * 0.35 ? frost[2] : frost[3];
+        }
+        return hash2(Math.floor(x / 2) + 30, Math.floor((y + n * 5) / 2) + 40, 6) > 0.975 ? W : null;
+      },
+    },
+  },
+  tambo: {
+    // The sound itself: rings that open as they go
+    boom: {
+      frames: 4,
+      w: 66,
+      h: 58,
+      at: (n, x, y) => {
+        for (let k = 0; k < 4; k++) {
+          const r = 9 + k * 6.5 + n * 1.6;
+          const cx = -22 + k * 9 + n * 2.2;
+          const d = Math.hypot((x - cx) * 1.35, y);
+          const a = Math.abs(Math.atan2(y, x - cx));
+          const jag = (hash2(Math.floor(a * 7), k + n, 2) - 0.5) * 2.4;
+          const off = Math.abs(d - r - jag);
+          if (a < 1.3 && off < 3.6 - a * 1.6) return off > 2.6 - a * 1.4 ? volt[4] : k > 2 ? W : off < 1 ? volt[1] : volt[k > 1 ? 2 : 3];
+        }
+        return null;
+      },
+    },
+    // Thunder as wide as a tree
+    bolt: {
+      frames: 3,
+      w: 60,
+      h: 112,
+      standing: true,
+      at: (n, x, y) => {
+        const v = y + 56;
+        const mid = zig(v, n, 26) * Math.min(1, (112 - v) / 18);
+        const d = Math.abs(x - mid);
+        if (d < 3.6) return W;
+        if (d < 5.6) return volt[1];
+        if (d < 7.4) return volt[2];
+        for (const s of [-1, 1]) {
+          const from = s > 0 ? 26 : 50;
+          const b = Math.abs(x - zig(from, n, 26) - (v - from) * 0.7 * s + zig(v, n + 3, 7));
+          if (v > from && v < from + 34 && b < 2 - (v - from) / 24) return b < 0.8 ? W : volt[2];
+        }
+        const foot = 112 - v;
+        return foot < 9 && Math.abs(x) < 27 - foot * 2 ? volt[foot < 3 ? 0 : 2] : null;
+      },
+    },
+    // The ground jumps
+    quake: {
+      frames: 4,
+      w: 126,
+      h: 46,
+      standing: true,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        const up = 23 - y;
+        for (let k = 0; k < 6; k++) {
+          const at = 8 + k * 10 + n * 1.5;
+          const tall = (30 - k * 3) * [0.6, 1, 0.8, 0.45][n] * (0.8 + hash2(k, x < 0 ? 1 : 2, 3) * 0.4);
+          const w = 6.4 * (1 - up / tall);
+          const q = px - at - up * 0.22;
+          if (up < tall && Math.abs(q) < w) return Math.abs(q) > w - 1.2 ? hex('#33200f') : q > 0 ? hex('#7a4f2a') : hex('#b98348');
+        }
+        const ring = Math.abs(px - 48 - n * 3 + up * 1.4);
+        return up < 14 && ring < 2.4 ? (ring < 1 ? W : volt[2]) : null;
+      },
+    },
+  },
+  oriel: {
+    // A long splinter of mirror
+    splinter: {
+      frames: 4,
+      w: 62,
+      h: 26,
+      at: (n, x, y) => {
+        const u = (x + 30) / 60;
+        const w = u > 0.62 ? 10 * (1 - u) / 0.38 : 10 * Math.pow(u / 0.62, 1.4);
+        const d = Math.abs(y) / w;
+        if (u < 0 || u > 1 || d > 1) return null;
+        if (d > 0.82) return W;
+        const face = y + (x - 6) * 0.22 < 0;
+        if (wrap(x - y * 0.8 - n * 6, 24) < 4) return W;
+        return face ? glass[1] : u < 0.4 ? glass[4] : glass[u > 0.7 ? 2 : 3];
+      },
+    },
+    // A mirror taller than anybody
+    mirror: {
+      frames: 4,
+      w: 46,
+      h: 92,
+      standing: true,
+      at: (n, x, y) => {
+        const e = Math.hypot(x / 21, (y + 6) / 38);
+        if (e < 1) {
+          if (e > 0.94) return glass[4];
+          if (e > 0.82) return Math.sin(Math.atan2(y + 6, x) * 12) > 0 ? hex('#ffe9a8') : hex('#e0a83c');
+          if (e > 0.77) return glass[4];
+          const gleam = wrap(x + y * 0.7 + n * 7, 28);
+          if (gleam < 3) return W;
+          // Somebody looks from the other side
+          if (Math.hypot(x, y + 14) < 6 || (y > -8 && Math.abs(x) < 8 + (y + 8) * 0.08 && y < 26)) return glass[4];
+          return gleam < 12 ? glass[1] : glass[2];
+        }
+        // Feet
+        return y > 30 && Math.abs(Math.abs(x) - (y - 26) * 0.9) < 2.4 ? hex('#e0a83c') : y < -42 && Math.hypot(x, y + 45) < 3.4 ? glass[3] : null;
+      },
+    },
+    // A cut gem that breaks the light in seven
+    gem: {
+      frames: 4,
+      w: 76,
+      h: 76,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = Math.atan2(y, x) + (n / 4) * (TAU / 8);
+        const k = Math.floor(wrap((a / TAU) * 8, 8));
+        const u = wrap((a / TAU) * 8, 1) - 0.5;
+        const edge = 26 / Math.cos((u * TAU) / 8);
+        if (d < edge) {
+          if (d > edge - 1.8 || Math.abs(d * Math.sin(((Math.abs(u) - 0.5) * TAU) / 8)) < 0.7) return W;
+          if (d < 11) return d > 9.6 ? W : glass[1];
+          return prism[k % 6];
+        }
+        return Math.abs(u) < 0.2 && d < 37 ? prism[k % 6] : null;
+      },
+    },
+  },
+  nadir: {
+    // A star that falls with its tail on fire
+    star: {
+      frames: 3,
+      w: 64,
+      h: 96,
+      standing: true,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y - 24);
+        if (d < 22) {
+          const crack = Math.abs(Math.sin(x * 0.42 + n) * 6 + (y - 24) * 0.8 - x * 0.3);
+          if (d > 19.6) return dusk[2];
+          return crack < 2 ? dusk[0] : crack < 4 ? dusk[2] : d > 14 ? dusk[4] : hex('#331246');
+        }
+        const v = (24 - y) / 72;
+        if (v < 0 || v > 1) return null;
+        const w = 23 * Math.pow(1 - v, 0.8) + Math.sin(y * 0.3 + n * 2.1) * 3 * v;
+        if (w < 0.5) return null;
+        const k = Math.abs(x + Math.sin(y * 0.15 + n * 2.1) * 5 * v) / w;
+        return k > 1 ? null : k < 0.25 ? dusk[1] : k < 0.55 ? dusk[2] : k < 0.82 ? dusk[3] : dusk[4];
+      },
+    },
+    // A fist inside a comet, that goes to the right
+    comet: {
+      frames: 3,
+      w: 96,
+      h: 60,
+      at: (n, x, y) => {
+        const nose = Math.hypot(x - 20, y);
+        if (nose < 24 && x > 14) return nose > 21.5 ? W : nose > 18.5 ? dusk[1] : nose > 15 ? dusk[2] : null;
+        const u = (20 - x) / 66;
+        if (u < 0 || u > 1) return null;
+        const w = 24 * (1 - u * 0.8) + Math.sin(x * 0.3 + n * 2.1) * 4 * u;
+        const d = Math.abs(y + Math.sin(x * 0.12 + n) * 4 * u) / w;
+        if (d > 1) return null;
+        if (d > 0.84) return u < 0.35 ? dusk[2] : dusk[4];
+        if (d > 0.6) return u < 0.5 ? dusk[3] : dusk[4];
+        return hash2(Math.floor((x + n * 6) / 2) + 60, Math.floor(y / 2) + 30, 5) > 0.93 ? W : wrap(x + n * 8, 19) < 3 ? dusk[1] : null;
+      },
+    },
+    // Stars joined by lines that break when it hits
+    chart: {
+      frames: 4,
+      w: 110,
+      h: 80,
+      at: (n, x, y) => {
+        const pts = [[-48, 20], [-30, -18], [-8, 4], [12, -30], [30, -4], [48, -22], [38, 26]];
+        for (const [i, [px, py]] of pts.entries()) {
+          const [dx, dy] = [Math.abs(x - px), Math.abs(y - py)];
+          const big = (i + n) % 3 === 0 ? 9 : 6;
+          if (dx + dy < big * 0.55 || (dx < 1.1 && dy < big) || (dy < 1.1 && dx < big)) return i % 2 ? dusk[1] : W;
+        }
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [[ax, ay], [bx, by]] = [pts[i], pts[i + 1]];
+          const [dx, dy] = [bx - ax, by - ay];
+          const t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+          if (t < 0 || t > 1 || Math.abs((x - ax) * dy - (y - ay) * dx) / Math.hypot(dx, dy) > 1) continue;
+          return wrap(t * 7 - n * 0.5, 1) < 0.66 ? dusk[2] : null;
+        }
+        return null;
       },
     },
   },

@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
+import { CHAPTERS } from '../game/story';
 import type { GameModeId, GameSettings, SaveProgress } from '../game/types';
 import { Btn, C, Chip, styles as kit, Txt } from './kit';
 import { MoveList } from './MoveList';
@@ -14,6 +15,7 @@ interface Props {
   progress: SaveProgress;
   settings: GameSettings;
   insets: EdgeInsets;
+  width: number;
   height: number;
   onSelectMode: (mode: GameModeId) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
@@ -25,16 +27,19 @@ export const TITLE_STRIP_H = 100;
 const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'] as const;
 
 const MODES: Array<{ id: GameModeId; name: string; sub: string; color: string; edge: string }> = [
+  { id: 'story', name: 'STORY', sub: 'The Longest Night', color: '#4a3aa8', edge: '#c4b0ff' },
   { id: 'arcade', name: 'ARCADE', sub: 'Five rivals and a boss', color: '#c4431f', edge: '#ffb347' },
   { id: 'versus', name: 'VERSUS CPU', sub: 'Pick rival and world', color: '#1f6fc4', edge: '#8fd0ff' },
   { id: 'survival', name: 'SURVIVAL', sub: 'One life, no rest', color: '#8a2468', edge: '#ff8fc4' },
   { id: 'training', name: 'TRAINING', sub: 'Practice every move', color: '#1f7f56', edge: '#8ff0b8' },
 ];
 
-export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, height, onSelectMode, onUpdateSettings }) => {
+export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width, height, onSelectMode, onUpdateSettings }) => {
   const [help, setHelp] = useState(false);
   const onOff = (v: boolean) => tr(v ? 'ON' : 'OFF');
   const side = Math.max(insets.left, insets.right, 14);
+  // The longest name has to fit in its button
+  const name = Math.min(10, ((width - side * 2 - 8 * 4) / 5 - 20) / 13.2);
   const logo = Math.min(40, height * 0.1);
 
   return (
@@ -45,7 +50,7 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, heigh
         </Txt>
         <View style={styles.sub}>
           <Txt size={8} color={C.cream}>
-            {tr('7 fighters, one great clock')}
+            {tr('11 fighters, one endless night')}
           </Txt>
         </View>
       </View>
@@ -60,14 +65,16 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, heigh
               onPress={() => onSelectMode(m.id)}
               style={({ pressed }) => [styles.mode, { backgroundColor: m.color, borderTopColor: m.edge }, pressed && kit.btnDown]}
             >
-              <Txt size={10} lines={1}>
+              <Txt size={name} lines={1}>
                 {tr(m.name)}
               </Txt>
               <Txt size={7} color="rgba(255,255,255,0.82)" style={{ marginTop: 5 }}>
                 {tr(m.sub)}
               </Txt>
               <Txt size={7} color={C.cream} style={{ marginTop: 6 }}>
-                {m.id === 'arcade' && progress.bestArcadeScore > 0
+                {m.id === 'story' && progress.storyChapter > 0
+                  ? `${Math.min(progress.storyChapter, CHAPTERS.length)}/${CHAPTERS.length}`
+                  : m.id === 'arcade' && progress.bestArcadeScore > 0
                   ? `${tr('BEST')}: ${progress.bestArcadeScore}`
                   : m.id === 'survival' && progress.bestSurvivalStreak > 0
                     ? `${tr('BEST STREAK')}: ${progress.bestSurvivalStreak}`
@@ -109,7 +116,7 @@ const styles = StyleSheet.create({
   logo: { alignItems: 'center' },
   logoText: { textShadowColor: '#a11d1d', textShadowOffset: { width: 4, height: 5 }, textShadowRadius: 0.1, letterSpacing: 2 },
   sub: { backgroundColor: C.panel, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 4, marginTop: 6 },
-  modes: { flexDirection: 'row', gap: 10 },
+  modes: { flexDirection: 'row', gap: 8 },
   mode: {
     flex: 1,
     borderRadius: 7,
@@ -117,7 +124,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 4,
     borderBottomWidth: 6,
     borderColor: C.ink,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 11,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 11 },
