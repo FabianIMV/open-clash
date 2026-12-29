@@ -346,7 +346,6 @@ export const GameView: React.FC = () => {
     };
     progressRef.current = after;
     setProgress(after);
-    void saveProgress(after);
     setResult({
       won,
       mode: s.mode,
@@ -359,6 +358,7 @@ export const GameView: React.FC = () => {
       arcadeDone,
       unlocked: FIGHTERS.filter((f) => isUnlocked(f, after) && !isUnlocked(f, before)).map((f) => f.index),
     });
+    void saveProgress(after).then((saved) => setResult((r) => r && { ...r, saved }));
   }, []);
 
   // ---------------------------------------------------------------- loop

@@ -16,7 +16,7 @@ mod tests;
 use std::cell::RefCell;
 use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 3.0.0";
+pub const VERSION: &str = "open-clash-rust 3.1.0";
 
 struct Slot {
     world: Option<MatchWorld>,

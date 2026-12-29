@@ -755,3 +755,27 @@ fn neither_side_has_an_advantage() {
     let pct = p1 * 100 / n;
     assert!((44..=56).contains(&pct), "P1 wins {pct}%");
 }
+
+/// Up first and the side a few frames later goes as far as both at once.
+#[test]
+fn a_late_side_still_makes_a_diagonal_jump() {
+    for f in ALL {
+        let jump = |late: u32, side: u32| {
+            let mut w = close(f, FighterKind::Bram, 300.0);
+            w.fighters[1].x = 900.0;
+            let from = w.fighters[0].x;
+            run(&mut w, 1 + late, if late == 0 { IN_UP | side } else { IN_UP }, 0);
+            run(&mut w, 26, side, 0);
+            w.fighters[0].x - from
+        };
+        let (right, left) = (jump(0, IN_RIGHT), jump(0, IN_LEFT));
+        assert!(right > 60.0 && left < -60.0, "{f:?}: {right} {left}");
+        for late in 1..=8 {
+            assert!(jump(late, IN_RIGHT) > right * 0.75, "{f:?}: {late} frames late");
+            assert!(jump(late, IN_LEFT) < left * 0.75, "{f:?}: {late} frames late");
+        }
+        // Later than that, only the usual control in the air
+        assert!(jump(15, IN_RIGHT) < right * 0.6, "{f:?}");
+        assert_eq!(jump(0, 0), 0.0);
+    }
+}

@@ -40,7 +40,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |
 | `src/audio/` | 4-channel chiptune tracker (`songs.ts`, `chiptune.ts`) + WAV SFX (`wavSynth.ts`) |
-| `src/controls/FightTouchControls.tsx` | Landscape multi-touch arcade controls |
+| `src/controls/FightTouchControls.tsx`, `stick.ts` | Landscape multi-touch arcade controls, and which of the 8 directions the thumb asks for |
 | `src/ui/` & `src/GameView.tsx` | Title, Character/World select, Story/Arcade/Versus/Survival/Training loop |
 | `scripts/verify-clash.ts` | Full verification suite (`npm run verify`) |
 | `scripts/preview/` | Renders CPU matches to PNG in Node (`npm run preview`): look at them after touching art or rendering |
