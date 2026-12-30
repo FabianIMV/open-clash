@@ -3,7 +3,8 @@
 //   npm run preview -- moves [output folder] [fighter stage phase]...
 // The phases 11, 12 and 13 are those of the inverse form, and 0 is not awakened. 22 and
 // 23 are the fusion that the inverse form commands, at phases 2 and 3; 32 and 33, the
-// other one. With `BLOWS=1`, the ordinary blows instead of the powers.
+// other one. With `BLOWS=1`, the ordinary blows instead of the powers; with `TURN=1`,
+// how it gets to the fusion. `LEFT=1`: from the other side. `FAR=1`: the rival, far away.
 // ============================================================================
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -65,6 +66,9 @@ const BLOWS: typeof MOVES = [
   [{ down: true, heavy: true }, [9, 12, 17]],
 ];
 
+/** The button of the other form, and what comes after. */
+const TURN = (inverse: boolean): typeof MOVES => [[6, 14, 22], [27, 33, 42], [60, 90, 130]].map((keep) => [inverse ? { power: true } : { invert: true }, keep]);
+
 const list = args.slice(1).map(Number);
 for (let i = 0; i + 2 < list.length; i += 3) {
   const [who, stage, form] = [list[i], list[i + 1], list[i + 2]];
@@ -80,7 +84,8 @@ for (let i = 0; i + 2 < list.length; i += 3) {
     m = clashEngine.step(h, keys, 0);
     scene.update(m);
   };
-  const rows = process.env.BLOWS ? BLOWS : fused ? FUSED : inverse ? FERAL : MOVES.filter((_, k) => k < 4 || phase > 1);
+  const turn = process.env.TURN;
+  const rows = turn ? TURN(inverse) : process.env.BLOWS ? BLOWS : fused ? FUSED : inverse ? FERAL : MOVES.filter((_, k) => k < 4 || phase > 1);
   const surface = Skia.Surface.MakeOffscreen(W * 3, H * rows.length)!;
   const c = surface.getCanvas();
   rows.forEach(([keys, keep], row) => {
@@ -90,9 +95,11 @@ for (let i = 0; i + 2 < list.length; i += 3) {
     m = clashEngine.snapshot(h);
     scene = new MatchScene(m);
     for (let n = 0; n < 160; n++) step(0);
-    for (let n = 0; n < 2400 && m.fighters[0].power !== phase; n++) step(m.fighters[0].spirit >= 100 && m.fighters[0].power < phase && n % 9 === 0 ? press(inverse !== (fused && m.fighters[0].power > 0) ? { invert: true } : { power: true }) : 0);
+    for (let n = 0; n < 2400 && (turn ? !m.fighters[0].power || m.fighters[0].spirit < 100 : m.fighters[0].power !== phase); n++) step(m.fighters[0].spirit >= 100 && m.fighters[0].power < (turn ? 1 : phase) && n % 9 === 0 ? press(inverse !== (fused && m.fighters[0].power > 0) ? { invert: true } : { power: true }) : 0);
     for (let n = 0; n < 60 || (m.fighters[0].meter < 100 && n < 400); n++) step(0);
-    for (let n = 0; n < 90 && Math.abs(m.fighters[1].x - m.fighters[0].x) > 130; n++) step(press({ right: true }));
+    // Over the rival, to hit from the other side
+    for (let n = 0; process.env.LEFT && n < 400 && (m.fighters[0].x < m.fighters[1].x + 60 || m.fighters[0].y < 296); n++) step(press({ right: true, up: m.fighters[1].x - m.fighters[0].x < 120 && m.fighters[0].x < m.fighters[1].x }));
+    for (let n = 0; n < 90 && Math.abs(m.fighters[1].x - m.fighters[0].x) > (process.env.FAR ? 330 : 130); n++) step(press({ right: true }));
     step(press(keys));
     for (let n = 1; n <= keep[2]; n++) {
       step(keys.up && n === 12 ? press({ down: true, special: true }) : 0);

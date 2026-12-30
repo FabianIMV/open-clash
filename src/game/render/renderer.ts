@@ -517,9 +517,9 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   picture(c, getFace(f.kind, scene.looks[i], true, formOf(f)), px, y - 84, size, size, 1, i === 1);
   const ultra = f.action === 'ultra';
   const label = tr(f.action === 'fused' ? fusionOf(f.kind, formOf(f)).best : f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
-  const room = vw - size - (ultra || f.action === 'fused' ? 100 : 70);
+  const room = vw - size - (ultra || f.action === 'fused' ? 118 : 70);
   const scale = Math.min(1.5, room / textW(label, 1));
-  const tx = i === 0 ? size + (f.action === 'fused' ? 64 : 48) + room / 2 : 22 + room / 2;
+  const tx = i === 0 ? size + (f.action === 'fused' ? 72 : 48) + room / 2 : 22 + room / 2;
   text(c, font, label, tx + (i === 0 ? 1 : -1) * (1 - inn) * 200, y + scale * 8, '#ffe9a8', scale, 0.5, awake ? '#0d0a24' : '#a11d1d', out);
   c.restore();
   poly(c, [band[0], band[1], band[2], band[3], band[2], band[3] + 4, band[0], band[1] + 4], '#ffffff');

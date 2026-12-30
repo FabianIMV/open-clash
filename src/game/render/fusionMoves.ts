@@ -336,9 +336,21 @@ export function drawFusedFront(c: SkCanvas, m: MatchView, f: FighterView): void 
 
 // ---------------------------------------------------------------- its shots
 
-/** The half of a whirl that goes around the back of everybody. */
+/** What goes around the back of everybody: half of a whirl, and most of a ring. */
 export function drawFusedShotBack(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): void {
   if (SHOTS[p.kind] === 'vortex') vortex(c, p, f, t, false);
+  else if (SHOTS[p.kind] === 'halo') halo(c, p, f, t, false);
+}
+
+/** It goes around the body: its upper part is behind, and the lower one, before it. Some of them are a web, or a crown. */
+function halo(c: SkCanvas, p: ProjectileView, f: FighterView, t: number, front: boolean): void {
+  const open = clamp(p.age / 8, 0.2, 1);
+  if (front) {
+    c.save();
+    c.clipRect(Skia.XYWHRect(p.x - 300, p.y + 6, 600, 300), ClipOp.Intersect, false);
+  }
+  piece(c, f, p.second ? 'second' : 'echo', t / 4, p.x, p.y, 0.98 * open * grow(f), clamp(p.life / 6, 0, 1), f.facing < 0);
+  if (front) c.restore();
 }
 
 function vortex(c: SkCanvas, p: ProjectileView, f: FighterView, t: number, front: boolean): void {
@@ -422,11 +434,9 @@ export function drawFusedShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
       rubble(c, pal, p.x, k, 80, 46);
       return true;
     }
-    case 'halo': {
-      const open = clamp(p.age / 8, 0.2, 1);
-      piece(c, f, name, t / 4, p.x, p.y, 0.92 * open * grow(f), 0.95 * close, f.facing < 0);
+    case 'halo':
+      halo(c, p, f, t, true);
       return true;
-    }
     case 'mine': {
       const pal = tones(f);
       if (p.life <= 8 && after > 0) {
