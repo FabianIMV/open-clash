@@ -26,9 +26,9 @@ const STRIDE = 58;
 /** Frames between two taps: closer than this they blur into one. */
 const GAP = 3;
 
-const POWERS = ['special', 'skill', 'super', 'ultra', 'air_power'];
+const POWERS = ['special', 'skill', 'super', 'ultra', 'air_power', 'feral', 'feral_skill', 'feral_super'];
 /** Those that stop time to announce themselves. */
-const BIG = ['super', 'ultra', 'power'];
+const BIG = ['super', 'ultra', 'feral_super', 'power'];
 
 // How much each pattern matters: a weaker one never cuts a stronger one
 const STEP = 0;

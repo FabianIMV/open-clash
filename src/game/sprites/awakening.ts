@@ -7,18 +7,14 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
+import { INVERSE_FORM } from '../types';
+import type { AwakeLook } from './art';
 import type { AtlasData } from './atlas';
+import { BOSS_ART } from './bosses';
 import { COLORS, dark, type Colors } from './costumes';
+import { INVERSE_ART } from './inverse';
 import { hex } from './pixels';
 import { OUTLINE, ramp } from './rig';
-
-interface AwakeLook {
-  colors: Partial<Omit<Colors, 'glow' | 'skin'>>;
-  /** Outer flame and inner flame. */
-  aura: [string, string];
-  /** Color of the outline, instead of black. */
-  line?: string;
-}
 
 /** Rumbo's aura goes around the prism. */
 export const PRISM = ['#ff7051', '#ffc93d', '#8fe05a', '#4fd8e8', '#6f8dff', '#e07bff'];
@@ -99,6 +95,9 @@ const LOOKS: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#ffffff', primary: '#ffe3c2', secondary: '#ff6f8f', accent: '#ffd23f', metal: '#fff0a8', boot: '#ff7a5c' }, aura: ['#ff8fa6', '#fff4c2'] },
     { colors: { hair: '#eaf4ff', primary: '#8fe0ff', secondary: '#5a7dff', accent: '#ffffff', metal: '#ffffff', boot: '#3f6be0' }, aura: ['#6fb8ff', '#ffffff'] },
   ],
+  reves: BOSS_ART.reves.phases[0],
+  bruma: BOSS_ART.bruma.phases[0],
+  ascua: BOSS_ART.ascua.phases[0],
 };
 
 /** Phase 2: no longer the same clothes with more light, but somebody else. */
@@ -178,6 +177,9 @@ const HIGHER: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#fff2b0', primary: '#ffc21f', secondary: '#3fb0ff', accent: '#ffffff', metal: '#fff6d0', boot: '#1f8fe0' }, aura: ['#ffbe1f', '#dff6ff'], line: '#8a4a00' },
     { colors: { hair: '#ffe0f4', primary: '#ff5f9f', secondary: '#ffe95c', accent: '#ffffff', metal: '#fff0fa', boot: '#ffb81f' }, aura: ['#ff5fa8', '#fff6b0'], line: '#7a0f4a' },
   ],
+  reves: BOSS_ART.reves.phases[1],
+  bruma: BOSS_ART.bruma.phases[1],
+  ascua: BOSS_ART.ascua.phases[1],
 };
 
 /** Phase 3: hardly a body any more. Each one is almost a single light. */
@@ -257,9 +259,17 @@ const HIGHEST: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#ffe4f0', accent: '#ff9fd0', metal: '#ffffff', boot: '#ffd0e0' }, aura: ['#ff8fc4', '#fff0c8'], line: '#a01f5a' },
     { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#d8ecff', accent: '#8fc8ff', metal: '#ffffff', boot: '#c4e4ff' }, aura: ['#8fc0ff', '#fff6d0'], line: '#2a4fb0' },
   ],
+  reves: BOSS_ART.reves.phases[2],
+  bruma: BOSS_ART.bruma.phases[2],
+  ascua: BOSS_ART.ascua.phases[2],
 };
 
-const lookOf = (id: FighterId, look: 0 | 1, phase: number) => (phase > 2 ? HIGHEST : phase > 1 ? HIGHER : LOOKS)[id][look];
+/** `form` is a phase, or `INVERSE_FORM`. */
+const lookOf = (id: FighterId, look: 0 | 1, form: number): AwakeLook => {
+  if (form !== INVERSE_FORM) return (form > 2 ? HIGHEST : form > 1 ? HIGHER : LOOKS)[id][look];
+  const art = INVERSE_ART[id];
+  return { colors: art.colors[look], aura: art.aura[look], line: art.line[look] };
+};
 
 export function auraOf(id: FighterId, look: 0 | 1, phase = 1): [string, string] {
   return lookOf(id, look, phase).aura;
@@ -269,6 +279,7 @@ export function auraOf(id: FighterId, look: 0 | 1, phase = 1): [string, string] 
 export const lineOf = (id: FighterId, look: 0 | 1, phase: number): string => (phase ? lookOf(id, look, phase).line : undefined) ?? '#0c0a14';
 
 export function awakenedColors(id: FighterId, look: 0 | 1, phase = 1): Colors {
+  if (phase === INVERSE_FORM) return INVERSE_ART[id].colors[look];
   return { ...COLORS[id][look], ...lookOf(id, look, phase).colors };
 }
 

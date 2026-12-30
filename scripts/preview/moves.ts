@@ -1,6 +1,7 @@
 // ============================================================================
 // Every power of a fighter at one phase of the awakening, in a single sheet.
 //   npm run preview -- moves [output folder] [fighter stage phase]...
+// The phases 11, 12 and 13 are those of the inverse form, and 0 is not awakened.
 // ============================================================================
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ const face = Skia.Typeface.MakeFreeTypeFaceFromData(Skia.Data.fromBytes((globalT
 const font = Skia.Font(face, 16);
 const info: HudInfo = { label: 'TRAINING', insetLeft: 0, insetRight: 0, insetTop: 0, training: true };
 const press = (keys: Partial<InputState>) =>
-  packInput({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, ...keys });
+  packInput({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false, ...keys });
 
 /** What is pressed, and the frames after it that are kept. */
 const MOVES: Array<[Partial<InputState>, number[]]> = [
@@ -32,9 +33,21 @@ const MOVES: Array<[Partial<InputState>, number[]]> = [
   [{ down: true, superMove: true }, [64, 90, 116]],
 ];
 
+/** The same for an inverse form, that has no Ultra. */
+const FERAL: typeof MOVES = [
+  [{ special: true }, [11, 17, 25]],
+  [{ special: true }, [29, 33, 38]],
+  [{ down: true, special: true }, [11, 17, 25]],
+  [{ down: true, special: true }, [29, 33, 38]],
+  [{ superMove: true }, [44, 52, 62]],
+  [{ superMove: true }, [70, 84, 98]],
+];
+
 const list = args.slice(1).map(Number);
 for (let i = 0; i + 2 < list.length; i += 3) {
-  const [who, stage, phase] = [list[i], list[i + 1], list[i + 2]];
+  const [who, stage, form] = [list[i], list[i + 1], list[i + 2]];
+  const inverse = form > 10;
+  const phase = form % 10;
   const h = clashEngine.create(who, 1, stage, 3, 1);
   let m = clashEngine.snapshot(h);
   const scene = new MatchScene(m);
@@ -43,12 +56,12 @@ for (let i = 0; i + 2 < list.length; i += 3) {
     m = clashEngine.step(h, keys, 0);
     scene.update(m);
   };
-  const rows = MOVES.filter((_, k) => k < 4 || phase > 1);
+  const rows = inverse ? FERAL : MOVES.filter((_, k) => k < 4 || phase > 1);
   const surface = Skia.Surface.MakeOffscreen(W * 3, H * rows.length)!;
   const c = surface.getCanvas();
   rows.forEach(([keys, keep], row) => {
     for (let n = 0; n < 160 || (n < 800 && m.fighters[0].power > 0); n++) step(0);
-    for (let n = 0; n < 2400 && m.fighters[0].power !== phase; n++) step(m.fighters[0].spirit >= 100 && m.fighters[0].power < phase && n % 9 === 0 ? press({ power: true }) : 0);
+    for (let n = 0; n < 2400 && m.fighters[0].power !== phase; n++) step(m.fighters[0].spirit >= 100 && m.fighters[0].power < phase && n % 9 === 0 ? press(inverse ? { invert: true } : { power: true }) : 0);
     for (let n = 0; n < 60 || (m.fighters[0].meter < 100 && n < 400); n++) step(0);
     for (let n = 0; n < 90 && Math.abs(m.fighters[1].x - m.fighters[0].x) > 130; n++) step(press({ right: true }));
     step(press(keys));
@@ -64,7 +77,7 @@ for (let i = 0; i + 2 < list.length; i += 3) {
     }
   });
   surface.flush();
-  writeFileSync(join(out, `${m.fighters[0].kind}_phase${phase}.png`), surface.makeImageSnapshot().encodeToBytes());
+  writeFileSync(join(out, `${m.fighters[0].kind}_phase${form}.png`), surface.makeImageSnapshot().encodeToBytes());
   clashEngine.destroy(h);
-  console.log(m.fighters[0].kind, phase);
+  console.log(m.fighters[0].kind, form);
 }

@@ -31,7 +31,9 @@ pub const IN_SPECIAL: u32 = 1 << 6;
 pub const IN_DASH: u32 = 1 << 7;
 pub const IN_SUPER: u32 = 1 << 8;
 pub const IN_POWER: u32 = 1 << 9;
-pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER | IN_POWER;
+/// Turns into the inverse form (see `inverse.rs`), with the same gauge.
+pub const IN_INVERT: u32 = 1 << 10;
+pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER | IN_POWER | IN_INVERT;
 /// Passed instead of a bitmask: the CPU plays that fighter.
 pub const IN_CPU: u32 = 0xFFFF_FFFF;
 
@@ -45,7 +47,8 @@ pub const B_DASH: usize = 3;
 pub const B_SUPER: usize = 4;
 pub const B_UP: usize = 5;
 pub const B_POWER: usize = 6;
-pub const BUTTONS: usize = 7;
+pub const B_INVERT: usize = 7;
+pub const BUTTONS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -65,11 +68,14 @@ pub enum FighterKind {
     Mirela = 12, // Ink Poet (Paper Garden)
     Boldo = 13, // Forest Giant (Elder Forest)
     Alba = 14,  // The Endless Day, the boss of the second night (Crown of Noon)
+    Reves = 15, // The Other Side, a boss (Overturned Lake)
+    Bruma = 16, // The Fog Shepherd, a boss (Fog Moor)
+    Ascua = 17, // The Last Dragon, a boss (Dragon's Cradle)
 }
 
 impl FighterKind {
     /// In the order of the client's roster.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Kairo,
         Self::Bram,
         Self::Vesper,
@@ -85,13 +91,16 @@ impl FighterKind {
         Self::Mirela,
         Self::Boldo,
         Self::Alba,
+        Self::Reves,
+        Self::Bruma,
+        Self::Ascua,
     ];
     pub const COUNT: usize = Self::ALL.len();
     pub fn from_u8(v: u8) -> Self {
         Self::ALL[v as usize % Self::COUNT]
     }
     pub fn is_boss(self) -> bool {
-        matches!(self, Self::Umbra | Self::Oriel | Self::Nadir | Self::Alba)
+        matches!(self, Self::Umbra | Self::Oriel | Self::Nadir | Self::Alba | Self::Reves | Self::Bruma | Self::Ascua)
     }
     pub fn id_str(self) -> &'static str {
         match self {
@@ -110,12 +119,15 @@ impl FighterKind {
             Self::Mirela => "mirela",
             Self::Boldo => "boldo",
             Self::Alba => "alba",
+            Self::Reves => "reves",
+            Self::Bruma => "bruma",
+            Self::Ascua => "ascua",
         }
     }
     pub fn spec(self) -> FighterSpec {
         match self {
             Self::Kairo => FighterSpec {
-                max_hp: 1100,
+                max_hp: 1120,
                 walk_speed: 4.8,
                 jump_vy: -13.6,
                 dash_speed: 9.8,
@@ -179,15 +191,15 @@ impl FighterKind {
                 super_projectile: true,
             },
             Self::Solis => FighterSpec {
-                max_hp: 990,
+                max_hp: 1020,
                 walk_speed: 4.3,
                 jump_vy: -13.0,
                 dash_speed: 8.8,
                 light_dmg: 50,
                 light_range: 54.0,
-                heavy_dmg: 104,
+                heavy_dmg: 108,
                 heavy_range: 68.0,
-                special_dmg: 90,
+                special_dmg: 94,
                 special_range: 50.0,
                 special_projectile: true,
                 special_lunge: 0.0,
@@ -211,7 +223,7 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Rumbo => FighterSpec {
-                max_hp: 1040,
+                max_hp: 990,
                 walk_speed: 4.7,
                 jump_vy: -14.0,
                 dash_speed: 10.0,
@@ -227,15 +239,15 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Niva => FighterSpec {
-                max_hp: 1120,
+                max_hp: 1190,
                 walk_speed: 5.0,
                 jump_vy: -13.8,
                 dash_speed: 10.6,
                 light_dmg: 58,
                 light_range: 64.0,
-                heavy_dmg: 118,
+                heavy_dmg: 124,
                 heavy_range: 82.0,
-                special_dmg: 138,
+                special_dmg: 144,
                 special_range: 80.0,
                 special_projectile: false,
                 special_lunge: 7.6,
@@ -259,7 +271,7 @@ impl FighterKind {
                 super_projectile: false,
             },
             Self::Oriel => FighterSpec {
-                max_hp: 1020,
+                max_hp: 1050,
                 walk_speed: 4.4,
                 jump_vy: -13.4,
                 dash_speed: 9.6,
@@ -338,6 +350,54 @@ impl FighterKind {
                 super_dmg: 255,
                 super_projectile: true,
             },
+            Self::Reves => FighterSpec {
+                max_hp: 1060,
+                walk_speed: 4.7,
+                jump_vy: -13.8,
+                dash_speed: 10.4,
+                light_dmg: 56,
+                light_range: 62.0,
+                heavy_dmg: 115,
+                heavy_range: 78.0,
+                special_dmg: 92,
+                special_range: 50.0,
+                special_projectile: true,
+                special_lunge: 0.0,
+                super_dmg: 255,
+                super_projectile: false,
+            },
+            Self::Bruma => FighterSpec {
+                max_hp: 950,
+                walk_speed: 4.1,
+                jump_vy: -12.8,
+                dash_speed: 9.0,
+                light_dmg: 54,
+                light_range: 64.0,
+                heavy_dmg: 102,
+                heavy_range: 86.0,
+                special_dmg: 62,
+                special_range: 50.0,
+                special_projectile: true,
+                special_lunge: 0.0,
+                super_dmg: 235,
+                super_projectile: true,
+            },
+            Self::Ascua => FighterSpec {
+                max_hp: 1100,
+                walk_speed: 4.3,
+                jump_vy: -13.0,
+                dash_speed: 9.2,
+                light_dmg: 58,
+                light_range: 61.0,
+                heavy_dmg: 118,
+                heavy_range: 77.0,
+                special_dmg: 140,
+                special_range: 82.0,
+                special_projectile: false,
+                special_lunge: 6.8,
+                super_dmg: 262,
+                super_projectile: false,
+            },
             Self::Nadir => FighterSpec {
                 max_hp: 1020,
                 walk_speed: 4.0,
@@ -394,11 +454,14 @@ pub enum StageKind {
     PaperGarden = 12,
     ElderForest = 13,
     CrownOfNoon = 14,
+    OverturnedLake = 15,
+    FogMoor = 16,
+    DragonsCradle = 17,
 }
 
 impl StageKind {
     /// In the order of the client's worlds.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::SkyPagoda,
         Self::MoltenAnvil,
         Self::CyberRooftop,
@@ -414,6 +477,9 @@ impl StageKind {
         Self::PaperGarden,
         Self::ElderForest,
         Self::CrownOfNoon,
+        Self::OverturnedLake,
+        Self::FogMoor,
+        Self::DragonsCradle,
     ];
     pub const COUNT: usize = Self::ALL.len();
     pub fn from_u8(v: u8) -> Self {
@@ -436,6 +502,9 @@ impl StageKind {
             Self::PaperGarden => "paper_garden",
             Self::ElderForest => "elder_forest",
             Self::CrownOfNoon => "crown_of_noon",
+            Self::OverturnedLake => "overturned_lake",
+            Self::FogMoor => "fog_moor",
+            Self::DragonsCradle => "dragons_cradle",
         }
     }
 }
@@ -490,6 +559,10 @@ pub enum Action {
     Power = 24,   // Awakening (see `power.rs`)
     Ultra = 25,   // The Super of phase 2 (see `ultra.rs`)
     AirPower = 26, // The signature move in the air (see `air.rs`)
+    // The three moves of the inverse form (see `inverse.rs`)
+    Feral = 27,
+    FeralSkill = 28,
+    FeralSuper = 29,
 }
 
 impl Action {
@@ -522,6 +595,9 @@ impl Action {
             Self::Power => "power",
             Self::Ultra => "ultra",
             Self::AirPower => "air_power",
+            Self::Feral => "feral",
+            Self::FeralSkill => "feral_skill",
+            Self::FeralSuper => "feral_super",
         }
     }
 }
@@ -572,6 +648,14 @@ pub struct Fighter {
     /// Awakening level (0 none) and frames left of it.
     pub power: u8,
     pub power_timer: u16,
+    /// The awakening went the other way: the inverse form.
+    pub inverse: bool,
+    /// The way it goes when the light bursts.
+    pub turning: bool,
+    /// Story: it never leaves its inverse form.
+    pub wild: bool,
+    /// Health that a poisoned wound still has to take, little by little.
+    pub venom: i32,
     pub action: Action,
     pub action_frame: u16,
     pub action_total: u16,
@@ -631,6 +715,10 @@ impl Fighter {
             spirit: 0,
             power: 0,
             power_timer: 0,
+            inverse: false,
+            turning: false,
+            wild: false,
+            venom: 0,
             action: Action::Idle,
             action_frame: 0,
             action_total: 0,
@@ -701,6 +789,9 @@ impl Fighter {
                 | Action::Super
                 | Action::Ultra
                 | Action::AirPower
+                | Action::Feral
+                | Action::FeralSkill
+                | Action::FeralSuper
         )
     }
 
@@ -774,6 +865,19 @@ pub mod shot {
     pub const RAY: u8 = 22;
     pub const DAWN: u8 = 23;
     pub const AURORA: u8 = 24;
+    /// Those of Reves, Bruma and Ascua.
+    pub const SHADE: u8 = 25;
+    pub const RIPPLE: u8 = 26;
+    pub const WISP: u8 = 27;
+    pub const FLOCK: u8 = 28;
+    pub const STAMPEDE: u8 = 29;
+    pub const EMBER: u8 = 30;
+    /// Those of the inverse forms: what comes out of the mouth, what hunts on
+    /// its own, the great breath, and the jaws that rise from the floor.
+    pub const BREATH: u8 = 31;
+    pub const SWARM: u8 = 32;
+    pub const BEAM: u8 = 33;
+    pub const FANG: u8 = 34;
 }
 
 #[derive(Clone, Debug)]
@@ -805,7 +909,8 @@ impl Projectile {
             self.kind,
             shot::SUN_PILLAR | shot::GRAVITY_WELL | shot::LAVA_PILLAR | shot::RAIN | shot::RIFT
                 | shot::ICE | shot::THUNDER | shot::MIRROR | shot::METEOR
-                | shot::BLOT | shot::THORN | shot::DAWN
+                | shot::BLOT | shot::THORN | shot::DAWN | shot::RIPPLE | shot::FLOCK | shot::EMBER
+                | shot::BREATH | shot::BEAM | shot::FANG
         )
     }
 }

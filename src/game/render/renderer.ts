@@ -7,15 +7,16 @@
 import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { tr } from '../../i18n';
 import { auraOf } from '../sprites/awakening';
-import { FOOT, frameOf } from '../sprites/fightersArt';
+import { FOOT, frameOf, isGone } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
 import { FLOOR_H, FLOOR_W, SKY_W, STAGE_H, STAGE_W } from '../sprites/stageArt';
-import { FIGHTERS, LAST_PHASE, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView } from '../types';
-import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isLastPhase } from './awakening';
+import { FIGHTERS, formOf, INVERSE_FORM, LAST_PHASE, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView, type StageId } from '../types';
+import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isInverse, isLastPhase } from './awakening';
 import { aimed, drawAirTrail, drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky, drawFall } from './awakenedMoves';
 import { drawCutInCrest, drawUltra, drawUltraShot, drawUltraShotBack } from './ultraMoves';
+import { AMBIENCE } from './bosses';
 import { getFx, getPaints, getPortrait, getPose, getSheet, getStage, silhouette } from './assets';
-import { clipPoly, oval, picture, poly, rect, sprite, text, textW } from './draw';
+import { clipPoly, drawWarning, oval, picture, poly, rect, sprite, text, textW } from './draw';
 import { WORLD_W, type MatchScene } from './scene';
 
 const VIEW_H = 360;
@@ -51,6 +52,8 @@ function ambience(c: SkCanvas, id: string, t: number, vw: number, cam: number, f
     return (x < 0 ? x + width : x) - 20;
   };
   const w = vw + 40;
+  const own = AMBIENCE[id as StageId];
+  if (own) return own(c, t, vw, front, (i, speed) => drift(i, speed, w));
   switch (id) {
     case 'sky_pagoda':
     case 'root_village':
@@ -190,7 +193,8 @@ function drawStage(c: SkCanvas, m: MatchView, vw: number, up: number, down: numb
 
 function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): void {
   const f = m.fighters[i];
-  const sheet = getSheet(f.kind, scene.looks[i], f.power);
+  if (isGone(f)) return;
+  const sheet = getSheet(f.kind, scene.looks[i], formOf(f));
   if (!sheet) {
     // Still being painted: standing still will do
     const p = getPose(f.kind, scene.looks[i], 'idle0', 1);
@@ -207,9 +211,9 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
 
   // Vesper melts into the air halfway through her step
   const melting = f.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
-  const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'skill' && f.action !== 'dash' && f.action !== 'power' && m.frame % 4 < 2;
+  const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'skill' && !f.action.startsWith('feral') && f.action !== 'dash' && f.action !== 'power' && m.frame % 4 < 2;
   drawMoveBack(c, m, f);
-  const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], f.power) : [metaOf(f).accent, '#ffffff'];
+  const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], formOf(f)) : [metaOf(f).accent, '#ffffff'];
   drawAirTrail(c, f, glow, light);
   if (!melting) drawAura(c, sheet, name, f, scene.looks[i], x, m.frame);
   paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
@@ -223,13 +227,15 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
   };
   if (f.action === 'power' && f.actionFrame > 11) tint('#ffffff', f.power > 0 ? Math.max(0, 0.9 - (f.actionFrame - 20) * 0.09) : (f.actionFrame - 11) * 0.1);
   else if (f.flash > 0) tint('#ffffff', Math.min(0.9, f.flash * 0.16));
+  else if (f.venom > 0 && m.frame % 20 < 9) tint('#7dff5a', 0.34);
   else if (f.armor > 0) tint('#ffb52e', 0.3 + 0.2 * Math.sin(m.frame * 0.9));
   else if (f.action === 'parry' && f.actionFrame <= 10) tint('#8ff2ff', 0.42);
-  else if ((f.action === 'super' || f.action === 'ultra') && m.superFreeze > 0) tint('#fff6b8', 0.25 + 0.2 * Math.sin(m.frame * 0.8));
+  else if ((f.action === 'super' || f.action === 'ultra' || f.action === 'feral_super') && m.superFreeze > 0) tint('#fff6b8', 0.25 + 0.2 * Math.sin(m.frame * 0.8));
   else if (melting) tint(metaOf(f).accent, 0.6);
 }
 
 function drawShadow(c: SkCanvas, f: FighterView): void {
+  if (isGone(f)) return;
   const k = clamp(1 - (GROUND_Y - f.y) / 240, 0.35, 1);
   const wide = f.down ? 44 : 30;
   oval(c, f.x, GROUND_Y + 1, wide * k, 6 * k, '#08081a', 0.42 * k);
@@ -237,27 +243,15 @@ function drawShadow(c: SkCanvas, f: FighterView): void {
 
 function drawGhosts(c: SkCanvas, scene: MatchScene): void {
   for (const g of scene.ghosts) {
-    const sheet = getSheet(g.frameOf.kind, scene.looks[g.who]);
+    const sheet = getSheet(g.frameOf.kind, scene.looks[g.who], isInverse(g.frameOf) ? INVERSE_FORM : 0);
     if (!sheet) continue;
-    const p = silhouette(isAwake(g.frameOf) ? auraOf(g.frameOf.kind, scene.looks[g.who], g.frameOf.power)[0] : metaOf(g.frameOf).accent);
+    const p = silhouette(isAwake(g.frameOf) ? auraOf(g.frameOf.kind, scene.looks[g.who], formOf(g.frameOf))[0] : metaOf(g.frameOf).accent);
     p.setAlphaf(0.42 * (1 - g.age / 12));
     sprite(c, sheet, frameOf(g.frameOf, g.clock), g.frameOf.x, g.frameOf.y, PX, g.frameOf.facing < 0, p);
   }
 }
 
 // ----------------------------------------------------------------- effects
-
-/** Marks the ground where a pillar is about to rise. */
-function drawWarning(c: SkCanvas, p: ProjectileView, color: string, t: number): void {
-  const k = clamp(p.age / Math.max(1, p.delay), 0, 1);
-  const w = (p.w / 2 + 6) * (1.5 - k * 0.5);
-  oval(c, p.x, GROUND_Y + 1, w, 6, color, 0.25 + 0.35 * k);
-  oval(c, p.x, GROUND_Y + 1, w * k, 4, '#ffffff', 0.65);
-  for (let i = 0; i < 4; i++) {
-    const y = ((t * 3 + i * 19) % 64) * k;
-    rect(c, p.x + (i - 1.5) * (p.w / 4), GROUND_Y - y - 8, 2, 8, color, 0.7 * (1 - y / 70));
-  }
-}
 
 function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   const t = m.frame;
@@ -355,8 +349,8 @@ function drawSpark(c: SkCanvas, m: MatchView, s: SparkView, looks: MatchScene['l
   const [a, b] = m.fighters;
   const near = Math.abs(a.x - s.x) < Math.abs(b.x - s.x) ? a : b;
   // The rings of an awakened Super are of its own color, and let the blows be seen
-  const by = kind === 'super' ? m.fighters.findIndex((f) => isAwake(f) && (f.action === 'super' || f.action === 'ultra')) : -1;
-  const paint = by < 0 ? getPaints().sprite : silhouette(auraOf(m.fighters[by].kind, looks[by], m.fighters[by].power)[1]);
+  const by = kind === 'super' ? m.fighters.findIndex((f) => isAwake(f) && (f.action === 'super' || f.action === 'ultra' || f.action === 'feral_super')) : -1;
+  const paint = by < 0 ? getPaints().sprite : silhouette(auraOf(m.fighters[by].kind, looks[by], formOf(m.fighters[by]))[1]);
   paint.setAlphaf(by < 0 ? 1 : 0.6);
   sprite(c, getFx(), `${kind}${Math.min(n - 1, Math.floor(t * n))}`, s.x, kind === 'dust' ? GROUND_Y + 5 : s.y, PX, s.x < near.x, paint);
 }
@@ -386,7 +380,7 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
 
     rect(c, at(0, P) - 2, top - 2, P + 4, P + 4, '#0a0a18');
     rect(c, at(0, P) - 1, top - 1, P + 2, P + 2, meta.accent);
-    picture(c, getPortrait(f.kind, scene.looks[i], false, f.power), at(0, P) + shake, top, P, P, 1, i === 1);
+    picture(c, getPortrait(f.kind, scene.looks[i], false, formOf(f)), at(0, P) + shake, top, P, P, 1, i === 1);
     if (f.hp <= 0) rect(c, at(0, P), top, P, P, '#0a0a18', 0.55);
 
     // Life: full next to the timer, empties toward it
@@ -434,7 +428,7 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
     const share = last ? lasts : (f.spirit || 0) / 100;
     const ready = !last && share >= 1;
     const sf = mw * clamp(share, 0, 1);
-    const [flame, light] = auraOf(f.kind, scene.looks[i], last ? LAST_PHASE : f.power + 1);
+    const [flame, light] = auraOf(f.kind, scene.looks[i], isInverse(f) ? INVERSE_FORM : last ? LAST_PHASE : f.power + 1);
     rect(c, at(x - 2, mw + 4), sy - 1, mw + 4, 7, '#0a0a18');
     rect(c, at(x, mw), sy, mw, 4, '#232a4a');
     rect(c, at(x, sf), sy, sf, 4, (ready || (last && f.powerTimer < 120)) && m.frame % 12 < 6 ? '#ffffff' : flame);
@@ -443,7 +437,7 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
       // The others also show their time, on a line of its own
       const tf = mw * lasts;
       rect(c, at(x - 2, mw + 4), sy + 5, mw + 4, 4, '#0a0a18');
-      rect(c, at(x, tf), sy + 6, tf, 2, f.powerTimer < 120 && m.frame % 12 < 6 ? '#ffffff' : auraOf(f.kind, scene.looks[i], f.power)[0]);
+      rect(c, at(x, tf), sy + 6, tf, 2, f.powerTimer < 120 && m.frame % 12 < 6 ? '#ffffff' : auraOf(f.kind, scene.looks[i], formOf(f))[0]);
     }
     if (awake || ready) text(c, font, ready ? 'READY' : `LV ${f.power}`, at(x, 0) + s * (mw + 8), sy + (full ? 9 : 5), ready && m.frame % 12 < 6 ? '#ffffff' : light, 0.5, i);
 
@@ -493,7 +487,7 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   const f = m.fighters[i];
   const meta = metaOf(f);
   const awake = isAwake(f);
-  const [outer, inner] = awake ? auraOf(f.kind, scene.looks[i], f.power) : [meta.accent, '#ffffff'];
+  const [outer, inner] = awake ? auraOf(f.kind, scene.looks[i], formOf(f)) : [meta.accent, '#ffffff'];
   const t = scene.superAge;
   const inn = 1 - Math.pow(1 - clamp(t / 9, 0, 1), 3);
   const out = clamp((m.superFreeze - 1) / 5, 0, 1);
@@ -505,7 +499,7 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   clipPoly(c, band);
   rect(c, 0, 0, vw, 300, '#0d0a24');
   if (awake) rect(c, 0, 0, vw, 300, outer, 0.45);
-  if (f.action === 'ultra') drawCutInCrest(c, f, i === 0 ? 109 : vw - 109, y, t);
+  if (f.action === 'ultra' || f.action === 'feral_super') drawCutInCrest(c, f, i === 0 ? 109 : vw - 109, y, t);
   for (let k = 0; k < 16; k++) {
     const x = ((k * 137 + t * (34 + (k % 4) * 9)) % (vw + 260)) - 130;
     rect(c, i === 0 ? x : vw - x - 130, y - 62 + k * 8, 130, awake ? 5 : 3, k % 3 ? outer : inner, awake ? 0.9 : 0.6);
@@ -513,9 +507,9 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   const size = 150;
   const slide = (1 - inn) * 260 - t * 0.8;
   const px = i === 0 ? 34 - slide : vw - 34 - size + slide;
-  picture(c, getPortrait(m.fighters[i].kind, scene.looks[i], true, f.power), px, y - 84, size, size, 1, i === 1);
+  picture(c, getPortrait(m.fighters[i].kind, scene.looks[i], true, formOf(f)), px, y - 84, size, size, 1, i === 1);
   const ultra = f.action === 'ultra';
-  const label = tr(ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
+  const label = tr(f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
   const room = vw - size - (ultra ? 96 : 70);
   const scale = Math.min(1.5, room / textW(label, 1));
   const tx = i === 0 ? size + 48 + room / 2 : 22 + room / 2;
@@ -631,7 +625,9 @@ export function drawVersus(
   viewH: number,
   font: SkFont | null | undefined,
   t: number,
-  progress: number
+  progress: number,
+  /** The rival comes in its inverse form. */
+  wild = false
 ): void {
   const { s, vw, vh } = viewport(viewW, viewH);
   const [fa, fb, st] = [FIGHTERS[a], FIGHTERS[b], STAGES[stage]];
@@ -656,10 +652,10 @@ export function drawVersus(
     }
     const size = Math.min(vh * 0.72, mid * 0.86);
     const cx = i === 0 ? mid * 0.44 : vw - mid * 0.44;
-    picture(c, getPortrait(meta.id, i === 1 && a === b ? 1 : 0, true), cx - size / 2, vh * 0.5 - size * 0.56, size, size, 1, i === 1);
+    picture(c, getPortrait(meta.id, i === 1 && a === b ? 1 : 0, true, i === 1 && wild ? INVERSE_FORM : 0), cx - size / 2, vh * 0.5 - size * 0.56, size, size, 1, i === 1);
     rect(c, 0, vh - 84, vw, 84, '#0a0a18', 0.72);
     text(c, font, meta.name, cx, vh - 48, '#ffffff', 1.5, 0.5, meta.accent);
-    text(c, font, meta.title, cx, vh - 28, meta.accent, 0.5, 0.5);
+    text(c, font, i === 1 && wild ? meta.inverseName : meta.title, cx, vh - 28, meta.accent, 0.5, 0.5);
     c.restore();
   }
   const pop = t < 22 ? clamp((t - 10) / 6, 0, 1) * (1 + Math.max(0, 22 - t) * 0.08) : 1;

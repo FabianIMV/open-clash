@@ -93,6 +93,10 @@ impl MatchWorld {
             j.kint("power", f.power as i64);
             j.kint("powerTimer", f.power_timer as i64);
             j.kint("powerTotal", f.power_total() as i64);
+            j.kint("inverse", f.inverse as i64);
+            j.kint("turning", f.turning as i64);
+            j.kint("feral", crate::inverse::style_of(f.kind, f.action) as i64);
+            j.kint("venom", f.venom as i64);
             j.kstr("action", f.action.as_str());
             j.kint("actionFrame", f.action_frame as i64);
             j.kint("actionTotal", f.action_total as i64);

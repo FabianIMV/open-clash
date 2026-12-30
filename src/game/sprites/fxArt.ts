@@ -2,8 +2,12 @@
 // Projectiles, pillars, sparks and dust, painted pixel by pixel.
 // ============================================================================
 
+import { steps } from './art';
 import { AtlasBuilder, type AtlasData } from './atlas';
+import { BOSS_ART } from './bosses';
 import { hash2, hex, mix, PixelCanvas, type RGBA } from './pixels';
+
+export { steps } from './art';
 
 type Brush = (x: number, y: number) => RGBA | null;
 
@@ -22,12 +26,6 @@ export function paint(w: number, h: number, brush: Brush): PixelCanvas {
 const W = hex('#ffffff');
 const INK = hex('#15102a');
 const TAU = Math.PI * 2;
-
-/** Color by steps: `t` 0 is the core, 1 the edge. */
-export function steps(t: number, colors: RGBA[]): RGBA | null {
-  if (t < 0 || t >= 1) return null;
-  return colors[Math.floor(t * colors.length)];
-}
 
 export const FX_FRAMES: Record<string, number> = {
   pulse: 2,
@@ -61,6 +59,7 @@ export const FX_FRAMES: Record<string, number> = {
   dust: 5,
   super: 6,
   aura: 6,
+  ...Object.fromEntries(Object.values(BOSS_ART).flatMap((b) => Object.entries(b.shots).map(([name, art]) => [name, art.frames]))),
 };
 
 function star(size: number, n: number, points: number, colors: RGBA[], turn: number): PixelCanvas {
@@ -482,5 +481,13 @@ export function buildFxAtlas(): AtlasData {
       return v < top && Math.abs(x) < body - foot ? W : null;
     })
   );
+  for (const boss of Object.values(BOSS_ART)) {
+    for (const [name, art] of Object.entries(boss.shots)) {
+      for (let n = 0; n < art.frames; n++) {
+        const pc = paint(art.w, art.h, (x, y) => art.at(n, x, y));
+        ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
+      }
+    }
+  }
   return ab.build(512);
 }

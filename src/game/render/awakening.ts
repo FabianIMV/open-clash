@@ -7,9 +7,9 @@ import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { auraOf, PRISM } from '../sprites/awakening';
 import type { Look } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
-import { FIGHTERS, LAST_PHASE, POWER_BURST, ULTRA_PHASE, type FighterView, type MatchView } from '../types';
+import { FIGHTERS, formOf, INVERSE_FORM, LAST_PHASE, POWER_BURST, ULTRA_PHASE, type FighterView, type MatchView } from '../types';
 import { arc, tonesOf } from '../sprites/phaseTwo';
-import { getAwakenedFx, getFx, getPaints, silhouette, type AwakePhase, type Sheet } from './assets';
+import { getAwakenedFx, getFx, getPaints, silhouette, type Form, type Sheet } from './assets';
 import { oval, poly, rect, sprite, text, textW } from './draw';
 
 const GROUND_Y = 296;
@@ -22,13 +22,15 @@ export const isAwake = (f: FighterView) => f.power > 0;
 /** At phase 2 or above, those with the crest and the Ultra. */
 export const isPhaseTwo = (f: FighterView) => f.power >= ULTRA_PHASE;
 export const isLastPhase = (f: FighterView) => f.power >= LAST_PHASE;
-/** The sheet of effects that goes with a phase. */
-export const sheetPhase = (f: FighterView): AwakePhase => Math.max(1, Math.min(LAST_PHASE, f.power)) as AwakePhase;
+export const isInverse = (f: FighterView) => formOf(f) === INVERSE_FORM;
+/** The sheet of effects of the phase it is at. */
+export const sheetPhase = (f: FighterView): Form => Math.max(1, Math.min(LAST_PHASE, f.power)) as Form;
 export const isGathering = (f: FighterView) => f.action === 'power' && f.actionFrame < POWER_BURST;
 const sinceBurst = (f: FighterView) => (isAwake(f) && !isGathering(f) ? f.powerTotal - f.powerTimer : 999);
 
 function colors(f: FighterView, look: Look, t: number): [string, string] {
-  if (f.kind !== 'rumbo') return auraOf(f.kind, look, f.power);
+  if (isGathering(f) && f.turning) return auraOf(f.kind, look, INVERSE_FORM);
+  if (f.kind !== 'rumbo' || f.inverse) return auraOf(f.kind, look, formOf(f));
   const n = Math.floor(t / 7);
   return [PRISM[n % PRISM.length], PRISM[(n + 2) % PRISM.length]];
 }
@@ -96,12 +98,12 @@ export function drawAura(c: SkCanvas, sheet: Sheet, name: string, f: FighterView
 
 /** The crest floats behind the chest. */
 function drawCrest(c: SkCanvas, f: FighterView, x: number, t: number, alpha: number, grow: number): void {
-  const sheet = getAwakenedFx(f.kind, sheetPhase(f));
+  const sheet = getAwakenedFx(f.kind, isInverse(f) ? INVERSE_FORM : sheetPhase(f));
   if (!sheet || alpha <= 0) return;
   const { sprite: paint } = getPaints();
   paint.setAlphaf(0.92 * alpha);
   const lift = f.low ? 40 : 62;
-  const beat = f.kind === 'vesper' || f.kind === 'cora' ? 7 : 5;
+  const beat = isInverse(f) || f.kind === 'vesper' || f.kind === 'cora' ? 7 : 5;
   sprite(c, sheet, `crest${Math.floor(t / beat) % 4}`, x - f.facing * 5, f.y - lift + Math.sin(t * 0.09) * 2, PX * 0.86 * grow, f.facing < 0, paint);
   paint.setAlphaf(1);
 }
@@ -109,7 +111,8 @@ function drawCrest(c: SkCanvas, f: FighterView, x: number, t: number, alpha: num
 /** Phase 3: splinters of light that turn around, and a pillar that never goes out. */
 function drawCrown(c: SkCanvas, f: FighterView, x: number, t: number, alpha: number): void {
   if (alpha <= 0) return;
-  const tones = f.kind === 'rumbo' ? PRISM : tonesOf(f.kind, LAST_PHASE);
+  const prism = f.kind === 'rumbo' && !isInverse(f);
+  const tones = prism ? PRISM : tonesOf(f.kind, isInverse(f) ? INVERSE_FORM : LAST_PHASE);
   const y = f.y - (f.low ? 40 : 60);
   const wide = 30 + Math.sin(t * 0.11) * 4;
   for (const [k, a] of [[1, 0.1], [0.55, 0.14], [0.2, 0.2]]) rect(c, x - wide * k, -300, wide * k * 2, GROUND_Y + 302, tones[k > 0.6 ? 2 : 1], a * alpha);
@@ -119,7 +122,7 @@ function drawCrown(c: SkCanvas, f: FighterView, x: number, t: number, alpha: num
     const [ca, sa] = [Math.cos(a), Math.sin(a)];
     const long = i % 2 ? 9 : 14;
     const at = (d: number, w: number) => [x + ca * d - sa * w, y + sa * d + ca * w];
-    poly(c, [...at(r - long, 0), ...at(r, 3.4), ...at(r + long, 0), ...at(r, -3.4)], i % 3 ? tones[f.kind === 'rumbo' ? i % 6 : 2] : '#ffffff', 0.9 * alpha);
+    poly(c, [...at(r - long, 0), ...at(r, 3.4), ...at(r + long, 0), ...at(r, -3.4)], i % 3 ? tones[prism ? i % 6 : 2] : '#ffffff', 0.9 * alpha);
   }
 }
 
@@ -151,7 +154,7 @@ export function drawAuraSparks(c: SkCanvas, f: FighterView, look: Look, t: numbe
   }
   if (isPhaseTwo(f) && !f.down) drawArcs(c, f, inner, t, on);
   // High Tide: a crest of water goes on where the lance ends
-  const up = f.kind === 'cora' ? CORA_BLOWS[f.action] : undefined;
+  const up = f.kind === 'cora' && !isInverse(f) ? CORA_BLOWS[f.action] : undefined;
   if (up !== undefined && f.actionFrame >= 5 && f.actionFrame <= 14) {
     const p = silhouette(inner);
     p.setAlphaf(0.9 - (f.actionFrame - 5) * 0.06);
@@ -201,7 +204,7 @@ export function drawFormName(c: SkCanvas, font: SkFont | null | undefined, f: Fi
   const meta = FIGHTERS.find((x) => x.id === f.kind) ?? FIGHTERS[0];
   const [outer] = colors(f, look, t);
   const size = 0.8 * (age < 8 ? 1 + (8 - age) * 0.1 : 1);
-  const name = isLastPhase(f) ? meta.phaseThreeName : isPhaseTwo(f) ? meta.phaseTwoName : meta.powerName;
+  const name = isInverse(f) ? meta.inverseName : isLastPhase(f) ? meta.phaseThreeName : isPhaseTwo(f) ? meta.phaseTwoName : meta.powerName;
   const half = textW(name, size) / 2 + 6;
   const x = Math.max(left + half, Math.min(right - half, f.x));
   text(c, font, name, x, Math.max(96, f.y - 122), '#ffffff', size, 0.5, outer, Math.min(1, (TITLE_FRAMES - age) / 14));

@@ -1,3 +1,4 @@
+use crate::inverse::{feral_super, ferals, perk_of, Feral, FeralSuper, Perk};
 use crate::moves::{hit_at, last_active, total, Level};
 use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
 use crate::types::*;
@@ -701,12 +702,13 @@ fn the_ultra_is_only_for_phase_two_and_it_reaches_everywhere() {
 /// No awakened fighter can lock a rival that wants to block, mashing anything.
 #[test]
 fn an_awakened_fighter_has_no_endless_combo() {
-    for f in ALL {
+    for (f, inverse) in ALL.into_iter().flat_map(|f| [(f, false), (f, true)]) {
         for (n, input) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_RIGHT | IN_SPECIAL].into_iter().enumerate() {
             for (gap, power) in [(50.0, 1), (120.0, 1), (220.0, 1), (50.0, 2), (120.0, 2), (220.0, 2), (50.0, 3), (120.0, 3), (220.0, 3)] {
                 for beat in [2, 5, 9, 14] {
                     let mut w = awakened(f, FighterKind::Bram, gap);
                     w.fighters[0].power = power;
+                    w.fighters[0].inverse = inverse;
                     let mut worst = 0;
                     for k in 0..LEVELS[0].frames as u32 {
                         let hold = input & !IN_BUTTONS;
@@ -716,7 +718,7 @@ fn an_awakened_fighter_has_no_endless_combo() {
                             break;
                         }
                     }
-                    assert!(worst <= 8, "{f:?} move {n} gap {gap} beat {beat}: {worst} hits");
+                    assert!(worst <= 8, "{f:?} inverse {inverse} move {n} gap {gap} beat {beat}: {worst} hits");
                 }
             }
         }
@@ -733,7 +735,7 @@ fn the_cpu_awakens_too() {
             used += w.fighters.iter().filter(|f| f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 9).count();
         }
     }
-    assert!((15..=100).contains(&used), "{used} awakenings in {} matches", ALL.len());
+    assert!((15..=ALL.len() * 7).contains(&used), "{used} awakenings in {} matches", ALL.len());
 }
 
 /// `cargo test --release balance -- --ignored --nocapture`: every pair of
@@ -972,4 +974,257 @@ fn everybody_has_an_air_power() {
         w.step(Some(0), Some(IN_RIGHT));
     }
     assert!(!w.fighters[0].can_act());
+}
+
+// ------------------------------------------------------------ inverse forms
+
+fn inverted(p1: FighterKind, p2: FighterKind, gap: f32) -> MatchWorld {
+    let mut w = awakened(p1, p2, gap);
+    w.fighters[0].inverse = true;
+    w
+}
+
+/// From how far each move is meant to be used.
+fn feral_gap(m: Feral) -> f32 {
+    match m {
+        Feral::Pounce | Feral::Inhale | Feral::Swarm(_) => 190.0,
+        Feral::Charge => 130.0,
+        Feral::Burrow => 240.0,
+        Feral::Lash(_) => 120.0,
+        Feral::Rend(_) | Feral::Roar | Feral::Breath => 70.0,
+    }
+}
+
+#[test]
+fn the_same_gauge_goes_either_way() {
+    for f in ALL {
+        let mut w = close(f, FighterKind::Bram, 200.0);
+        w.fighters[0].spirit = SPIRIT_MAX;
+        tap(&mut w, IN_INVERT, 0, 60);
+        assert_eq!((w.fighters[0].power, w.fighters[0].inverse), (1, true), "{f:?}");
+        assert!(w.fighters[0].spirit < SPIRIT_MAX);
+        // At the next full gauge, any button goes up, on its own side
+        for (button, inverse) in [(IN_POWER, false), (IN_INVERT, true)] {
+            let mut w = w.clone();
+            w.fighters[0].spirit = SPIRIT_MAX;
+            tap(&mut w, button, 0, 60);
+            assert_eq!((w.fighters[0].power, w.fighters[0].inverse), (2, inverse), "{f:?}");
+            assert_eq!(w.fighters[0].meter, 100);
+        }
+        run(&mut w, LEVELS[0].frames as u32, 0, 0);
+        assert_eq!((w.fighters[0].power, w.fighters[0].inverse), (0, false), "{f:?} calms down");
+        // Without the gauge, nothing
+        w.fighters[0].spirit = SPIRIT_MAX - 1;
+        tap(&mut w, IN_INVERT, 0, 3);
+        assert_ne!(w.fighters[0].action, Action::Power);
+    }
+}
+
+#[test]
+fn every_inverse_move_lands_from_its_place_and_can_be_blocked() {
+    for f in ALL {
+        for (k, buttons) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL].into_iter().enumerate() {
+            let m = ferals(f)[k];
+            let action = [Action::Feral, Action::FeralSkill][k];
+            let dealt = |guard: u32| {
+                let mut w = inverted(f, FighterKind::Bram, feral_gap(m));
+                let hp = w.fighters[1].hp;
+                w.step(Some(buttons), Some(guard));
+                assert_eq!(w.fighters[0].action, action, "{f:?} {m:?}");
+                run(&mut w, 130, 0, guard);
+                assert!(w.fighters[0].can_act() && w.fighters[0].on_ground(), "{f:?} {m:?} ends");
+                hp - w.fighters[1].hp
+            };
+            let clean = dealt(0);
+            assert!((85..=222).contains(&clean), "{f:?} {m:?} takes {clean}");
+            // Where the guard is: away from the attacker, at the right height. Whoever
+            // comes out under the rival can come out on either side
+            let best = [IN_RIGHT, IN_LEFT, IN_RIGHT | IN_DOWN].into_iter().map(dealt).min().unwrap();
+            assert!(best < 80, "{f:?} {m:?} blocked takes {best}");
+        }
+    }
+}
+
+#[test]
+fn an_inverse_super_reaches_and_grows_with_the_phase() {
+    for f in ALL {
+        let gap = if feral_super(f) == FeralSuper::Beam { 200.0 } else { 260.0 };
+        let dealt = |power: u8, guard: u32| {
+            let mut w = inverted(f, FighterKind::Bram, gap);
+            w.fighters[0].power = power;
+            w.fighters[0].meter = 100;
+            let hp = w.fighters[1].hp;
+            // Down does not call an Ultra: there is none
+            w.step(Some(IN_DOWN | IN_SUPER), Some(guard));
+            assert_eq!(w.fighters[0].action, Action::FeralSuper, "{f:?}");
+            assert_eq!(w.fighters[0].meter, 0);
+            run(&mut w, 230, 0, guard);
+            hp - w.fighters[1].hp
+        };
+        let (one, two) = (dealt(1, 0), dealt(2, 0));
+        assert!((180..=365).contains(&one), "{f:?} {:?} takes {one}", feral_super(f));
+        assert!(two > one * 14 / 10 && two < 740, "{f:?} takes {two} at phase 2 and {one} at 1");
+        assert!(dealt(1, IN_RIGHT) < one / 2, "{f:?} blocked");
+    }
+}
+
+#[test]
+fn under_the_floor_nothing_touches_it() {
+    for f in ALL.into_iter().filter(|f| ferals(*f)[1] == Feral::Burrow) {
+        let mut w = inverted(f, FighterKind::Bram, 60.0);
+        run(&mut w, 11, IN_DOWN | IN_SPECIAL, 0);
+        let hp = w.fighters[0].hp;
+        run(&mut w, 1, 0, IN_HEAVY);
+        run(&mut w, 15, 0, 0);
+        assert_eq!(w.fighters[0].hp, hp, "{f:?}");
+    }
+}
+
+#[test]
+fn a_roar_breaks_the_shots_around() {
+    let mut w = inverted(FighterKind::Bram, FighterKind::Solis, 400.0);
+    w.step(Some(0), Some(IN_SPECIAL));
+    let hp = w.fighters[0].hp;
+    for _ in 0..120 {
+        let near = w.projectiles.iter().any(|p| p.x - w.fighters[0].x < 150.0);
+        w.step(Some(if near { IN_DOWN | IN_SPECIAL } else { 0 }), Some(0));
+    }
+    assert_eq!(w.fighters[0].hp, hp);
+}
+
+#[test]
+fn each_perk_does_its_thing() {
+    let with = |perk: Perk| ALL.into_iter().find(|f| perk_of(*f) == perk).unwrap();
+    let blow = |w: &mut MatchWorld| {
+        let hp = w.fighters[1].hp;
+        w.step(Some(IN_HEAVY), Some(0));
+        run(w, 26, 0, 0);
+        hp - w.fighters[1].hp
+    };
+    let mut w = inverted(with(Perk::Drain), FighterKind::Bram, 50.0);
+    w.fighters[0].hp = 500;
+    blow(&mut w);
+    assert!(w.fighters[0].hp > 505);
+
+    let mut w = inverted(with(Perk::Venom), FighterKind::Bram, 50.0);
+    blow(&mut w);
+    let (hp, venom) = (w.fighters[1].hp, w.fighters[1].venom);
+    run(&mut w, 400, 0, 0);
+    assert!(venom > 10 && w.fighters[1].venom == 0 && w.fighters[1].hp == hp - venom, "{hp} {venom} {}", w.fighters[1].hp);
+    // ...but it does not finish anybody
+    w.fighters[1].hp = 3;
+    w.fighters[1].venom = 50;
+    run(&mut w, 100, 0, 0);
+    assert_eq!(w.fighters[1].hp, 1);
+
+    let hurt = |mut w: MatchWorld| {
+        let hp = w.fighters[0].hp;
+        tap(&mut w, 0, IN_HEAVY, 20);
+        hp - w.fighters[0].hp
+    };
+    let f = with(Perk::Hide);
+    assert!(hurt(inverted(f, FighterKind::Bram, 50.0)) < hurt(close(f, FighterKind::Bram, 50.0)));
+
+    let mut w = inverted(with(Perk::Fury), FighterKind::Bram, 50.0);
+    let calm = blow(&mut w);
+    let mut w = inverted(with(Perk::Fury), FighterKind::Bram, 50.0);
+    w.fighters[0].hp = 200;
+    assert!(blow(&mut w) > calm);
+
+    let f = with(Perk::Thick);
+    let mut w = inverted(f, FighterKind::Kairo, 50.0);
+    w.step(Some(IN_HEAVY), Some(0));
+    assert_eq!(w.fighters[0].armor, 1);
+}
+
+#[test]
+fn the_new_bosses_do_what_their_awakening_says() {
+    let dash = |awake: bool| {
+        let mut w = close(FighterKind::Reves, FighterKind::Bram, 400.0);
+        w.fighters[0].power = awake as u8;
+        w.fighters[0].power_timer = 700;
+        let x = w.fighters[0].x;
+        run(&mut w, 1, IN_RIGHT | IN_DASH, 0);
+        run(&mut w, 16, 0, 0);
+        w.fighters[0].x - x
+    };
+    assert!(dash(true) > dash(false) * 1.7, "{} {}", dash(true), dash(false));
+
+    let mut w = awakened(FighterKind::Ascua, FighterKind::Kairo, 50.0);
+    let hp = w.fighters[1].hp;
+    run(&mut w, 1, 0, IN_LIGHT);
+    run(&mut w, 12, 0, 0);
+    assert!(w.fighters[1].hp < hp && w.fighters[0].hp < w.fighters[0].max_hp);
+
+    let mut lost = 0;
+    let mut w = awakened(FighterKind::Bruma, FighterKind::Solis, 260.0);
+    for _ in 0..20 {
+        w.fighters[0].power_timer = 700;
+        w.fighters[0].hp = w.fighters[0].max_hp;
+        run(&mut w, 1, 0, IN_SPECIAL);
+        run(&mut w, 130, 0, 0);
+        w.fighters[0].x = 400.0;
+        w.fighters[1].x = 660.0;
+        lost += (w.fighters[0].hp == w.fighters[0].max_hp) as u32;
+    }
+    assert!((4..=16).contains(&lost), "{lost} of 20 shots got lost in the fog");
+}
+
+#[test]
+fn a_beam_works_with_the_back_of_the_rival_to_the_wall() {
+    for f in ALL.into_iter().filter(|f| feral_super(*f) == FeralSuper::Beam) {
+        let mut w = inverted(f, FighterKind::Bram, 90.0);
+        w.fighters[1].x = ARENA_RIGHT;
+        w.fighters[0].x = ARENA_RIGHT - 90.0;
+        w.fighters[0].meter = 100;
+        let hp = w.fighters[1].hp;
+        run(&mut w, 1, IN_SUPER, 0);
+        run(&mut w, 200, 0, 0);
+        assert!(hp - w.fighters[1].hp > 180, "{f:?}");
+    }
+}
+
+#[test]
+fn a_wild_rival_never_comes_back_and_the_hero_can_answer() {
+    let mut w = MatchWorld::with_options(FighterKind::Kairo, FighterKind::Zarek, StageKind::MoonlitSavanna, GameMode::Arcade, 1, 4, 3);
+    w.make_wild();
+    let mut rounds = 0;
+    while w.phase != MatchPhase::MatchEnd {
+        if w.round != rounds {
+            rounds = w.round;
+            assert!(w.fighters[0].power_ready());
+        }
+        w.step(Some(0), None);
+        assert!(w.fighters[1].inverse && w.fighters[1].power > 0);
+    }
+    assert_eq!(w.winner, 1);
+}
+
+/// `cargo test --release sides -- --ignored --nocapture`: the same fighter on both
+/// sides, one that only goes inverse against one that only awakens.
+#[test]
+#[ignore]
+fn sides() {
+    let (mut all, mut n) = (0, 0);
+    for f in ALL {
+        let (mut won, mut tries) = (0, 0);
+        for seed in 0..240u32 {
+            let rival = ALL[(seed as usize) % ALL.len()];
+            let me = (seed % 2) as usize;
+            let (a, b) = if me == 0 { (f, rival) } else { (rival, f) };
+            let mut w = MatchWorld::with_options(a, b, StageKind::SkyPagoda, GameMode::Versus, 1, 4, seed * 7 + 1);
+            while w.phase != MatchPhase::MatchEnd {
+                w.step(None, None);
+                for i in 0..2 {
+                    w.fighters[i].turning = i == me;
+                }
+            }
+            won += (w.winner as usize == me) as u32;
+            tries += 1;
+        }
+        println!("{:8} inverse wins {}%", f.id_str(), won * 100 / tries);
+        all += won;
+        n += tries;
+    }
+    println!("all {}%", all * 100 / n);
 }

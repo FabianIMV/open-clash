@@ -23,7 +23,7 @@ import { buildFxAtlas } from '../sprites/fxArt';
 import { AwakenedFxJob, RecolorJob } from '../sprites/phaseTwo';
 import { paintStage } from '../sprites/stageArt';
 import type { PixelCanvas } from '../sprites/pixels';
-import type { FighterId, StageId } from '../types';
+import { INVERSE_FORM, type FighterId, type StageId } from '../types';
 
 export interface SpriteFrame {
   src: SkRect;
@@ -96,28 +96,32 @@ class Recent<T> {
   }
 }
 
-const PHASES = [1, 2, 3] as const;
-export type AwakePhase = (typeof PHASES)[number];
+/** The phases of the awakening, and the inverse form. */
+const FORMS = [1, 2, 3, INVERSE_FORM] as const;
+export type Form = (typeof FORMS)[number];
 
-/** A fighter in its own colors, and in those of every phase as they are ready. */
+/** A fighter in its own colors, and in every form as they are ready. */
 interface Cast {
   base: Sheet;
-  forms: Partial<Record<AwakePhase, Sheet>>;
+  forms: Partial<Record<Form, Sheet>>;
 }
 
 const casts = new Recent<Cast>(4);
 const stages = new Recent<StageImages>(3);
 const pictures = new Recent<Picture2D>(44);
 const jobs = new Map<string, FighterSheetJob>();
-/** The last part of the key is the phase. */
+/** The last part of the key is the form. */
 const awakenJobs = new Map<string, AwakenJob | TransformJob>();
-const awakenedFx = new Recent<Partial<Record<AwakePhase, Sheet>>>(4);
+const awakenedFx = new Recent<Partial<Record<Form, Sheet>>>(4);
 const awakenedFxJobs = new Map<string, AwakenedFxJob | RecolorJob>();
 let fx: Sheet | null = null;
 
-/** Shares of the work: painting, then swapping colors. The rest, its awakened effects. */
-const PAINTING = 0.82;
-const SWAPPING = 0.06;
+/** Shares of the work: its usual sheet, then every form. The rest, its awakened effects. */
+const PAINTING = 0.4;
+const SWAPPING = 0.42;
+
+/** The inverse form is painted from nothing: it takes most of that time. */
+const SHARE: Record<Form, number> = { 1: 0.05, 2: 0.05, 3: 0.05, [INVERSE_FORM]: 0.85 };
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -141,7 +145,7 @@ export function getStage(id: StageId): StageImages {
 /** The sheet of a fighter, or null while it is still being painted. */
 export function getSheet(id: FighterId, look: Look, phase = 0): Sheet | null {
   const cast = casts.get(keyOf(id, look));
-  return cast ? (phase ? cast.forms[phase as AwakePhase] : undefined) ?? cast.base : null;
+  return cast ? (phase ? cast.forms[phase as Form] : undefined) ?? cast.base : null;
 }
 
 /**
@@ -158,9 +162,9 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     if (ready) {
       // Painted: now its awakened colors
       done += PAINTING;
-      const swaps = sum(PHASES.map((phase) => prepareSwap(ready, id, look, phase, end))) / PHASES.length;
+      const swaps = sum(FORMS.map((form) => prepareSwap(ready, id, look, form, end) * SHARE[form]));
       done += SWAPPING * swaps;
-      if (swaps > 1 - 1e-6) done += ((1 - PAINTING - SWAPPING) * sum(PHASES.map((phase) => prepareFx(id, phase, end)))) / PHASES.length;
+      if (swaps > 1 - 1e-6) done += ((1 - PAINTING - SWAPPING) * sum(FORMS.map((phase) => prepareFx(id, phase, end)))) / FORMS.length;
       continue;
     }
     if (Date.now() >= end) {
@@ -177,7 +181,7 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
       casts.set(key, { base: toSheet(data), forms: {} });
       jobs.delete(key);
       // The third form of who changes of body comes out of the second one
-      for (const phase of PHASES) if (phase < 3 || !TRANSFORMS.includes(id)) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
+      for (const phase of FORMS) if (phase !== 3 || !TRANSFORMS.includes(id)) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
       done += PAINTING;
     } else {
       done += job.progress * PAINTING;
@@ -193,11 +197,11 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
 }
 
 /** Effects of an awakened fighter, or null while they are being painted. */
-export function getAwakenedFx(id: FighterId, phase: AwakePhase): Sheet | null {
+export function getAwakenedFx(id: FighterId, phase: Form): Sheet | null {
   return awakenedFx.get(id)?.[phase] ?? null;
 }
 
-function prepareSwap(cast: Cast, id: FighterId, look: Look, phase: AwakePhase, end: number): number {
+function prepareSwap(cast: Cast, id: FighterId, look: Look, phase: Form, end: number): number {
   if (cast.forms[phase]) return 1;
   const key = `${keyOf(id, look)}${phase}`;
   const job = awakenJobs.get(key);
@@ -209,7 +213,7 @@ function prepareSwap(cast: Cast, id: FighterId, look: Look, phase: AwakePhase, e
   return 1;
 }
 
-function prepareFx(id: FighterId, phase: AwakePhase, end: number): number {
+function prepareFx(id: FighterId, phase: Form, end: number): number {
   let own = awakenedFx.get(id);
   if (!own) awakenedFx.set(id, (own = {}));
   if (own[phase]) return 1;
@@ -229,22 +233,22 @@ function prepareFx(id: FighterId, phase: AwakePhase, end: number): number {
 }
 
 /** Face of a fighter; `bust` leaves out the background. */
-export function getPortrait(id: FighterId, look: Look, bust = false, phase = 0): Picture2D {
-  const key = `portrait_${id}${look}${bust}${phase}`;
+export function getPortrait(id: FighterId, look: Look, bust = false, form = 0): Picture2D {
+  const key = `portrait_${id}${look}${bust}${form}`;
   let p = pictures.get(key);
   if (!p) {
-    p = toPicture(paintPortrait(id, look, bust, phase));
+    p = toPicture(paintPortrait(id, look, bust, form));
     pictures.set(key, p);
   }
   return p;
 }
 
 /** One pose at `zoom` times the size, for menus. */
-export function getPose(id: FighterId, look: Look, frame: string, zoom: number): Picture2D {
-  const key = `${id}${look}_${frame}_${zoom}`;
+export function getPose(id: FighterId, look: Look, frame: string, zoom: number, form = 0): Picture2D {
+  const key = `${id}${look}_${frame}_${zoom}_${form}`;
   let p = pictures.get(key);
   if (!p) {
-    p = toPicture(paintPose(id, look, frame, zoom));
+    p = toPicture(paintPose(id, look, frame, zoom, form));
     pictures.set(key, p);
   }
   return p;

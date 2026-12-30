@@ -6,8 +6,11 @@
 // phase 3 is the last form: the Super bar fills by itself while it lasts. A
 // phase 4 would be another row.
 // What only one fighter does while awakened is asked with `awakened_as`.
+// The same gauge can go the other way at any phase: the inverse form, with the
+// numbers of the phase it reaches but a body and moves of its own (`inverse.rs`).
 // ============================================================================
 
+use crate::inverse::{perk_of, Perk};
 use crate::types::*;
 use crate::ultra::ULTRA_POWER;
 
@@ -51,21 +54,51 @@ const ALBA_DAYLIGHT: u16 = 8;
 /// Bram, awakened: half of a heavy blow burns through a block.
 const BRAM_BURN: i32 = 2;
 
+/// Every inverse form, since it gives up the Ultra: percent it hits, and that gets to it.
+const BEAST: i32 = 108;
+const PELT: i32 = 88;
+// The perks of the inverse forms.
+const DRAIN: i32 = 12;
+const HIDE: i32 = 94;
+const HUNT: f32 = 1.16;
+const BURN: i32 = 3;
+const REGEN: u16 = 10;
+const RAGE: i32 = 14;
+/// Percent of a blow that a poisoned wound takes afterwards.
+const VENOM: i32 = 16;
+const MAX_VENOM: i32 = 70;
+/// Below this percent of its health, it hits this percent.
+const FURY_HP: i32 = 45;
+const FURY: i32 = 118;
+
 impl Fighter {
     fn level(&self) -> Option<&'static PowerLevel> {
         LEVELS.get((self.power as usize).checked_sub(1)?)
     }
 
     pub fn awakened_as(&self, kind: FighterKind) -> bool {
-        self.power > 0 && self.kind == kind
+        self.power > 0 && !self.inverse && self.kind == kind
+    }
+
+    /// What its inverse form does, while it lasts.
+    pub fn has_perk(&self, perk: Perk) -> bool {
+        self.power > 0 && self.inverse && perk_of(self.kind) == perk
     }
 
     pub fn power_dmg(&self, dmg: i32) -> i32 {
-        dmg * self.level().map_or(100, |l| l.damage) / 100
+        let fury = if self.has_perk(Perk::Fury) && self.hp * 100 < self.max_hp * FURY_HP { FURY } else { 100 };
+        let beast = if self.power > 0 && self.inverse { BEAST } else { 100 };
+        dmg * self.level().map_or(100, |l| l.damage) / 100 * fury / 100 * beast / 100
     }
 
     pub fn power_speed(&self) -> f32 {
-        let hunt = if self.awakened_as(FighterKind::Zarek) { ZAREK_HUNT } else { 1.0 };
+        let hunt = if self.awakened_as(FighterKind::Zarek) {
+            ZAREK_HUNT
+        } else if self.has_perk(Perk::Hunt) {
+            HUNT
+        } else {
+            1.0
+        };
         self.level().map_or(1.0, |l| l.speed) * hunt
     }
 
@@ -76,8 +109,11 @@ impl Fighter {
 
     /// What is left of a blow once it goes through whoever takes it.
     pub fn power_guard(&self, dmg: i32) -> i32 {
+        let dmg = if self.power > 0 && self.inverse { dmg * PELT / 100 } else { dmg };
         if self.awakened_as(FighterKind::Boldo) {
             dmg * BOLDO_BARK / 100
+        } else if self.has_perk(Perk::Hide) {
+            dmg * HIDE / 100
         } else {
             dmg
         }
@@ -87,6 +123,8 @@ impl Fighter {
     pub fn chip_of(&self) -> i32 {
         if self.awakened_as(FighterKind::Bram) {
             BRAM_BURN
+        } else if self.has_perk(Perk::Burn) {
+            BURN
         } else {
             9
         }
@@ -98,6 +136,15 @@ impl Fighter {
             let delta = delta * HOTTER[self.power as usize];
             self.spirit = (self.spirit + delta).clamp(0, SPIRIT_MAX);
         }
+    }
+
+    /// The inverse form, from its first phase and with all its time.
+    pub fn go_wild(&mut self) {
+        self.wild = true;
+        self.inverse = true;
+        self.turning = true;
+        self.power = 1;
+        self.power_timer = self.power_total();
     }
 
     pub fn power_ready(&self) -> bool {
@@ -114,13 +161,25 @@ impl MatchWorld {
         if atk.awakened_as(FighterKind::Umbra) && atk.hp > 0 {
             atk.hp = (atk.hp + dmg * UMBRA_DRAIN / 100).min(atk.max_hp);
         }
+        if atk.has_perk(Perk::Drain) && atk.hp > 0 {
+            atk.hp = (atk.hp + dmg * DRAIN / 100).min(atk.max_hp);
+        }
+        if atk.has_perk(Perk::Rage) {
+            atk.add_meter(RAGE);
+        }
+        if atk.has_perk(Perk::Venom) {
+            let def = &mut self.fighters[def_idx];
+            def.venom = (def.venom + dmg * VENOM / 100).min(MAX_VENOM);
+        }
     }
 
     pub(crate) fn start_power(&mut self, idx: usize) -> bool {
         let f = &mut self.fighters[idx];
-        if f.buf[B_POWER] == 0 || !f.power_ready() || !f.on_ground() {
+        if (f.buf[B_POWER] == 0 && f.buf[B_INVERT] == 0) || !f.power_ready() || !f.on_ground() {
             return false;
         }
+        // The last one pressed says which way it goes; the wild ones have no choice
+        f.turning = f.wild || f.buf[B_INVERT] > f.buf[B_POWER];
         f.buf = [0; BUTTONS];
         f.set_action(Action::Power, POWER_FRAMES);
         f.vx = 0.0;
@@ -135,6 +194,7 @@ impl MatchWorld {
         }
         let f = &mut self.fighters[idx];
         f.power += 1;
+        f.inverse = f.turning;
         f.spirit = 0;
         f.power_timer = f.power_total();
         if f.power >= ULTRA_POWER {
@@ -163,6 +223,11 @@ impl MatchWorld {
     /// Runs on live frames only: freezes and round changes do not spend it.
     pub(crate) fn tick_power(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
+        if f.venom > 0 && self.frame % 5 == 0 && f.hp > 1 {
+            // A poisoned wound never knocks out
+            f.hp -= 1;
+            f.venom -= 1;
+        }
         if f.power == 0 {
             return;
         }
@@ -170,11 +235,15 @@ impl MatchWorld {
         if f.power == MAX_POWER && f.power_timer % LAST_FORM_METER == 0 {
             f.add_meter(1);
         }
-        if f.kind == FighterKind::Alba && f.hp > 0 && f.power_timer % ALBA_DAYLIGHT == 0 {
+        let heals = if f.has_perk(Perk::Regen) { REGEN } else { ALBA_DAYLIGHT };
+        if (f.awakened_as(FighterKind::Alba) || f.has_perk(Perk::Regen)) && f.hp > 0 && f.power_timer % heals == 0 {
             f.hp = (f.hp + 1).min(f.max_hp);
         }
-        if f.power_timer == 0 {
+        if f.power_timer == 0 && f.wild {
+            f.go_wild();
+        } else if f.power_timer == 0 {
             f.power = 0;
+            f.inverse = false;
             self.emit("power_down");
         }
     }

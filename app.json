@@ -3,7 +3,7 @@
     "name": "Open Clash",
     "slug": "open-clash",
     "owner": "fabianimv",
-    "version": "4.0.1",
+    "version": "5.0.0",
     "runtimeVersion": {
       "policy": "sdkVersion"
     },

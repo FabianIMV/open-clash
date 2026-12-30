@@ -4,10 +4,13 @@
 // `moves.rs` and the CPU in `ai.rs`.
 // ============================================================================
 
+use crate::inverse::{burrowed, Perk, INVERSE_REACH};
 use crate::moves::{hit_at, total, Hit, Level};
 use crate::power::{CORA_REACH, SPIRIT_MAX};
 use crate::types::*;
 
+/// Ascua, awakened: part of each blow that burns whoever gives it, as a divisor.
+const BOILING_BLOOD: i32 = 7;
 const THROW_REACH: f32 = 66.0;
 /// Frame a throw grabs, last frame it can be escaped, and frame it lets go.
 const THROW_GRAB: u16 = 4;
@@ -100,11 +103,19 @@ impl MatchWorld {
         self.boss_up();
     }
 
+    /// The second fighter spends the match in its inverse form. The hero has the
+    /// gauge full, to answer in kind.
+    pub fn make_wild(&mut self) {
+        self.fighters[1].go_wild();
+        self.boss_up();
+    }
+
     fn boss_up(&mut self) {
         if self.boss {
-            for (f, least) in self.fighters.iter_mut().zip([SPIRIT_MAX, BOSS_SPIRIT]) {
-                f.spirit = f.spirit.max(least);
-            }
+            self.fighters[1].spirit = self.fighters[1].spirit.max(BOSS_SPIRIT);
+        }
+        if self.boss || self.fighters[1].wild {
+            self.fighters[0].spirit = SPIRIT_MAX;
         }
     }
 
@@ -139,6 +150,7 @@ impl MatchWorld {
             let old = &self.fighters[i];
             let (kind, wins, meter, input) = (old.kind, old.wins, old.meter, old.prev_input);
             let (spirit, power, power_timer) = (old.spirit, old.power, old.power_timer);
+            let (inverse, wild) = (old.inverse, old.wild);
             let mut f = if i == 0 {
                 Fighter::new(kind, START_P1, 1)
             } else {
@@ -149,6 +161,9 @@ impl MatchWorld {
             f.spirit = spirit;
             f.power = power;
             f.power_timer = power_timer;
+            f.inverse = inverse;
+            f.turning = inverse;
+            f.wild = wild;
             f.prev_input = input;
             self.fighters[i] = f;
             self.brains[i] = Brain { wait: 14, ..Brain::default() };
@@ -403,6 +418,7 @@ impl MatchWorld {
             (B_DASH, IN_DASH),
             (B_SUPER, IN_SUPER),
             (B_POWER, IN_POWER),
+            (B_INVERT, IN_INVERT),
             (B_UP, IN_UP),
         ] {
             if pressed & bit != 0 {
@@ -495,6 +511,9 @@ impl MatchWorld {
             | Action::Super
             | Action::Ultra
             | Action::AirPower
+            | Action::Feral
+            | Action::FeralSkill
+            | Action::FeralSuper
             | Action::Throw
             | Action::Power => {
                 self.advance_move(idx, input);
@@ -528,7 +547,12 @@ impl MatchWorld {
                 self.start_super(idx, input);
                 return true;
             }
-            if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
+            if f.inverse {
+                if self.feral_ready(idx, down) {
+                    self.start_feral(idx, down);
+                    return true;
+                }
+            } else if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
                 if down {
                     if self.skill_ready(idx) {
                         self.start_skill(idx);
@@ -576,7 +600,7 @@ impl MatchWorld {
             self.start_normal(idx, Action::AirLight);
             return true;
         }
-        if f.buf[B_SPECIAL] > 0 && !down && f.special_cool == 0 && kind.spec().special_projectile && self.shot_ready(idx) {
+        if f.buf[B_SPECIAL] > 0 && !down && f.special_cool == 0 && kind.spec().special_projectile && !f.inverse && self.shot_ready(idx) {
             self.fighters[idx].air_used = true;
             self.start_special(idx);
             return true;
@@ -621,7 +645,9 @@ impl MatchWorld {
             f.set_action(Action::Dash, if back { 15 } else { 13 });
             f.invuln = if back { 9 } else { 5 };
             f.dash_cool = 24;
-            f.vx = dir as f32 * spec.dash_speed * f.power_speed() * if back { 0.82 } else { 1.0 };
+            // Reves, awakened, steps over a fold of the floor
+            let fold = if f.awakened_as(FighterKind::Reves) { 1.85 } else { 1.0 };
+            f.vx = dir as f32 * spec.dash_speed * f.power_speed() * fold * if back { 0.82 } else { 1.0 };
             self.spark(4, x, y - 6.0, 12);
             self.emit("dash");
         }
@@ -643,7 +669,7 @@ impl MatchWorld {
                 f.vx = move_dir as f32 * speed * 0.95;
             }
             f.action = Action::Jump;
-            if f.buf[B_UP] > 0 && !f.air_jump && f.awakened_as(FighterKind::Kairo) {
+            if f.buf[B_UP] > 0 && !f.air_jump && (f.awakened_as(FighterKind::Kairo) || f.has_perk(Perk::Wings)) {
                 // Storm Heart: the wind carries him up once more
                 f.buf[B_UP] = 0;
                 f.air_jump = true;
@@ -696,7 +722,7 @@ impl MatchWorld {
             Action::Heavy => {
                 f.vx = f.facing as f32 * 3.4;
                 // Nadir, awakened: nothing stops a heavy blow
-                f.armor = f.awakened_as(FighterKind::Nadir) as u8;
+                f.armor = (f.awakened_as(FighterKind::Nadir) || f.has_perk(Perk::Thick)) as u8;
             }
             Action::Sweep => f.vx = f.facing as f32 * 1.8,
             _ => f.air_used = true,
@@ -754,6 +780,10 @@ impl MatchWorld {
     }
 
     fn start_super(&mut self, idx: usize, input: u32) {
+        if self.fighters[idx].inverse {
+            self.start_feral_super(idx);
+            return;
+        }
         if self.wants_ultra(idx, input) {
             self.start_ultra(idx);
             return;
@@ -789,6 +819,7 @@ impl MatchWorld {
             Action::Super => self.advance_super(idx, af),
             Action::Ultra => self.advance_ultra(idx, af),
             Action::AirPower => self.advance_air(idx, af),
+            Action::Feral | Action::FeralSkill | Action::FeralSuper => self.advance_feral(idx, af),
             Action::Power => self.advance_power(idx, af),
             Action::Throw => {
                 self.advance_throw(idx, af);
@@ -828,7 +859,12 @@ impl MatchWorld {
                     self.start_super(idx, input);
                     return true;
                 }
-                if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
+                if f.inverse {
+                    if self.feral_ready(idx, down) {
+                        self.start_feral(idx, down);
+                        return true;
+                    }
+                } else if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 {
                     if down && self.skill_ready(idx) {
                         self.start_skill(idx);
                         return true;
@@ -855,7 +891,7 @@ impl MatchWorld {
                 self.start_normal(idx, Action::AirHeavy);
                 true
             }
-            Action::Special | Action::Skill if grounded && f.landed && self.wants_super(idx) => {
+            Action::Special | Action::Skill | Action::Feral | Action::FeralSkill if grounded && f.landed && self.wants_super(idx) => {
                 self.start_super(idx, input);
                 true
             }
@@ -1027,6 +1063,45 @@ impl MatchWorld {
                     }
                 }
             }
+            FighterKind::Reves => {
+                if af == 10 {
+                    // Underfoot: the floor turns over under the rival, and behind it
+                    for (away, delay) in [(0.0, 18), (-84.0, 28)] {
+                        let at = rival_x + face * away;
+                        if (ARENA_LEFT..=ARENA_RIGHT).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::RIPPLE, at, 48.0, 92.0, 78, delay);
+                        }
+                    }
+                }
+            }
+            FighterKind::Bruma => {
+                if af == 9 {
+                    // Grey Flock: three sheep of fog jump, one after another
+                    for k in 0..3u16 {
+                        let at = x + face * (64.0 + 58.0 * k as f32);
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::FLOCK, at, 44.0, 66.0, 74, 6 + 9 * k);
+                        }
+                    }
+                }
+            }
+            FighterKind::Ascua => {
+                if af == 3 {
+                    f.armor = 1;
+                }
+                if af == 11 {
+                    // Nest Fire: two mouths of fire open in front of her
+                    for (away, delay) in [(66.0, 4), (126.0, 13)] {
+                        let at = x + face * away;
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::EMBER, at, 44.0, 108.0, 82, delay);
+                        }
+                    }
+                }
+                if af == 16 {
+                    self.fighters[idx].armor = 0;
+                }
+            }
             FighterKind::Rumbo => {
                 if af == 1 {
                     f.vy = -10.6;
@@ -1123,7 +1198,7 @@ impl MatchWorld {
             && rival.hittable()
             && !matches!(
                 rival.action,
-                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super | Action::Ultra
+                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super | Action::Ultra | Action::FeralSuper
             )
             && (me.x - rival.x).abs() <= THROW_REACH
     }
@@ -1237,13 +1312,15 @@ impl MatchWorld {
             FighterKind::Oriel => (shot::SHARD, 9.4, 28.0, 14.0, 70, 1),
             FighterKind::Mirela => (shot::INK, 8.4, 30.0, 22.0, 84, 1),
             FighterKind::Alba => (shot::RAY, 12.4, 44.0, 10.0, 58, 1),
+            FighterKind::Reves => (shot::SHADE, 9.8, 26.0, 40.0, 70, 1),
+            FighterKind::Bruma => (shot::WISP, 5.6, 26.0, 28.0, 120, 1),
             _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
         };
         let dmg = f.kind.spec().special_dmg;
         let (w, h, hits, dmg) = match f.kind {
             // High Noon: a bigger sun that burns twice
-            FighterKind::Solis if f.power > 0 => (42.0, 42.0, 2, dmg * 7 / 10),
-            FighterKind::Vesper if f.power > 0 => (w, h, hits, dmg * 3 / 4),
+            FighterKind::Solis if f.awakened_as(FighterKind::Solis) => (42.0, 42.0, 2, dmg * 7 / 10),
+            FighterKind::Vesper if f.awakened_as(FighterKind::Vesper) => (w, h, hits, dmg * 3 / 4),
             _ => (w, h, hits, dmg),
         };
         let shot = Projectile {
@@ -1271,13 +1348,14 @@ impl MatchWorld {
     fn spawn_super(&mut self, idx: usize) {
         let f = &self.fighters[idx];
         let dir = f.facing as f32;
-        let tide = f.kind == FighterKind::Cora;
+        let tide = matches!(f.kind, FighterKind::Cora | FighterKind::Bruma);
         let shot = Projectile {
             owner: idx as u8,
             kind: match f.kind {
                 FighterKind::Cora => shot::TIDE,
                 FighterKind::Oriel => shot::PRISM,
                 FighterKind::Alba => shot::AURORA,
+                FighterKind::Bruma => shot::STAMPEDE,
                 _ => shot::ECLIPSE,
             },
             x: f.x + dir * 44.0,
@@ -1310,6 +1388,9 @@ impl MatchWorld {
             p.vy = 6.4;
             p.y = y - 30.0;
             p.dmg = dmg;
+            if self.fighters[idx].inverse {
+                (p.kind, p.w, p.h, p.hits) = (shot::SWARM, 24.0, 20.0, 1);
+            }
         }
     }
 
@@ -1330,7 +1411,7 @@ impl MatchWorld {
             delay,
             hits: 1,
             cool: 0,
-            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER),
+            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER | shot::BEAM | shot::FANG),
         });
         self.emit("projectile");
     }
@@ -1363,6 +1444,7 @@ impl MatchWorld {
         }
 
         self.reflect_shots();
+        self.step_feral_shots();
 
         // Cora's spinning lance breaks them
         for i in 0..2 {
@@ -1428,7 +1510,8 @@ impl MatchWorld {
                     self.spark(4, x, GROUND_Y - 4.0, 12);
                     continue;
                 }
-                if p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0 {
+                // The great breath is longer than the arena: only its middle can be out
+                if p.kind != shot::BEAM && (p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0) {
                     p.life = 0;
                     continue;
                 }
@@ -1496,10 +1579,18 @@ impl MatchWorld {
             return;
         }
         let ground = !p.travels();
+        if !ground && !p.is_super && self.fighters[def_idx].awakened_as(FighterKind::Bruma) && self.roll() < 50 {
+            // Thick Fog: half of what flies at her gets lost in it
+            self.projectiles[i].life = 0;
+            self.spark(4, p.x, p.y, 16);
+            self.emit("warp");
+            return;
+        }
         // The Ultras hold the rival on its feet until their last blow
         let holds = match p.kind {
             shot::RIFT => p.hits > 1,
-            shot::RAIN => p.w < crate::ultra::LAST_FALL,
+            shot::RAIN | shot::FANG => p.w < crate::ultra::LAST_FALL,
+            shot::BREATH | shot::BEAM => p.hits > 1,
             _ => false,
         };
         let last = p.hits == 1 && !holds;
@@ -1632,7 +1723,7 @@ impl MatchWorld {
         self.keep_together();
 
         let [a, b] = &self.fighters;
-        let through = |f: &Fighter| f.action == Action::Thrown || (f.action == Action::Knockdown && f.down);
+        let through = |f: &Fighter| f.action == Action::Thrown || burrowed(f) || (f.action == Action::Knockdown && f.down);
         if through(a) || through(b) || (a.y - b.y).abs() >= 54.0 {
             return;
         }
@@ -1666,6 +1757,12 @@ impl MatchWorld {
         let mut hit = hit_at(atk.kind, atk.action, atk.action_frame)?;
         if atk.awakened_as(FighterKind::Cora) {
             hit.reach *= CORA_REACH;
+        }
+        if atk.has_perk(Perk::Reach) && !hit.is_super {
+            hit.reach *= INVERSE_REACH;
+        }
+        if atk.action == Action::FeralSuper {
+            hit.dmg = atk.feral_super_dmg(hit.dmg);
         }
         let def = &self.fighters[1 - atk_idx];
         if atk.hit_mask & hit.bit != 0 || !def.hittable() {
@@ -1775,6 +1872,13 @@ impl MatchWorld {
             self.fighters[atk_idx].cancel_ok = true;
         }
 
+        if shot.is_none() && self.fighters[def_idx].awakened_as(FighterKind::Ascua) {
+            // Blood That Boils: whoever touches her burns, but never to the end
+            let atk = &mut self.fighters[atk_idx];
+            atk.hp = (atk.hp - (hit.dmg / BOILING_BLOOD).max(4)).max(1);
+            atk.flash = atk.flash.max(3);
+        }
+
         if self.guards(def_idx, hit, def_input, from_x) {
             let chip = if hit.is_super {
                 (hit.dmg / 5).max(4)
@@ -1880,7 +1984,7 @@ impl MatchWorld {
     fn push_back_at_wall(&mut self, atk_idx: usize, def_idx: usize, push: f32, is_shot: bool) {
         let x = self.fighters[def_idx].x;
         let at_wall = if push > 0.0 { x >= ARENA_RIGHT - 2.0 } else { x <= ARENA_LEFT + 2.0 };
-        if at_wall && !is_shot && !matches!(self.fighters[atk_idx].action, Action::Super | Action::Ultra) {
+        if at_wall && !is_shot && !matches!(self.fighters[atk_idx].action, Action::Super | Action::Ultra | Action::FeralSuper) {
             let v = self.fighters[def_idx].vx;
             self.fighters[atk_idx].vx = -v * 0.8;
         }

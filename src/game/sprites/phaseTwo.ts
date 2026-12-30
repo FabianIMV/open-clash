@@ -6,14 +6,18 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
+import { INVERSE_FORM } from '../types';
+import { seg, type Tones } from './art';
 import { AtlasBuilder, type AtlasData } from './atlas';
 import { AWAKENED_FX, beastHead, zig, type FxArt } from './awakenedFx';
 import { auraOf, lineOf, PRISM } from './awakening';
+import { BOSS_ART } from './bosses';
 import { paint, steps } from './fxArt';
+import { INVERSE_ART } from './inverse';
 import { hash2, hex, mix, type RGBA } from './pixels';
 
 interface PhaseTwo {
-  tones: [string, string, string, string, string];
+  tones: Tones;
   /** Rumbo keeps every color of the prism: only the whites and the blacks trade places. */
   prismatic?: boolean;
   /** Four frames, measured from the chest. */
@@ -27,13 +31,6 @@ const wrap = (v: number, n: number) => ((v % n) + n) % n;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const soft = (c: RGBA, a: number): RGBA => [c[0], c[1], c[2], a];
 const prism = PRISM.map((c) => hex(c));
-
-/** Distance to a segment. */
-function seg(x: number, y: number, x0: number, y0: number, x1: number, y1: number): number {
-  const [dx, dy] = [x1 - x0, y1 - y0];
-  const t = clamp(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy), 0, 1);
-  return Math.hypot(x - x0 - dx * t, y - y0 - dy * t);
-}
 
 const TONES: Record<FighterId, PhaseTwo['tones']> = {
   kairo: ['#ffffff', '#fff2a0', '#ffcc33', '#9a5cff', '#3f1f9c'],
@@ -51,6 +48,9 @@ const TONES: Record<FighterId, PhaseTwo['tones']> = {
   mirela: ['#ffffff', '#fff0b8', '#ffc83d', '#6a4fe0', '#150c3f'],
   boldo: ['#ffffff', '#fff0a8', '#ff9a2e', '#7f95b8', '#1a2136'],
   alba: ['#ffffff', '#fff4b8', '#ffc21f', '#3fa8ff', '#8a4a00'],
+  reves: BOSS_ART.reves.tones,
+  bruma: BOSS_ART.bruma.tones,
+  ascua: BOSS_ART.ascua.tones,
 };
 
 const tone = (id: FighterId) => TONES[id].map((c) => hex(c));
@@ -784,18 +784,23 @@ export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
       },
     },
   },
+  reves: { tones: TONES.reves, crest: BOSS_ART.reves.crest, ultra: BOSS_ART.reves.ultra },
+  bruma: { tones: TONES.bruma, crest: BOSS_ART.bruma.crest, ultra: BOSS_ART.bruma.ultra },
+  ascua: { tones: TONES.ascua, crest: BOSS_ART.ascua.crest, ultra: BOSS_ART.ascua.ultra },
 };
 
 /** The two effects that only phase 2 has. */
 export const PHASE_TWO_ONLY = ['crest', 'ultra'] as const;
 
-/** An effect by its name, from either phase. */
-export function artOf(id: FighterId, name: string): FxArt {
+/** An effect by its name, from any phase or from the inverse form. */
+export function artOf(id: FighterId, name: string, form = 0): FxArt {
+  if (form === INVERSE_FORM) return INVERSE_ART[id].fx[name as keyof (typeof INVERSE_ART)[FighterId]['fx']];
   return AWAKENED_FX[id][name] ?? PHASE_TWO[id][name as (typeof PHASE_TWO_ONLY)[number]];
 }
 
 /** The five colors of a phase, from the brightest to the darkest. */
-export function tonesOf(id: FighterId, phase: number): PhaseTwo['tones'] {
+export function tonesOf(id: FighterId, phase: number): Tones {
+  if (phase === INVERSE_FORM) return INVERSE_ART[id].tones;
   if (phase < 3) return TONES[id];
   let to = THIRD.get(id);
   if (!to) {
@@ -807,7 +812,7 @@ export function tonesOf(id: FighterId, phase: number): PhaseTwo['tones'] {
   return to;
 }
 
-const THIRD = new Map<FighterId, PhaseTwo['tones']>();
+const THIRD = new Map<FighterId, Tones>();
 
 /** The colors of the phase before, turned into those of `phase`. */
 export function phaseColor(id: FighterId, phase: number): (c: RGBA) => RGBA {
@@ -841,7 +846,7 @@ export function arc(x0: number, y0: number, x1: number, y1: number, seed: number
   return out;
 }
 
-/** Paints the effects of a fighter for phase 1 or 2, a frame at a time. Phase 3 is `RecolorJob`. */
+/** Paints the effects of a fighter for phase 1, 2 or its inverse form, a frame at a time. Phase 3 is `RecolorJob`. */
 export class AwakenedFxJob {
   private ab = new AtlasBuilder();
   private todo: Array<[string, FxArt, number]> = [];
@@ -850,12 +855,13 @@ export class AwakenedFxJob {
 
   constructor(
     readonly id: FighterId,
-    readonly phase: 1 | 2
+    readonly phase: number
   ) {
     const add = (name: string, art: FxArt) => {
       for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n]);
     };
-    for (const [name, art] of Object.entries(AWAKENED_FX[id])) add(name, art);
+    if (phase === INVERSE_FORM) for (const [name, art] of Object.entries(INVERSE_ART[id].fx)) add(name, art);
+    else for (const [name, art] of Object.entries(AWAKENED_FX[id])) add(name, art);
     if (phase === 2) for (const name of PHASE_TWO_ONLY) add(name, PHASE_TWO[id][name]);
     this.total = this.todo.length;
     this.recolor = phase === 2 ? phaseColor(id, 2) : null;

@@ -9,6 +9,7 @@ import { tonesOf } from '../sprites/phaseTwo';
 import { hash2 } from '../sprites/pixels';
 import { SHOTS, type FighterId, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { fx } from './awakenedMoves';
+import { BOSS_MOVES } from './bosses';
 import { oval, poly, rect } from './draw';
 
 const GROUND_Y = 296;
@@ -148,7 +149,9 @@ export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
       return true;
     }
     const k = clamp(after / 15, 0, 1);
-    if (f.kind === 'bram') {
+    const land = BOSS_MOVES[f.kind]?.land;
+    if (land) land(c, p, f, t, k, big);
+    else if (f.kind === 'bram') {
       for (const s of [-1, 1]) fx(c, f, 'geyser', t / 3 + s, p.x + s * (20 + after * 2.4) * big, GROUND_Y + 4, 0.62 * big * (1 - k), 1, s < 0);
       fx(c, f, 'ultra', t / 3, p.x, GROUND_Y + 4, 0.95 * big, 1 - Math.max(0, k - 0.6) * 2.5, false);
     } else if (f.kind === 'niva') {

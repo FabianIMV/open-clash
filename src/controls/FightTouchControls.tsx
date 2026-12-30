@@ -29,7 +29,7 @@ interface Props {
   onTouch: (what: 'pad' | 'button') => void;
 }
 
-type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power';
+type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power' | 'invert';
 
 interface Button {
   key: Key;
@@ -125,6 +125,8 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       { key: 'dash', letter: 'Y', name: 'PARRY', color: '#1f9d63', x, y: y - g * 1.34, r },
       { key: 'superMove', letter: '★', name: 'SUPER', color: '#e0a012', x: x - g * 2.02, y: y - g * 0.42, r: r * 0.92 },
       { key: 'power', letter: 'Z', name: 'AWAKEN', color: '#d6336c', x: x - g * 2.02, y: y - g * 1.42, r: r * 0.92 },
+      // The same letter, turned around
+      { key: 'invert', letter: 'Z', name: 'INVERSE', color: '#14101f', x: x - g * 2.96, y: y - g * 0.94, r: r * 0.92 },
     ];
   }, [width, height, insets.right, insets.bottom, k]);
 
@@ -214,9 +216,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
 
       {buttons.map((b) => {
         const on = down.includes(b.key);
-        const ready = (b.key === 'superMove' && superReady) || (b.key === 'power' && powerReady);
+        const ready = (b.key === 'superMove' && superReady) || ((b.key === 'power' || b.key === 'invert') && powerReady);
         const two = b.key === 'superMove' && ultra;
-        const off = (b.key === 'superMove' || b.key === 'power') && !ready;
+        const off = (b.key === 'superMove' || b.key === 'power' || b.key === 'invert') && !ready;
         return (
           <View
             key={b.key}
@@ -227,7 +229,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
               ready && styles.ready,
             ]}
           >
-            <Txt size={(two ? 11 : 14) * k}>{two ? '▼★' : b.letter}</Txt>
+            <Txt size={(two ? 11 : 14) * k} style={b.key === 'invert' && styles.turned}>
+              {two ? '▼★' : b.letter}
+            </Txt>
             <Txt size={5.5 * k} lines={1}>
               {tr(two ? 'ULTRA' : b.name)}
             </Txt>
@@ -256,6 +260,7 @@ const styles = StyleSheet.create({
   spoke: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, paddingRight: 7, alignItems: 'flex-end', justifyContent: 'center' },
   knob: { backgroundColor: 'rgba(255, 255, 255, 0.3)', borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.55)' },
   btn: { position: 'absolute', borderWidth: 3, borderColor: 'rgba(255, 255, 255, 0.6)', alignItems: 'center', justifyContent: 'center' },
+  turned: { transform: [{ scaleX: -1 }] },
   ready: { borderColor: C.cream, borderWidth: 4 },
   pause: { position: 'absolute', width: 48, height: 34, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
   pauseBar: { width: 6, height: 16, backgroundColor: 'rgba(255, 255, 255, 0.8)', borderWidth: 1, borderColor: C.ink },

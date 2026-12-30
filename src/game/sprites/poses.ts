@@ -4,9 +4,12 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
+import type { Book } from './art';
+import { BOSS_ART } from './bosses';
+import { INVERSE_ART } from './inverse';
+import { inverseBase } from './inverse/base';
+import { REMADE } from './remade';
 import { STAND, tween, type FullPose, type Pose } from './rig';
-
-type Book = Record<string, Pose>;
 
 const CROUCH: Pose = { hip: [-1, 10], lean: 18, footN: [-9, 0], footF: [9, 0], handN: [7, 3], handF: [11, -2] };
 const LYING: Pose = { hip: [0, 16.5], spin: -90, lean: 0, footN: [3, -18], footF: [-1, -17], handN: [-6, 5], handF: [6, 9], face: 'hurt', tilt: 0, wind: [2, 6] };
@@ -451,6 +454,9 @@ const OWN: Record<FighterId, Book> = {
     win_a: { hip: [0, -3], lean: 0, footN: [-4, 3], footF: [4, 4], handN: [-9, 5], handF: [9, 5], wind: [7, -10] },
     win_b: { hip: [0, -5], lean: -8, tilt: -12, footN: [-3, 5], footF: [4, 7], handN: [-14, -3], handF: [13, -13], prop: 'sun', wind: [7, -12] },
   },
+  reves: BOSS_ART.reves.poses,
+  bruma: BOSS_ART.bruma.poses,
+  ascua: BOSS_ART.ascua.poses,
 };
 
 /** Which frames each animation has, and how the in-betweens are made. */
@@ -467,6 +473,7 @@ const BETWEEN: Array<[FrameName, string, string, number]> = [
   ['air_heavy_d', 'air_heavy_c', 'jump_fall', 0.5],
   ['special_b', 'special_a', 'special_c', 0.45],
   ['special_e', 'special_d', 'stand', 0.5],
+  ['skill_b', 'skill_a', 'skill_c', 0.45],
   ['skill_e', 'skill_d', 'stand', 0.5],
   ['super_e', 'super_d', 'stand', 0.5],
   ['sky_e', 'crouch', 'stand', 0.35],
@@ -488,8 +495,18 @@ export const FRAME_NAMES: FrameName[] = [
   ...Array.from({ length: WALK_FRAMES }, (_, i) => `walk${i}`),
 ];
 
-function key(id: FighterId, name: string): FullPose {
-  const own = OWN[id];
+/** What a fighter does in its own way, in its usual body or in the inverse one. */
+function bookOf(id: FighterId, inverse: boolean): Book {
+  const name = `${id}${inverse}`;
+  let book = books.get(name);
+  if (!book) books.set(name, (book = inverse ? { ...inverseBase(id), ...INVERSE_ART[id].poses } : { ...OWN[id], ...REMADE[id]?.poses }));
+  return book;
+}
+
+const books = new Map<string, Book>();
+
+function key(id: FighterId, name: string, inverse: boolean): FullPose {
+  const own = bookOf(id, inverse);
   const stand: FullPose = { ...STAND, ...own.stand };
   const crouchHands = { handN: stand.handN, handF: stand.handF, weapon: stand.weapon };
   // Specials nobody described use the plain cast
@@ -497,23 +514,23 @@ function key(id: FighterId, name: string): FullPose {
   if (!pose) {
     if (name === 'special_a') pose = BASE.cast_a;
     else if (name === 'special_c') pose = BASE.cast_c;
-    else if (name === 'special_d') return key(id, 'special_c');
+    else if (name === 'special_d') return key(id, 'special_c', inverse);
     else if (name === 'skill_a') pose = BASE.cast_a;
     else if (name === 'skill_c') pose = BASE.cast_c;
-    else if (name === 'skill_d') return key(id, 'skill_c');
+    else if (name === 'skill_d') return key(id, 'skill_c', inverse);
     else if (name === 'super_a') pose = BASE.charge;
-    else if (name === 'sky_d') return key(id, 'sky_c');
+    else if (name === 'sky_d') return key(id, 'sky_c', inverse);
     else pose = BASE[name];
   }
   const isMove = !/^(crouch|block|jump|dash|backdash|parry)/.test(name);
   return { ...STAND, weapon: stand.weapon, ...(isMove ? {} : crouchHands), ...pose, arcs: pose?.arcs ?? [] };
 }
 
-/** The pose of any frame of a fighter. */
-export function poseOf(id: FighterId, frame: FrameName): FullPose {
+/** The pose of any frame of a fighter. `inverse`, in its inverse form. */
+export function poseOf(id: FighterId, frame: FrameName, inverse = false): FullPose {
   const between = BETWEEN.find((b) => b[0] === frame);
-  if (between) return tween(key(id, between[1]), key(id, between[2]), between[3]);
-  const stand: FullPose = { ...STAND, ...OWN[id].stand, arcs: [] };
+  if (between) return tween(key(id, between[1], inverse), key(id, between[2], inverse), between[3]);
+  const stand: FullPose = { ...STAND, ...bookOf(id, inverse).stand, arcs: [] };
   const idle = /^idle(\d)$/.exec(frame);
   if (idle) {
     const a = (Number(idle[1]) / IDLE_FRAMES) * Math.PI * 2;
@@ -542,5 +559,5 @@ export function poseOf(id: FighterId, frame: FrameName): FullPose {
       wind: [stand.wind[0] + 3, stand.wind[1] + Math.sin(a * 2) * 2],
     };
   }
-  return key(id, frame);
+  return key(id, frame, inverse);
 }

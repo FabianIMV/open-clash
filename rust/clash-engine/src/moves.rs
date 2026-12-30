@@ -82,6 +82,8 @@ fn rush(kind: FighterKind) -> (u16, u16, u16) {
         FighterKind::Nadir => (4, 10, 8),
         FighterKind::Zarek => (5, 9, 6),
         FighterKind::Mirela => (5, 9, 6),
+        FighterKind::Reves => (5, 9, 6),
+        FighterKind::Ascua => (4, 10, 8),
         _ => (3, 10, 9),
     }
 }
@@ -121,6 +123,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             FighterKind::Mirela => 34,
             FighterKind::Boldo => 40,
             FighterKind::Alba => 38,
+            FighterKind::Reves | FighterKind::Bruma | FighterKind::Ascua => 38,
         },
         Action::Super => {
             if kind.spec().super_projectile {
@@ -134,6 +137,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
         }
         Action::Ultra => crate::ultra::ultra_total(kind),
         Action::AirPower => crate::air::TOTAL,
+        Action::Feral | Action::FeralSkill | Action::FeralSuper => crate::inverse::feral_total(kind, action),
         Action::Throw => 30,
         _ => 0,
     }
@@ -247,6 +251,7 @@ pub fn hit_at(kind: FighterKind, action: Action, af: u16) -> Option<Hit> {
         Action::Super => super_hit(kind, af)?,
         Action::Ultra => crate::ultra::ultra_hit(kind, af, BLOW)?,
         Action::AirPower => crate::air::air_hit(kind, af)?,
+        Action::Feral | Action::FeralSkill | Action::FeralSuper => crate::inverse::feral_hit(kind, action, af)?,
         _ => return None,
     };
     if af >= hit.from && af <= hit.to {
@@ -363,7 +368,8 @@ fn skill_hit(kind: FighterKind, af: u16) -> Option<Hit> {
         },
         // The rest are projectiles
         FighterKind::Solis | FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir
-        | FighterKind::Mirela | FighterKind::Boldo | FighterKind::Alba => return None,
+        | FighterKind::Mirela | FighterKind::Boldo | FighterKind::Alba | FighterKind::Reves | FighterKind::Bruma
+        | FighterKind::Ascua => return None,
     })
 }
 

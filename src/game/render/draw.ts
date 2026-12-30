@@ -4,7 +4,10 @@
 
 import { ClipOp, Skia, type SkCanvas, type SkFont, type SkPaint } from '@shopify/react-native-skia';
 import { tr } from '../../i18n';
+import type { ProjectileView } from '../types';
 import { getPaints, NEAREST, type Picture2D, type Sheet } from './assets';
+
+const GROUND_Y = 296;
 
 const colorCache = new Map<string, Float32Array>();
 export function col(hexStr: string): Float32Array {
@@ -126,4 +129,16 @@ export function text(
   c.drawText(s, 0, 0, fill, font);
   fill.setAlphaf(1);
   c.restore();
+}
+
+/** Marks the ground where something is about to rise. */
+export function drawWarning(c: SkCanvas, p: ProjectileView, color: string, t: number): void {
+  const k = Math.max(0, Math.min(1, p.age / Math.max(1, p.delay)));
+  const w = (p.w / 2 + 6) * (1.5 - k * 0.5);
+  oval(c, p.x, GROUND_Y + 1, w, 6, color, 0.25 + 0.35 * k);
+  oval(c, p.x, GROUND_Y + 1, w * k, 4, '#ffffff', 0.65);
+  for (let i = 0; i < 4; i++) {
+    const y = ((t * 3 + i * 19) % 64) * k;
+    rect(c, p.x + (i - 1.5) * (p.w / 4), GROUND_Y - y - 8, 2, 8, color, 0.7 * (1 - y / 70));
+  }
 }
