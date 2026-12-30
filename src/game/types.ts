@@ -978,6 +978,8 @@ export interface FighterView {
   noteTimer: number;
   /** Set by the renderer: chained light attacks change hands. */
   lightHand?: boolean;
+  /** Set by the renderer: the last fusion it was in. What it threw then can outlive it. */
+  lastFusion?: number;
 }
 
 /** Frame of the 'power' action when the light bursts (as in the Rust engine). */

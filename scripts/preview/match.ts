@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Skia } from '@shopify/react-native-skia';
 import { clashEngine, CPU_INPUT } from '../../src/engine/jsEngine';
-import { prepare } from '../../src/game/render/assets';
+import { paintLater, prepare } from '../../src/game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from '../../src/game/render/renderer';
 import { MatchScene } from '../../src/game/render/scene';
 import { STAGES, type MatchView } from '../../src/game/types';
@@ -43,6 +43,9 @@ const MOMENTS: Array<[string, (m: MatchView) => boolean]> = [
   ['awake', (m) => m.hitstop === 0 && m.fighters.some((f) => f.power > 0 && f.powerTimer < f.powerTotal - 100 && f.powerTimer > 200 && !f.down)],
   ['wild', (m) => m.hitstop === 0 && m.fighters.some((f) => f.inverse && f.powerTimer < f.powerTotal - 100 && f.powerTimer > 200 && !f.down)],
   ['feral', (m) => m.fighters.some((f) => f.action === 'feral' && f.actionFrame === 18)],
+  ['fusing', (m) => m.fighters.some((f) => f.action === 'power' && f.fusing && f.actionFrame === 14)],
+  ['fusion', (m) => m.fighters.some((f) => f.action === 'power' && f.fused && f.actionFrame === 26)],
+  ['fused', (m) => m.fighters.some((f) => f.action === 'fused' && f.actionFrame === 44)],
   ['throw', (m) => m.fighters.some((f) => f.action === 'throw' && f.actionFrame === 14)],
   ['air', (m) => m.fighters.some((f) => f.action === 'air_heavy' && f.actionFrame === 10)],
   ['combo', (m) => m.fighters.some((f) => f.comboHits >= 4)],
@@ -66,6 +69,7 @@ for (let i = 0; i + 2 < list.length + 0; i += 3) {
     for (const [name, test] of MOMENTS) {
       if (seen.has(name) || !test(m)) continue;
       seen.add(name);
+      while (paintLater(m, scene.looks, true, scene.wild, 1000) > 0);
       save(`${tag}_${name}`, (c) => drawMatch(c, m, scene, W, H, font, info));
     }
     if (m.phase === 'match_end') break;

@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { isGone, type Look } from '../sprites/fightersArt';
-import type { FighterView, MatchView } from '../types';
+import { formOf, isFusion, type FighterView, type MatchView } from '../types';
 
 export const WORLD_W = 1080;
 
@@ -35,6 +35,9 @@ export class MatchScene {
     { hits: 0, dmg: 0, age: 999 },
   ];
   looks: [Look, Look];
+  /** The rival came in its inverse form, and never leaves it: it has no fusions. */
+  readonly wild: boolean;
+  private lastFusion: [number, number] = [0, 0];
   private hold: [number, number] = [0, 0];
   private hand: [boolean, boolean] = [false, false];
   private lastFrame: [number, number] = [0, 0];
@@ -43,6 +46,7 @@ export class MatchScene {
   constructor(first: MatchView) {
     const same = first.fighters[0].kind === first.fighters[1].kind;
     this.looks = [0, same ? 1 : 0];
+    this.wild = first.fighters[1].power > 0;
     this.trail = [first.fighters[0].hp, first.fighters[1].hp];
     this.update(first);
   }
@@ -89,6 +93,8 @@ export class MatchScene {
         this.lastFrame[i] = 0;
       }
       f.lightHand = this.hand[i];
+      if (isFusion(formOf(f))) this.lastFusion[i] = formOf(f);
+      f.lastFusion = this.lastFusion[i];
 
       const k = this.combo[i];
       if (f.comboHits >= 2 && f.comboTimer > 0) {
@@ -99,7 +105,7 @@ export class MatchScene {
       } else k.age = Math.max(k.age + 1, 30);
 
       const fast =
-        ((f.action === 'super' || f.action === 'ultra' || f.action === 'feral_super') && m.superFreeze === 0) || f.action === 'dash' || (f.action === 'air_power' && f.actionFrame >= 8 && f.y < 290) || ((f.action === 'skill' || f.action === 'feral' || f.action === 'feral_skill') && Math.abs(f.vx) > 3) || (f.action === 'special' && Math.abs(f.vx) > 5);
+        ((f.action === 'super' || f.action === 'ultra' || f.action === 'feral_super' || f.action === 'fused') && m.superFreeze === 0) || f.action === 'dash' || (f.action === 'air_power' && f.actionFrame >= 8 && f.y < 290) || ((f.action === 'skill' || f.action === 'feral' || f.action === 'feral_skill') && Math.abs(f.vx) > 3) || (f.action === 'special' && Math.abs(f.vx) > 5);
       if (fast && !isGone(f) && m.hitstop === 0 && m.frame % 3 === 0) this.ghosts.push({ who: i, frameOf: f, clock: m.frame, age: 0 });
     });
     for (const g of this.ghosts) g.age++;

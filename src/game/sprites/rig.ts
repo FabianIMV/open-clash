@@ -387,7 +387,13 @@ export class RigPainter {
   }
 
   outline(): void {
-    if (this.todo) return void this.todo.push(() => this.outline());
+    if (this.todo) {
+      // In a portrait this is a lot of rows
+      const mark: number[] = [];
+      for (let y = 0; y < this.h; y += 40) this.todo.push(() => this.out.edges(y, y + 40, mark));
+      this.todo.push(() => this.out.drawEdges(mark, OUTLINE));
+      return;
+    }
     this.out.outline(OUTLINE);
   }
 

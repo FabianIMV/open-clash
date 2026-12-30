@@ -2,7 +2,7 @@
 // Fighter sheets, portraits, and which frame goes with each moment of a move.
 // ============================================================================
 
-import { BURROW, FERALS, HUNT, COMET, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, type FighterId, type FighterView } from '../types';
+import { BURROW, FERALS, HUNT, COMET, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, TOUCHES, type FighterId, type FighterView } from '../types';
 import type { Beat } from './art';
 import { AtlasBuilder, type AtlasData } from './atlas';
 import { AwakenJob, awakenedColors } from './awakening';
@@ -101,9 +101,47 @@ function faceAt(id: FighterId, form: number): Pt {
   return own ?? FACE_AT[id]?.[form > 1 ? 1 : 0] ?? [0, 0];
 }
 
+const PORTRAIT_ZOOM = 4;
+
+/** The portrait of a form, a bit at a time: the body behind it takes as long as ten frames of a match. */
+export class PortraitJob {
+  private body: RigPainter;
+
+  constructor(
+    readonly id: FighterId,
+    readonly look: Look,
+    readonly bust: boolean,
+    readonly form: number,
+    later = true
+  ) {
+    this.body = portraitBody(id, look, form, later);
+  }
+
+  step(ms: number): PixelCanvas | null {
+    return this.body.work(Date.now() + ms) ? framePortrait(this.id, this.look, this.bust, this.form, this.body.out) : null;
+  }
+}
+
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
-export function paintPortrait(id: FighterId, look: Look, bust = false, form = 0): PixelCanvas {
-  const z = 4;
+export const paintPortrait = (id: FighterId, look: Look, bust = false, form = 0): PixelCanvas => framePortrait(id, look, bust, form, portraitBody(id, look, form, false).out);
+
+function portraitBody(id: FighterId, look: Look, form: number, later: boolean): RigPainter {
+  const stand = poseOf(id, 'idle0', form);
+  return paintFighter(
+    id,
+    look,
+    // Shoulders square, weapon out of the way
+    { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
+    0,
+    PORTRAIT_ZOOM,
+    form ? awakenedColors(id, look, form) : COLORS[id][look],
+    form,
+    later
+  );
+}
+
+function framePortrait(id: FighterId, look: Look, bust: boolean, form: number, pc: PixelCanvas): PixelCanvas {
+  const z = PORTRAIT_ZOOM;
   const out = new PixelCanvas(PORTRAIT, PORTRAIT);
   const c = form ? awakenedColors(id, look, form) : COLORS[id][look];
   const night = hex('#0b0f24');
@@ -115,17 +153,6 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, form = 0)
       out.set(x, y, mix(a, b, Math.min(1, Math.floor((t + (((x + y * 2) % 4) - 1.5) * 0.02) * 7) / 6)));
     }
   }
-  const stand = poseOf(id, 'idle0', form);
-  const pc = paintFighter(
-    id,
-    look,
-    // Shoulders square, weapon out of the way
-    { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
-    0,
-    z,
-    c,
-    form
-  ).out;
   // Find the top of the head, and frame from there
   const cx = (FOOT[0] + 2) * z;
   let top = 0;
@@ -345,6 +372,18 @@ function fusedFrame(f: FighterView): FrameName {
   }
 }
 
+/** Frames later, or sooner, that a blow lands because of how its form hits (`Touch::late` in `fusion.rs`). */
+const LATE: Record<string, [light: number, heavy: number]> = { swift: [-1, -2], breaker: [0, 3] };
+
+/** Frame of an ordinary blow as if it were the usual one: the sprites go by it, whatever its form does. */
+export function blowFrame(f: FighterView): number {
+  const late = LATE[TOUCHES[f.touch] ?? ''];
+  if (!late) return f.actionFrame;
+  const heavy = f.action === 'heavy' || f.action === 'sweep' || f.action === 'air_heavy';
+  // On the floor only: in the air, the slow ones are not slower
+  return Math.max(0, f.actionFrame - (heavy && (late[1] < 0 || f.action !== 'air_heavy') ? late[1] : heavy ? 0 : late[0]));
+}
+
 /** The sprite for a fighter as the engine describes it. */
 export function frameOf(f: FighterView, clock: number): FrameName {
   const af = f.actionFrame;
@@ -367,7 +406,9 @@ export function frameOf(f: FighterView, clock: number): FrameName {
     case 'parry':
       return 'parry';
     case 'light':
-      return af > 2 && af <= 9 && f.lightHand ? 'light2_c' : pick(MOVES.light, af);
+      // A double one uses both hands
+      if (TOUCHES[f.touch] === 'double' && af > 8 && af < 13) return f.lightHand ? 'light_c' : 'light2_c';
+      return af > 2 && af <= 9 && f.lightHand ? 'light2_c' : pick(MOVES.light, blowFrame(f));
     case 'special':
       return pick(SPECIAL[f.kind], af);
     case 'skill':
@@ -408,7 +449,12 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return af < 14 ? 'win_a' : 'win_b';
     default: {
       const beats = MOVES[f.action];
-      if (beats) return pick(beats, af);
+      if (beats) {
+        const at = blowFrame(f);
+        // The second blow of a double one: it goes back, and out again
+        if (TOUCHES[f.touch] === 'double' && !air && f.action !== 'low' && at > 12) return at < 15 ? pick(beats, f.action === 'heavy' ? 6 : 8) : at < 21 ? pick(beats, 13) : pick(beats, at);
+        return pick(beats, at);
+      }
       return `idle${Math.floor(clock / 7) % IDLE_FRAMES}`;
     }
   }
