@@ -55,7 +55,7 @@ export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets
         </Txt>
         <View style={styles.sub}>
           <Txt size={8} color={C.cream}>
-            {tr('18 fighters, each with another side')}
+            {tr('18 fighters, each with two fusions')}
           </Txt>
         </View>
       </View>

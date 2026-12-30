@@ -1,4 +1,4 @@
-# Open Clash (`v5.0.0`)
+# Open Clash (`v6.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -197,7 +197,7 @@ The same gauge has another way out. With the thin bar full, the button with the 
 - **A perk of its own**, for as long as it lasts.
 - **It hits a little harder and takes less**, because it has **no Ultra**.
 
-Each time the thin bar fills again, either of the two buttons goes up one phase and takes you to its side: `Z` to the usual awakening, the turned `Z` to the inverse form. You can change sides on the way up. The CPU chooses one or the other too.
+Each time the thin bar fills again, the same button goes up one phase, and the other one [fuses both forms](#fusions). The CPU chooses one or the other too.
 
 | Fighter | Inverse form | `X` | `▼`+`X` | `★` | Perk |
 |---|---|---|---|---|---|
@@ -222,7 +222,105 @@ Each time the thin bar fills again, either of the two buttons goes up one phase 
 
 Each move is one of a few styles (a leap, a charge, claws, a roar, a pull, a dive under the floor, a breath, small beasts, a tail) with the same numbers for everybody, and drawn by each one in its own way. They live in `rust/clash-engine/src/inverse.rs`.
 
-The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, the Ultras live in `ultra.rs` and the powers in the air in `air.rs`.
+## Fusions
+
+New in 6.0.0. Inside a form, when the thin bar is full again, the button of the **other** form lights up as *Fusion*: press it and both forms become one, with a body of its own. The form you were in first **leads**, and the other one leaves its mark on it, so each fighter has two:
+
+- **Turned `Z`, then `Z`**: the inverse form leads.
+- **`Z`, then turned `Z`**: the awakening leads.
+
+A fusion goes up a phase like any other form (it comes at phase 2, or at 3 if you were already at 2), lasts three seconds more, and takes a little less from every blow. It has:
+
+- **The `X` and `▼`+`X` of the form that leads, each one with an echo**: a second power that comes from the other form. The power in the air brings the first echo too.
+- **Its own `★`**, that neither form has: it falls from the sky, drags everything into a whirl, fires a volley, closes two walls or strikes as a giant.
+- **The Ultra**, `▼ + ★`, always.
+- **The perks of both forms.**
+- **Its own `A` and `B`**, as every form does (see below).
+
+With the bar full once more, either button takes it to phase 3.
+
+### Inverse form first
+
+| Fighter | Fusion | `X` | `▼`+`X` | `★` |
+|---|---|---|---|---|
+| KAIRO | Storm Vulture | Lightning on the Bones | Stolen Hurricane | A Sky Without Air |
+| BRAM | Furnace Bull | Red-Hot Horns | Living Slag | Between Hammer and Anvil |
+| VESPER | Neon Colony | Short Circuit | Fang of Light | The City Takes Flight |
+| CORA | Reef Scorpion | High Tide Sting | Spring Under the Dunes | The Sea Comes Back |
+| SOLIS | Corona Owl | Ring of Fire | Moths of the Sun | The Eye That Is the Sun |
+| UMBRA | The Hour That Hunts | Twelve Hands | Planted Second | Feeding Time |
+| RUMBO | Prism Pangolin | Rainbow Wheel | Door of Scales | Every Way Home |
+| NIVA | Swan of Blue Fire | Burning Hail | Frozen Blaze | Winter Against Summer |
+| TAMBO | Thunder Idol | Fist With Thunder | The Silence Breaks | The Mountain Plays the Drum |
+| ORIEL | Silver Mantis | Scythe and Reflection | A Cut on Both Sides | A Thousand Scythes |
+| NADIR | Stag of the Last Sun | Antlers in Flames | Dawn of Comets | The Sun Comes Down to Drink |
+| ZAREK | Crowned Hyena | A Laugh With Claws | The King's Throat | The Whole Pack |
+| MIRELA | Crane of Red Ink | Folded Seals | The Beak That Signs | Storm of Pages |
+| BOLDO | Bear in Bloom | Spores in Bloom | A Trunk With Roots | Spring Is Hungry |
+| ALBA | Wolf of the White Night | A Bite of Dawn | Howl at the Sun | The Night Swallows the Sun |
+| REVES | Beast of Two Truths | Four Hands and One Blow | The Mouth Below | Both Sides Close |
+| BRUMA | Ram of White Fog | A Bell in the Fog | Lights That Wait | The Moor Breathes |
+| ASCUA | Dragon of the Boiling Sea | The Tail That Boils | Tide of Steam | The Crater Floods |
+
+### Awakening first
+
+| Fighter | Fusion | `X` | `▼`+`X` | `★` |
+|---|---|---|---|---|
+| KAIRO | Monk of Black Wings | Gale of Feathers | The Sky Sheds | The Monk Who Fell Upward |
+| BRAM | Horned Smith | Molten Stampede | Nails and Horns | The Bull Inside the Bell |
+| VESPER | Thief of Echoes | Blade That Comes Back | A Step With an Echo | Midnight Upside Down |
+| CORA | Queen of Salt | Salt Harpoon | Crown of Stingers | The Claws of the Sea |
+| SOLIS | Night Alchemist | Moon in Orbit | Noon Falls Down | Every Eclipse at Once |
+| UMBRA | Clock With a Pulse | Runaway Gear | Web of Minutes | Time Bites Its Tail |
+| RUMBO | Armored Explorer | Boomerang and Trap | Drill Between Worlds | Open Doors |
+| NIVA | Dancer of Ash | Ring of Embers | The Thaw | Last Dance of the Swan |
+| TAMBO | Stone Drummer | Stone Beat | Rockslide on the Beat | The Eye of the Drum |
+| ORIEL | Queen of Black Glass | Black Splinters | A Mirror With Hunger | Between Two Mirrors |
+| NADIR | Antlered Night | Fist of Constellations | Herd of Stars | The First Day and the Last |
+| ZAREK | The Lion That Laughs | Claws of Two Kings | Leap of the Pack | The King Laughs Last |
+| MIRELA | Poet of a Thousand Folds | A Letter That Comes Back | Rain of Cranes | The Verse That Folds the World |
+| BOLDO | Giant of the Mushrooms | Embrace of Spores | The Bramble Walks | The Forest Closes |
+| ALBA | Queen of Dusk | The Light That Hunts | A Sunset That Runs | The Moons She Never Saw |
+| REVES | The Torn Mask | Half and Half | A Coin That Never Falls | The Lake Inside Out |
+| BRUMA | Shepherd With Horns | Flock of Lanterns | Black Sheep | The Ram Counts You Too |
+| ASCUA | Dragon of Rain and Fire | Fangs and Downpour | The Egg Under the Water | Storm Over the Nest |
+
+## Blows of Each Form
+
+`A` and `B` also change with the form, in one of seven ways:
+
+- **Edge**: they reach farther.
+- **Double**: every blow lands twice.
+- **Quake**: they shake the floor and also hit behind.
+- **Rising**: the heavy ones lift the rival.
+- **Swift**: they come out sooner.
+- **Hook**: the heavy ones pull the rival in.
+- **Breaker**: slower and harder, and the heavy one has to be blocked standing.
+
+A fusion throws the heavy ones of the form that leads and the light ones of the other.
+
+| Fighter | Awakened | Inverse form |
+|---|---|---|
+| KAIRO | Swift | Hook |
+| BRAM | Breaker | Quake |
+| VESPER | Double | Swift |
+| CORA | Edge | Hook |
+| SOLIS | Edge | Breaker |
+| UMBRA | Double | Hook |
+| RUMBO | Rising | Quake |
+| NIVA | Swift | Edge |
+| TAMBO | Quake | Breaker |
+| ORIEL | Double | Edge |
+| NADIR | Quake | Rising |
+| ZAREK | Rising | Double |
+| MIRELA | Hook | Edge |
+| BOLDO | Quake | Hook |
+| ALBA | Edge | Swift |
+| REVES | Hook | Double |
+| BRUMA | Edge | Rising |
+| ASCUA | Breaker | Edge |
+
+The numbers of the fusions and of the blows live in `rust/clash-engine/src/fusion.rs`. The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, the Ultras live in `ultra.rs` and the powers in the air in `air.rs`.
 
 ## Saved Progress
 
@@ -232,9 +330,9 @@ From the first win there is also a copy in the cloud (Supabase), with no account
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `inverse.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `inverse.rs`, `fusion.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; effects and eighteen arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; the two fusions are painted while the match goes on; effects and eighteen arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
   - `src/game/story.ts`, `storyDay.ts`, `stories/`: the chapters of the stories and what everybody says in them.
   - `src/storage/`: the save on the phone and its copy in the cloud.
@@ -251,7 +349,7 @@ npm run icons:build   # Regenerate pixel-art app icons in assets/
 npm run typecheck     # TypeScript strict typecheck
 npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
 npm run preview       # Play CPU matches in Node and save screenshots to preview-out/
-npm run preview -- moves out 0 0 11   # Every power of a fighter (Kairo, in the first world) at a phase: 0 to 3, or 11 to 13 for the inverse form
+npm run preview -- moves out 0 0 11   # Every power of a fighter (Kairo, in the first world) at a phase: 0 to 3, 11 to 13 for the inverse form, or 22, 23, 32, 33 for the fusions
 npx tsx scripts/preview/roster.ts out.png 2 4 idle0,face kairo   # Contact sheets of fighters, effects and worlds
 npm start             # Launch in Expo Go
 ```
