@@ -771,6 +771,7 @@ export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase =
   arm(b.shoulderN, b.elbowN, b.handN, false);
   kit.front?.(p, b, pose);
   p.outline();
-  for (const a of pose.arcs) p.arc(a, ground, z, hex(a.color ?? c.glow));
+  // The colors that a pose gives to its trails are those of the first look
+  for (const a of pose.arcs) p.arc(a, ground, z, hex(form > INVERSE_FORM && look ? c.glow : (a.color ?? c.glow)));
   return p;
 }
