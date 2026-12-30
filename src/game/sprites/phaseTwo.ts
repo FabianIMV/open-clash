@@ -921,6 +921,8 @@ export class FusionFxJob {
     readonly form: number
   ) {
     for (const [name, art, swap] of fusionPieces(id, form)) for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n, swap]);
+    // The last ones go first. The huge one takes several pictures for each frame of its own: it waits for a good moment
+    this.todo.sort((a, b) => Number(b[0] === 'avatar') - Number(a[0] === 'avatar'));
     this.total = this.todo.length;
     this.recolor = phaseColor(id, form);
   }
@@ -929,9 +931,16 @@ export class FusionFxJob {
     return 1 - this.todo.length / this.total;
   }
 
-  step(ms: number): AtlasData | null {
+  /** Only what cannot be painted in parts is left. */
+  get waits(): boolean {
+    return !this.pc && this.todo[this.todo.length - 1]?.[0] === 'avatar';
+  }
+
+  /** `calm`: a picture that takes longer would not be noticed. */
+  step(ms: number, calm = true): AtlasData | null {
     const end = Date.now() + ms;
     while (this.todo.length) {
+      if (this.waits && !calm) return null;
       const [name, art, n, swap] = this.todo[this.todo.length - 1];
       const pc = (this.pc ??= new PixelCanvas(art.w, art.h));
       // As `paint` in `fxArt.ts`

@@ -446,7 +446,7 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
       rect(c, at(x - 2, mw + 4), sy + 5, mw + 4, 4, '#0a0a18');
       rect(c, at(x, tf), sy + 6, tf, 2, f.powerTimer < 120 && m.frame % 12 < 6 ? '#ffffff' : auraOf(f.kind, scene.looks[i], formOf(f))[0]);
     }
-    if (awake || ready) text(c, font, ready ? 'READY' : isFused(f) ? 'FUSION' : `LV ${f.power}`, at(x, 0) + s * (mw + 8), sy + (full ? 9 : 5), ready && m.frame % 12 < 6 ? '#ffffff' : light, 0.5, i);
+    if (awake || ready) text(c, font, ready ? 'READY' : isFused(f) ? 'FUSION' : `LV ${f.power}`, at(x, 0) + s * (mw + 8), sy + (full ? 9 : 5), ready && m.frame % 12 < 6 ? '#ffffff' : light, isFused(f) && !ready ? 0.42 : 0.5, i);
 
     text(c, font, meta.name, at(x, 0), my + (awake && !last ? 29 : 26), '#ffffff', 0.5, i);
     // Rounds won

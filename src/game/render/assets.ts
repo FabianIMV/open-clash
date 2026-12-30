@@ -241,7 +241,8 @@ function prepareFx(id: FighterId, phase: Form, end: number): number {
 // --------------------------------------------------- while the match goes on
 
 interface Later {
-  step(ms: number): unknown;
+  step(ms: number, calm?: boolean): unknown;
+  readonly waits?: boolean;
 }
 
 /** Half painted fusions and portraits. */
@@ -269,12 +270,17 @@ function wantsOf(m: MatchView, f: FighterView, look: Look, hud: boolean, wild: b
 
 const QUIET = 7;
 
-/** Milliseconds of each picture for this: more while nothing moves. */
+/**
+ * Milliseconds of each picture for this: more while nothing moves. A fusion takes from one to
+ * three seconds of work, and half of the fighters are more than ten in a form before they fuse.
+ */
 function budget(m: MatchView): number {
-  if (m.fighters.some((f) => f.action === 'power' && f.fusing && f.actionFrame <= POWER_BURST)) return 9;
+  if (m.fighters.some((f) => f.action === 'power' && f.fusing && f.actionFrame <= POWER_BURST)) return 11;
   if (m.phase !== 'fight' || m.superFreeze > 0 || m.hitstop > 2) return QUIET;
-  return m.fighters.some((f) => f.power > 0 && f.spirit > 60) ? 4 : 3;
+  return m.fighters.some((f) => f.power > 0 && f.spirit > 60) ? 6 : 5;
 }
+
+let lastLater = 0;
 
 /**
  * Paints the fusion that somebody can get to, and the faces of the forms, for a
@@ -283,8 +289,12 @@ function budget(m: MatchView): number {
  * `ms` 0: as many as the moment allows.
  */
 export function paintLater(m: MatchView, looks: [Look, Look], hud: boolean, wild: boolean, ms = 0): number {
+  const start = Date.now();
+  // A screen of 120 Hz draws each frame twice: one of them is enough
+  if (!ms && start - lastLater < 10) return 1;
   const room = ms || budget(m);
-  const end = Date.now() + room;
+  const end = start + room;
+  lastLater = start;
   // Whoever is closer to need it goes first
   const turn = m.fighters[1].spirit * (m.fighters[1].power ? 2 : 1) > m.fighters[0].spirit * (m.fighters[0].power ? 2 : 1) ? [1, 0] : [0, 1];
   let left = 0;
@@ -304,7 +314,9 @@ export function paintLater(m: MatchView, looks: [Look, Look], hud: boolean, wild
         job = what === 'body' ? new FighterSheetJob(f.kind, look, form) : what === 'fx' ? new FusionFxJob(f.kind, form) : new PortraitJob(f.kind, look, what === 'bust', form);
         laterJobs.set(key, job);
       }
-      const data = job.step(end - now);
+      // Already in it, or about to be: it cannot wait for a better moment
+      const data = job.step(end - now, room >= QUIET || isFusion(formOf(f)));
+      if (!data && job.waits) continue;
       if (!data) return left;
       laterJobs.delete(key);
       left--;
