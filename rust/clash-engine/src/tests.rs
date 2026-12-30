@@ -1415,7 +1415,7 @@ fn every_form_hits_in_its_own_way() {
         assert_eq!(blow(&usual, IN_HEAVY).0, None);
         for (w, light, heavy) in forms {
             for (input, want) in [(IN_LIGHT, light), (IN_DOWN | IN_LIGHT, light), (IN_HEAVY, heavy), (IN_DOWN | IN_HEAVY, heavy)] {
-                let (touch, hits, first, air, near, dealt) = blow(&w, input);
+                let (touch, hits, first, air, _, dealt) = blow(&w, input);
                 let plain = blow(&usual, input);
                 assert_eq!(touch, Some(want), "{f:?}");
                 assert!(dealt > plain.5, "{f:?} {want:?} {input}: {dealt} and {} before", plain.5);
