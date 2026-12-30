@@ -217,6 +217,7 @@ impl MatchWorld {
                 hits: 1,
                 cool: 0,
                 is_super: false,
+                second: false,
             });
         }
     }

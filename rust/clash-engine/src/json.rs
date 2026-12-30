@@ -95,7 +95,10 @@ impl MatchWorld {
             j.kint("powerTotal", f.power_total() as i64);
             j.kint("inverse", f.inverse as i64);
             j.kint("turning", f.turning as i64);
-            j.kint("feral", crate::inverse::style_of(f.kind, f.action) as i64);
+            j.kint("fused", f.is_fused() as i64);
+            j.kint("fusing", f.fusing as i64);
+            j.kint("feral", crate::inverse::style_of(f.kind, f.action).max(crate::fusion::fused_style(f)) as i64);
+            j.kint("touch", f.touch(f.action).map_or(0, |t| t as i64));
             j.kint("venom", f.venom as i64);
             j.kstr("action", f.action.as_str());
             j.kint("actionFrame", f.action_frame as i64);
@@ -141,6 +144,7 @@ impl MatchWorld {
             j.kint("delay", p.delay as i64);
             j.kint("life", p.life as i64);
             j.kint("super", if p.is_super { 1 } else { 0 });
+            j.kint("second", p.second as i64);
             if j.s.ends_with(',') {
                 j.s.pop();
             }

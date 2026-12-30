@@ -8,8 +8,10 @@
 // What only one fighter does while awakened is asked with `awakened_as`.
 // The same gauge can go the other way at any phase: the inverse form, with the
 // numbers of the phase it reaches but a body and moves of its own (`inverse.rs`).
+// In any of the two, the button of the other one fuses them (`fusion.rs`).
 // ============================================================================
 
+use crate::fusion::{gift_of, FUSED_TIME};
 use crate::inverse::{perk_of, Perk};
 use crate::types::*;
 use crate::ultra::ULTRA_POWER;
@@ -80,15 +82,16 @@ impl Fighter {
         self.power > 0 && !self.inverse && self.kind == kind
     }
 
-    /// What its inverse form does, while it lasts.
+    /// What its inverse form does, while it lasts. A fusion has it too.
     pub fn has_perk(&self, perk: Perk) -> bool {
-        self.power > 0 && self.inverse && perk_of(self.kind) == perk
+        let own = perk_of(self.kind) == perk;
+        self.power > 0 && if self.fused { own || (self.inverse && gift_of(self.kind) == perk) } else { self.inverse && own }
     }
 
     pub fn power_dmg(&self, dmg: i32) -> i32 {
         let fury = if self.has_perk(Perk::Fury) && self.hp * 100 < self.max_hp * FURY_HP { FURY } else { 100 };
         let beast = if self.power > 0 && self.inverse { BEAST } else { 100 };
-        dmg * self.level().map_or(100, |l| l.damage) / 100 * fury / 100 * beast / 100
+        dmg * self.level().map_or(100, |l| l.damage) / 100 * fury / 100 * beast / 100 * self.fused_dmg() / 100
     }
 
     pub fn power_speed(&self) -> f32 {
@@ -104,12 +107,12 @@ impl Fighter {
 
     /// Frames the current level lasts from start to end.
     pub fn power_total(&self) -> u16 {
-        self.level().map_or(0, |l| l.frames)
+        self.level().map_or(0, |l| l.frames + if self.fused { FUSED_TIME } else { 0 })
     }
 
     /// What is left of a blow once it goes through whoever takes it.
     pub fn power_guard(&self, dmg: i32) -> i32 {
-        let dmg = if self.power > 0 && self.inverse { dmg * PELT / 100 } else { dmg };
+        let dmg = if self.power > 0 && self.inverse { dmg * PELT / 100 } else { dmg } * self.fused_skin() / 100;
         if self.awakened_as(FighterKind::Boldo) {
             dmg * BOLDO_BARK / 100
         } else if self.has_perk(Perk::Hide) {
@@ -179,7 +182,10 @@ impl MatchWorld {
             return false;
         }
         // The last one pressed says which way it goes; the wild ones have no choice
-        f.turning = f.wild || f.buf[B_INVERT] > f.buf[B_POWER];
+        let inverts = f.wild || f.buf[B_INVERT] > f.buf[B_POWER];
+        // The other side, while in a form: both at once, and the first one commands
+        f.fusing = f.is_fused() || (f.power > 0 && inverts != f.inverse);
+        f.turning = if f.fusing { f.inverse } else { inverts };
         f.buf = [0; BUTTONS];
         f.set_action(Action::Power, POWER_FRAMES);
         f.vx = 0.0;
@@ -195,6 +201,7 @@ impl MatchWorld {
         let f = &mut self.fighters[idx];
         f.power += 1;
         f.inverse = f.turning;
+        f.fused = f.fusing;
         f.spirit = 0;
         f.power_timer = f.power_total();
         if f.power >= ULTRA_POWER {
@@ -203,8 +210,9 @@ impl MatchWorld {
         let (x, y) = (f.x, f.y);
         self.spark(5, x, y - 42.0, 24);
         self.spark(4, x, y - 6.0, 14);
-        self.hitstop = 9;
-        self.shake = 13;
+        let fused = self.fighters[idx].fused;
+        self.hitstop = if fused { 14 } else { 9 };
+        self.shake = if fused { 18 } else { 13 };
         // The shockwave does not hurt: it makes room
         let v = &mut self.fighters[1 - idx];
         if (v.x - x).abs() > SHOCKWAVE || !v.hittable() {
@@ -244,6 +252,7 @@ impl MatchWorld {
         } else if f.power_timer == 0 {
             f.power = 0;
             f.inverse = false;
+            f.fused = false;
             self.emit("power_down");
         }
     }

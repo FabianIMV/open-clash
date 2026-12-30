@@ -563,6 +563,7 @@ pub enum Action {
     Feral = 27,
     FeralSkill = 28,
     FeralSuper = 29,
+    Fused = 30, // The Super of a fusion (see `fusion.rs`)
 }
 
 impl Action {
@@ -598,6 +599,7 @@ impl Action {
             Self::Feral => "feral",
             Self::FeralSkill => "feral_skill",
             Self::FeralSuper => "feral_super",
+            Self::Fused => "fused",
         }
     }
 }
@@ -652,6 +654,10 @@ pub struct Fighter {
     pub inverse: bool,
     /// The way it goes when the light bursts.
     pub turning: bool,
+    /// Both ways at once (see `fusion.rs`): `inverse` says which one commands.
+    pub fused: bool,
+    /// It is going to be fused when the light bursts.
+    pub fusing: bool,
     /// Story: it never leaves its inverse form.
     pub wild: bool,
     /// Health that a poisoned wound still has to take, little by little.
@@ -717,6 +723,8 @@ impl Fighter {
             power_timer: 0,
             inverse: false,
             turning: false,
+            fused: false,
+            fusing: false,
             wild: false,
             venom: 0,
             action: Action::Idle,
@@ -792,6 +800,7 @@ impl Fighter {
                 | Action::Feral
                 | Action::FeralSkill
                 | Action::FeralSuper
+                | Action::Fused
         )
     }
 
@@ -878,6 +887,18 @@ pub mod shot {
     pub const SWARM: u8 = 32;
     pub const BEAM: u8 = 33;
     pub const FANG: u8 = 34;
+    /// The echoes of a fusion, from `RISE` to `RETURN`, and then what its Super throws.
+    pub const RISE: u8 = 35;
+    pub const FLY: u8 = 36;
+    pub const SURGE: u8 = 37;
+    pub const DROP: u8 = 38;
+    pub const HALO: u8 = 39;
+    pub const MINE: u8 = 40;
+    pub const RETURN: u8 = 41;
+    pub const VORTEX: u8 = 42;
+    pub const MISSILE: u8 = 43;
+    pub const WALL: u8 = 44;
+    pub const FIST: u8 = 45;
 }
 
 #[derive(Clone, Debug)]
@@ -900,6 +921,8 @@ pub struct Projectile {
     pub hits: u8,
     pub cool: u8,
     pub is_super: bool,
+    /// An echo: the one of down + X, not the one of X. Only for its looks.
+    pub second: bool,
 }
 
 impl Projectile {
@@ -911,6 +934,7 @@ impl Projectile {
                 | shot::ICE | shot::THUNDER | shot::MIRROR | shot::METEOR
                 | shot::BLOT | shot::THORN | shot::DAWN | shot::RIPPLE | shot::FLOCK | shot::EMBER
                 | shot::BREATH | shot::BEAM | shot::FANG
+                | shot::RISE | shot::DROP | shot::HALO | shot::MINE | shot::VORTEX | shot::WALL | shot::FIST
         )
     }
 }
