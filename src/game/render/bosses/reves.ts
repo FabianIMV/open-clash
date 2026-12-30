@@ -4,11 +4,11 @@
 // ============================================================================
 
 import type { SkCanvas } from '@shopify/react-native-skia';
-import { tonesOf } from '../../sprites/phaseTwo';
 import { hash2 } from '../../sprites/pixels';
 import { SHOTS, type FighterView, type MatchView, type ProjectileView } from '../../types';
 import { getFx, getPaints, silhouette } from '../assets';
 import { fx } from '../awakenedMoves';
+import { tonesIn } from '../awakening';
 import { drawWarning, oval, poly, rect, sprite } from '../draw';
 import type { BossMoves } from './index';
 
@@ -48,7 +48,7 @@ function drawShade(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): v
     // Each step stays behind for a moment, once in each color
     for (let k = 4; k >= 1; k--) fx(c, f, 'shade', n + 8 - k, p.x - dir * k * 17, p.y - 4, 0.95 - k * 0.06, 0.46 - k * 0.09, flip);
     fx(c, f, 'shade', n, p.x, p.y - 4, 0.95, 1, flip);
-    ring(c, p.x - dir * 12, GROUND_Y + 4, 16 + (t % 9) * 3, tonesOf(f.kind, f.power)[1], 0.8 - (t % 9) * 0.08);
+    ring(c, p.x - dir * 12, GROUND_Y + 4, 16 + (t % 9) * 3, tonesIn(f)[1], 0.8 - (t % 9) * 0.08);
     return;
   }
   const { sprite: paint } = getPaints();
@@ -62,7 +62,7 @@ function drawShade(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): v
 
 function drawRipple(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): void {
   const awake = f.power > 0;
-  const tones = tonesOf(f.kind, Math.max(1, f.power));
+  const tones = tonesIn(f);
   if (p.age < p.delay) {
     const k = clamp(p.age / Math.max(1, p.delay), 0, 1);
     drawWarning(c, p, awake ? tones[2] : VIOLET, t);
@@ -107,7 +107,7 @@ function back(c: SkCanvas, m: MatchView, f: FighterView): void {
     fx(c, f, 'coin', t / 4, f.x - face * 8, f.y - 62, 1.35 * (0.6 + 0.4 * k), 0.85 * k, false);
     for (let i = 0; i < 3; i++) {
       const w = ((af + i * 9) % 27) / 27;
-      ring(c, f.x, GROUND_Y + 5, 20 + w * 120, tonesOf(f.kind, f.power)[1], (1 - w) * k);
+      ring(c, f.x, GROUND_Y + 5, 20 + w * 120, tonesIn(f)[1], (1 - w) * k);
     }
   } else if (f.action === 'air_power' && f.y < 290) fx(c, f, 'coin', t / 2, f.x, f.y - 44, 1.75, 0.8 * swell(af, 4, 90, 6), false);
   else if (f.action === 'super' && m.superFreeze === 0) {

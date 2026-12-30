@@ -5,10 +5,10 @@
 
 import { ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
 import { PRISM } from '../sprites/awakening';
-import { tonesOf } from '../sprites/phaseTwo';
 import { hash2 } from '../sprites/pixels';
 import { SHOTS, type FighterId, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { fx } from './awakenedMoves';
+import { tonesIn } from './awakening';
 import { BOSS_MOVES } from './bosses';
 import { oval, poly, rect } from './draw';
 
@@ -27,7 +27,7 @@ export function drawUltra(c: SkCanvas, m: MatchView, f: FighterView): void {
   if (f.action !== 'ultra' || m.superFreeze > 0 || !rush) return;
   const foe = m.fighters[0] === f ? m.fighters[1] : m.fighters[0];
   const [gap, blows] = rush;
-  const tones = tonesOf(f.kind, f.power);
+  const tones = tonesIn(f);
   const t = m.frame;
   const x = foe.x;
   const y = foe.y - 46;
@@ -114,7 +114,7 @@ function ring(c: SkCanvas, x: number, y: number, r: number, color: string, alpha
 /** Behind the fighters: the half of the trap that is on the other side. */
 export function drawUltraShotBack(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): void {
   if (SHOTS[p.kind] !== 'rift') return;
-  const tones = tonesOf(f.kind, f.power);
+  const tones = tonesIn(f);
   const open = clamp(p.age / Math.max(1, p.delay), 0, 1) * clamp(p.life / 6, 0, 1);
   oval(c, p.x, GROUND_Y + 2, 82 * open, 13 * open, tones[4], 0.9);
   oval(c, p.x, GROUND_Y + 2, 70 * open, 10 * open, tones[2], 0.7);
@@ -133,7 +133,7 @@ const crack = (p: ProjectileView) => (p.age < p.delay ? 0 : clamp(1 + Math.floor
 export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
   const kind = SHOTS[p.kind];
   if (kind !== 'rain' && kind !== 'rift') return false;
-  const tones = tonesOf(f.kind, f.power);
+  const tones = tonesIn(f);
   const wait = p.age < p.delay;
   const after = p.age - p.delay;
   if (kind === 'rain') {

@@ -3,9 +3,10 @@
 // its own: how it stands, swings, casts and celebrates.
 // ============================================================================
 
-import type { FighterId } from '../types';
+import { isBeast, isFusion, INVERSE_FIRST, type FighterId } from '../types';
 import type { Book } from './art';
 import { BOSS_ART } from './bosses';
+import { FUSION_ART } from './fusion';
 import { INVERSE_ART } from './inverse';
 import { inverseBase } from './inverse/base';
 import { REMADE } from './remade';
@@ -495,18 +496,22 @@ export const FRAME_NAMES: FrameName[] = [
   ...Array.from({ length: WALK_FRAMES }, (_, i) => `walk${i}`),
 ];
 
-/** What a fighter does in its own way, in its usual body or in the inverse one. */
-function bookOf(id: FighterId, inverse: boolean): Book {
-  const name = `${id}${inverse}`;
+/** What a fighter does in its own way, in each of its bodies. The phases move like the usual one. */
+function bookOf(id: FighterId, form: number): Book {
+  const name = `${id}${isFusion(form) ? form : isBeast(form)}`;
   let book = books.get(name);
-  if (!book) books.set(name, (book = inverse ? { ...inverseBase(id), ...INVERSE_ART[id].poses } : { ...OWN[id], ...REMADE[id]?.poses }));
+  if (!book) {
+    book = isBeast(form) ? { ...inverseBase(id), ...INVERSE_ART[id].poses } : { ...OWN[id], ...REMADE[id]?.poses };
+    if (isFusion(form)) book = { ...book, ...FUSION_ART[id][form - INVERSE_FIRST].poses };
+    books.set(name, book);
+  }
   return book;
 }
 
 const books = new Map<string, Book>();
 
-function key(id: FighterId, name: string, inverse: boolean): FullPose {
-  const own = bookOf(id, inverse);
+function key(id: FighterId, name: string, form: number): FullPose {
+  const own = bookOf(id, form);
   const stand: FullPose = { ...STAND, ...own.stand };
   const crouchHands = { handN: stand.handN, handF: stand.handF, weapon: stand.weapon };
   // Specials nobody described use the plain cast
@@ -514,23 +519,23 @@ function key(id: FighterId, name: string, inverse: boolean): FullPose {
   if (!pose) {
     if (name === 'special_a') pose = BASE.cast_a;
     else if (name === 'special_c') pose = BASE.cast_c;
-    else if (name === 'special_d') return key(id, 'special_c', inverse);
+    else if (name === 'special_d') return key(id, 'special_c', form);
     else if (name === 'skill_a') pose = BASE.cast_a;
     else if (name === 'skill_c') pose = BASE.cast_c;
-    else if (name === 'skill_d') return key(id, 'skill_c', inverse);
+    else if (name === 'skill_d') return key(id, 'skill_c', form);
     else if (name === 'super_a') pose = BASE.charge;
-    else if (name === 'sky_d') return key(id, 'sky_c', inverse);
+    else if (name === 'sky_d') return key(id, 'sky_c', form);
     else pose = BASE[name];
   }
   const isMove = !/^(crouch|block|jump|dash|backdash|parry)/.test(name);
   return { ...STAND, weapon: stand.weapon, ...(isMove ? {} : crouchHands), ...pose, arcs: pose?.arcs ?? [] };
 }
 
-/** The pose of any frame of a fighter. `inverse`, in its inverse form. */
-export function poseOf(id: FighterId, frame: FrameName, inverse = false): FullPose {
+/** The pose of any frame of a fighter, in any of its forms. */
+export function poseOf(id: FighterId, frame: FrameName, form = 0): FullPose {
   const between = BETWEEN.find((b) => b[0] === frame);
-  if (between) return tween(key(id, between[1], inverse), key(id, between[2], inverse), between[3]);
-  const stand: FullPose = { ...STAND, ...bookOf(id, inverse).stand, arcs: [] };
+  if (between) return tween(key(id, between[1], form), key(id, between[2], form), between[3]);
+  const stand: FullPose = { ...STAND, ...bookOf(id, form).stand, arcs: [] };
   const idle = /^idle(\d)$/.exec(frame);
   if (idle) {
     const a = (Number(idle[1]) / IDLE_FRAMES) * Math.PI * 2;
@@ -559,5 +564,5 @@ export function poseOf(id: FighterId, frame: FrameName, inverse = false): FullPo
       wind: [stand.wind[0] + 3, stand.wind[1] + Math.sin(a * 2) * 2],
     };
   }
-  return key(id, frame, inverse);
+  return key(id, frame, form);
 }

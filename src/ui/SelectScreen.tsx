@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
+import { FUSIONS } from '../game/fusions';
 import { BOSS_HINTS, isUnlocked } from '../game/story';
 import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, TurnedZ, Txt } from './kit';
@@ -73,6 +74,15 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
         {tr(f.inverseName)}
       </Txt>
     </View>
+    {FUSIONS[f.id].map((m, i) => (
+      <View key={m.name} style={styles.fusion}>
+        {i === 0 ? <TurnedZ size={6.5} /> : <Txt size={6.5} color={C.pink}>Z</Txt>}
+        {i === 0 ? <Txt size={6.5} color={C.pink}>Z</Txt> : <TurnedZ size={6.5} />}
+        <Txt size={5.8} color={C.cream} style={styles.fusionName}>
+          {tr(m.name)}
+        </Txt>
+      </View>
+    ))}
   </View>
 );
 
@@ -211,6 +221,9 @@ const styles = StyleSheet.create({
   stat: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 3 },
   /** The name starts under the ones above: three letters after the Z. */
   inverse: { flexDirection: 'row', gap: 6.5 * 3 },
+  /** Two letters before the name, that starts where the others do. The longest one fits in a line. */
+  fusion: { flexDirection: 'row', alignItems: 'center' },
+  fusionName: { flex: 1, marginLeft: 6.5 * 2 },
   pip: { width: 17, height: 7, borderWidth: 1, borderColor: C.ink },
   strip: { position: 'absolute', bottom: 0, backgroundColor: '#12132e', borderTopWidth: 3, borderTopColor: C.gold, paddingTop: 6 },
   tabs: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, height: 22, marginBottom: 5 },

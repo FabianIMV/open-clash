@@ -5,7 +5,8 @@
 // ============================================================================
 
 use crate::inverse::{burrowed, Perk, INVERSE_REACH};
-use crate::moves::{hit_at, total, Hit, Level};
+use crate::fusion::Touch;
+use crate::moves::{total, Hit, Level};
 use crate::power::{CORA_REACH, SPIRIT_MAX};
 use crate::types::*;
 
@@ -150,7 +151,7 @@ impl MatchWorld {
             let old = &self.fighters[i];
             let (kind, wins, meter, input) = (old.kind, old.wins, old.meter, old.prev_input);
             let (spirit, power, power_timer) = (old.spirit, old.power, old.power_timer);
-            let (inverse, wild) = (old.inverse, old.wild);
+            let (inverse, wild, fused) = (old.inverse, old.wild, old.fused);
             let mut f = if i == 0 {
                 Fighter::new(kind, START_P1, 1)
             } else {
@@ -164,6 +165,8 @@ impl MatchWorld {
             f.inverse = inverse;
             f.turning = inverse;
             f.wild = wild;
+            f.fused = fused;
+            f.fusing = fused;
             f.prev_input = input;
             self.fighters[i] = f;
             self.brains[i] = Brain { wait: 14, ..Brain::default() };
@@ -514,6 +517,7 @@ impl MatchWorld {
             | Action::Feral
             | Action::FeralSkill
             | Action::FeralSuper
+            | Action::Fused
             | Action::Throw
             | Action::Power => {
                 self.advance_move(idx, input);
@@ -712,7 +716,7 @@ impl MatchWorld {
 
     fn start_normal(&mut self, idx: usize, action: Action) {
         let f = &mut self.fighters[idx];
-        let len = total(f.kind, action);
+        let len = f.length(action);
         f.set_action(action, len);
         let heavy = matches!(action, Action::Heavy | Action::Sweep | Action::AirHeavy);
         f.buf[if heavy { B_HEAVY } else { B_LIGHT }] = 0;
@@ -727,6 +731,9 @@ impl MatchWorld {
             Action::Sweep => f.vx = f.facing as f32 * 1.8,
             _ => f.air_used = true,
         }
+        if heavy && f.on_ground() && f.touch(action) == Some(Touch::Quake) {
+            self.shake = self.shake.max(5);
+        }
         self.emit(if heavy { "whoosh_heavy" } else { "whoosh_light" });
     }
 
@@ -736,11 +743,11 @@ impl MatchWorld {
         // Prism Heart: Rumbo juggles two boomerangs
         let max = if f.awakened_as(FighterKind::Rumbo) { 2 } else { 1 };
         !f.kind.spec().special_projectile
-            || self.projectiles.iter().filter(|p| p.owner as usize == idx && p.travels() && !p.is_super).count() < max
+            || self.projectiles.iter().filter(|p| p.owner as usize == idx && p.travels() && !p.is_super && !p.is_echo()).count() < max
     }
 
     fn skill_ready(&self, idx: usize) -> bool {
-        !self.projectiles.iter().any(|p| p.owner as usize == idx && !p.travels())
+        !self.projectiles.iter().any(|p| p.owner as usize == idx && !p.travels() && !p.is_echo())
     }
 
     fn start_special(&mut self, idx: usize) {
@@ -780,12 +787,18 @@ impl MatchWorld {
     }
 
     fn start_super(&mut self, idx: usize, input: u32) {
-        if self.fighters[idx].inverse {
+        let f = &self.fighters[idx];
+        // A fusion has the Ultra too, whoever commands
+        if f.inverse && !f.is_fused() {
             self.start_feral_super(idx);
             return;
         }
         if self.wants_ultra(idx, input) {
             self.start_ultra(idx);
+            return;
+        }
+        if self.fighters[idx].is_fused() {
+            self.start_fused(idx);
             return;
         }
         let f = &mut self.fighters[idx];
@@ -820,6 +833,7 @@ impl MatchWorld {
             Action::Ultra => self.advance_ultra(idx, af),
             Action::AirPower => self.advance_air(idx, af),
             Action::Feral | Action::FeralSkill | Action::FeralSuper => self.advance_feral(idx, af),
+            Action::Fused => self.advance_fused(idx, af),
             Action::Power => self.advance_power(idx, af),
             Action::Throw => {
                 self.advance_throw(idx, af);
@@ -829,6 +843,8 @@ impl MatchWorld {
             }
             _ => {}
         }
+
+        self.echo_of(idx, af);
 
         // A dash can turn into an attack or a jump near its end
         if action == Action::Dash && af >= 8 {
@@ -1198,7 +1214,7 @@ impl MatchWorld {
             && rival.hittable()
             && !matches!(
                 rival.action,
-                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super | Action::Ultra | Action::FeralSuper
+                Action::Hitstun | Action::Knockdown | Action::Block | Action::Stagger | Action::Super | Action::Ultra | Action::FeralSuper | Action::Fused
             )
             && (me.x - rival.x).abs() <= THROW_REACH
     }
@@ -1340,6 +1356,7 @@ impl MatchWorld {
             hits,
             cool: 0,
             is_super: false,
+            second: false,
         };
         self.projectiles.push(shot);
         self.emit("projectile");
@@ -1371,6 +1388,7 @@ impl MatchWorld {
             hits: 3,
             cool: 0,
             is_super: true,
+            second: false,
         };
         self.projectiles.push(shot);
         self.shake = 9;
@@ -1411,7 +1429,8 @@ impl MatchWorld {
             delay,
             hits: 1,
             cool: 0,
-            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER | shot::BEAM | shot::FANG),
+            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER | shot::BEAM | shot::FANG | shot::VORTEX | shot::WALL | shot::FIST),
+            second: false,
         });
         self.emit("projectile");
     }
@@ -1445,6 +1464,7 @@ impl MatchWorld {
 
         self.reflect_shots();
         self.step_feral_shots();
+        self.step_fused_shots();
 
         // Cora's spinning lance breaks them
         for i in 0..2 {
@@ -1480,7 +1500,7 @@ impl MatchWorld {
                 p.life -= 1;
                 p.cool = p.cool.saturating_sub(1);
                 p.delay = p.delay.saturating_sub(1);
-                if p.kind == shot::BOOMERANG {
+                if matches!(p.kind, shot::BOOMERANG | shot::RETURN) {
                     // Out, a stop, and back to the hand
                     let home = if owner_x >= p.x { 1.0 } else { -1.0 };
                     if p.age <= 34 {
@@ -1510,8 +1530,9 @@ impl MatchWorld {
                     self.spark(4, x, GROUND_Y - 4.0, 12);
                     continue;
                 }
-                // The great breath is longer than the arena: only its middle can be out
-                if p.kind != shot::BEAM && (p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0) {
+                // The great breath is longer than the arena: only its middle can be out.
+                // And the walls of a fusion come from outside
+                if !matches!(p.kind, shot::BEAM | shot::WALL) && (p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0) {
                     p.life = 0;
                     continue;
                 }
@@ -1590,7 +1611,9 @@ impl MatchWorld {
         let holds = match p.kind {
             shot::RIFT => p.hits > 1,
             shot::RAIN | shot::FANG => p.w < crate::ultra::LAST_FALL,
-            shot::BREATH | shot::BEAM => p.hits > 1,
+            shot::BREATH | shot::BEAM | shot::VORTEX | shot::HALO => p.hits > 1,
+            shot::WALL => true,
+            shot::FIST | shot::MISSILE => p.w < crate::ultra::LAST_FALL,
             _ => false,
         };
         let last = p.hits == 1 && !holds;
@@ -1615,13 +1638,13 @@ impl MatchWorld {
         self.projectiles[i].hits -= 1;
         self.projectiles[i].cool = 9;
         // A boomerang flies on after hitting; the rest go out with their last hit
-        if self.projectiles[i].hits == 0 && p.kind != shot::BOOMERANG && !ground {
+        if self.projectiles[i].hits == 0 && !matches!(p.kind, shot::BOOMERANG | shot::RETURN) && !ground {
             self.projectiles[i].life = 0;
         }
-        if p.kind == shot::BOOMERANG {
+        if matches!(p.kind, shot::BOOMERANG | shot::RETURN) {
             self.projectiles[i].hits = 0;
         }
-        if matches!(p.kind, shot::MIRROR | shot::BLOT) {
+        if matches!(p.kind, shot::MIRROR | shot::BLOT | shot::MINE) {
             self.projectiles[i].life = 8; // It breaks on whoever walks into it
         }
         let from = if ground { None } else { Some(p.vx) };
@@ -1723,7 +1746,7 @@ impl MatchWorld {
         self.keep_together();
 
         let [a, b] = &self.fighters;
-        let through = |f: &Fighter| f.action == Action::Thrown || burrowed(f) || (f.action == Action::Knockdown && f.down);
+        let through = |f: &Fighter| f.action == Action::Thrown || burrowed(f) || f.is_away() || (f.action == Action::Knockdown && f.down);
         if through(a) || through(b) || (a.y - b.y).abs() >= 54.0 {
             return;
         }
@@ -1754,7 +1777,7 @@ impl MatchWorld {
         if !atk.is_attacking() {
             return None;
         }
-        let mut hit = hit_at(atk.kind, atk.action, atk.action_frame)?;
+        let mut hit = atk.hit_on(atk.action_frame)?;
         if atk.awakened_as(FighterKind::Cora) {
             hit.reach *= CORA_REACH;
         }
@@ -1906,7 +1929,7 @@ impl MatchWorld {
 
         // A clean hit. Longer combos do less damage per hit.
         let def = &self.fighters[def_idx];
-        let counter = def.is_attacking() && def.action_frame <= crate::moves::last_active(def.kind, def.action);
+        let counter = def.is_attacking() && def.action_frame <= def.last_active();
         let punish = (def.is_attacking() && !counter) || def.action == Action::Stagger;
         let combo = if def.reeling() && def.action != Action::Stagger { def.combo_hits + 1 } else { 1 };
         let airborne = !def.on_ground();
@@ -1984,7 +2007,7 @@ impl MatchWorld {
     fn push_back_at_wall(&mut self, atk_idx: usize, def_idx: usize, push: f32, is_shot: bool) {
         let x = self.fighters[def_idx].x;
         let at_wall = if push > 0.0 { x >= ARENA_RIGHT - 2.0 } else { x <= ARENA_LEFT + 2.0 };
-        if at_wall && !is_shot && !matches!(self.fighters[atk_idx].action, Action::Super | Action::Ultra | Action::FeralSuper) {
+        if at_wall && !is_shot && !matches!(self.fighters[atk_idx].action, Action::Super | Action::Ultra | Action::FeralSuper | Action::Fused) {
             let v = self.fighters[def_idx].vx;
             self.fighters[atk_idx].vx = -v * 0.8;
         }
@@ -2022,7 +2045,7 @@ impl MatchWorld {
 /// How the move a fighter is doing has to be blocked.
 pub(crate) fn hit_level(f: &Fighter) -> Level {
     for af in f.action_frame..=f.action_total {
-        if let Some(h) = hit_at(f.kind, f.action, af) {
+        if let Some(h) = f.hit_on(af) {
             return h.level;
         }
     }

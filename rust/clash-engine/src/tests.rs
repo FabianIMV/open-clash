@@ -1,3 +1,4 @@
+use crate::fusion::{fusions, gift_of, touches, Echo, Form, Touch, FUSED_TIME};
 use crate::inverse::{feral_super, ferals, perk_of, Feral, FeralSuper, Perk};
 use crate::moves::{hit_at, last_active, total, Level};
 use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
@@ -549,7 +550,9 @@ fn awakened_blows_hurt_more_and_it_carries_over_to_the_next_round() {
         for input in [IN_LIGHT, IN_HEAVY, IN_HEAVY | IN_RIGHT] {
             let normal = dealt(close(f, FighterKind::Bram, 48.0), input);
             let strong = dealt(awakened(f, FighterKind::Bram, 48.0), input);
-            assert_eq!(strong, normal * LEVELS[0].damage / 100, "{f:?}");
+            // A throw is the same in every form; the blows also change in how they land
+            let more = normal * LEVELS[0].damage / 100;
+            assert!(if input & IN_RIGHT != 0 { strong == more } else { (more * 88 / 100..=more * 126 / 100).contains(&strong) }, "{f:?}: {normal} {strong}");
         }
     }
     let mut w = awakened(FighterKind::Kairo, FighterKind::Vesper, 50.0);
@@ -663,7 +666,7 @@ fn everybody_awakens_in_their_own_way() {
     let mut w = awakened(FighterKind::Umbra, FighterKind::Bram, 50.0);
     w.fighters[0].hp = 500;
     tap(&mut w, IN_HEAVY, 0, 20);
-    assert!((510..530).contains(&w.fighters[0].hp));
+    assert!((505..545).contains(&w.fighters[0].hp), "{}", w.fighters[0].hp);
 }
 
 #[test]
@@ -1003,12 +1006,12 @@ fn the_same_gauge_goes_either_way() {
         tap(&mut w, IN_INVERT, 0, 60);
         assert_eq!((w.fighters[0].power, w.fighters[0].inverse), (1, true), "{f:?}");
         assert!(w.fighters[0].spirit < SPIRIT_MAX);
-        // At the next full gauge, any button goes up, on its own side
-        for (button, inverse) in [(IN_POWER, false), (IN_INVERT, true)] {
+        // At the next full gauge both go up: its own button in the same form, the other one fusing them
+        for (button, form) in [(IN_POWER, Form::InverseFirst), (IN_INVERT, Form::Inverse)] {
             let mut w = w.clone();
             w.fighters[0].spirit = SPIRIT_MAX;
             tap(&mut w, button, 0, 60);
-            assert_eq!((w.fighters[0].power, w.fighters[0].inverse), (2, inverse), "{f:?}");
+            assert_eq!((w.fighters[0].power, w.fighters[0].form()), (2, form), "{f:?}");
             assert_eq!(w.fighters[0].meter, 100);
         }
         run(&mut w, LEVELS[0].frames as u32, 0, 0);
@@ -1227,4 +1230,292 @@ fn sides() {
         n += tries;
     }
     println!("all {}%", all * 100 / n);
+}
+
+// ----------------------------------------------------------------- fusions
+
+/// Phase 2 of a fusion. `beast`: the inverse form commands.
+fn fused(p1: FighterKind, p2: FighterKind, gap: f32, beast: bool) -> MatchWorld {
+    let mut w = awakened(p1, p2, gap);
+    let f = &mut w.fighters[0];
+    f.power = 2;
+    f.inverse = beast;
+    f.fused = true;
+    f.power_timer = f.power_total();
+    w
+}
+
+#[test]
+fn the_other_button_fuses_and_the_first_form_commands() {
+    for f in ALL {
+        for (first, second, form) in [(IN_INVERT, IN_POWER, Form::InverseFirst), (IN_POWER, IN_INVERT, Form::AwakeFirst)] {
+            let mut w = close(f, FighterKind::Bram, 200.0);
+            w.fighters[0].spirit = SPIRIT_MAX;
+            tap(&mut w, first, 0, 60);
+            assert!(!w.fighters[0].is_fused());
+            w.fighters[0].spirit = SPIRIT_MAX;
+            let left = [first, second].map(|b| {
+                let mut w = w.clone();
+                tap(&mut w, b, 0, 60);
+                (w.fighters[0].form(), w.fighters[0].power_timer)
+            });
+            assert_ne!(left[0].0, form, "{f:?}: its own button does not fuse");
+            assert_eq!(left[1].0, form, "{f:?}");
+            assert!(left[1].1.abs_diff(left[0].1 + FUSED_TIME) < 8, "{left:?}");
+
+            // Full once more: either button goes up, and it is still the same fusion
+            tap(&mut w, second, 0, 60);
+            for b in [first, second] {
+                let mut w = w.clone();
+                w.fighters[0].spirit = SPIRIT_MAX;
+                tap(&mut w, b, 0, 60);
+                assert_eq!((w.fighters[0].form(), w.fighters[0].power), (form, 3), "{f:?}");
+            }
+            // It goes on in the next round, and ends
+            w.fighters[1].hp = 1;
+            w.fighters[1].x = w.fighters[0].x + 50.0;
+            tap(&mut w, IN_LIGHT, 0, 20);
+            while w.phase != MatchPhase::Fight {
+                w.step(Some(0), Some(0));
+            }
+            assert_eq!((w.round, w.fighters[0].form()), (2, form));
+            run(&mut w, LEVELS[1].frames as u32 + FUSED_TIME as u32, 0, 0);
+            assert_eq!((w.fighters[0].form(), w.fighters[0].inverse), (Form::Usual, false));
+        }
+    }
+}
+
+#[test]
+fn every_fusion_has_powers_of_its_own() {
+    let all: Vec<_> = ALL.into_iter().flat_map(fusions).map(|f| (f.echoes, f.best)).collect();
+    for f in ALL {
+        let [a, b] = fusions(f);
+        assert!(a.echoes != b.echoes && a.best != b.best && a.echoes[0] != a.echoes[1] && b.echoes[0] != b.echoes[1], "{f:?}");
+        assert_ne!(gift_of(f), perk_of(f), "{f:?}");
+        let [awake, inverse] = touches(f);
+        assert_ne!(awake, inverse, "{f:?}");
+    }
+    assert_eq!(all.len(), 36);
+}
+
+/// From how far the echo of a move can find the rival.
+fn echo_gap(e: Echo) -> f32 {
+    match e {
+        Echo::Twin | Echo::Halo | Echo::Mine => 74.0,
+        _ => 170.0,
+    }
+}
+
+#[test]
+fn every_power_of_a_fusion_has_its_echo() {
+    for f in ALL {
+        for beast in [true, false] {
+            let fusion = &fusions(f)[!beast as usize];
+            for (k, buttons) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL].into_iter().enumerate() {
+                let e = fusion.echoes[k];
+                let dealt = |fused_: bool, guard: u32| {
+                    let mut w = fused(f, FighterKind::Bram, echo_gap(e), beast);
+                    w.fighters[0].fused = fused_;
+                    let hp = w.fighters[1].hp;
+                    w.step(Some(buttons), Some(guard));
+                    let mut echoes = 0;
+                    for _ in 0..240 {
+                        w.step(Some(0), Some(guard));
+                        echoes = echoes.max(w.projectiles.iter().filter(|p| p.is_echo()).count());
+                        assert!(w.projectiles.iter().all(|p| !p.is_echo() || p.second == (k == 1)));
+                    }
+                    assert!(w.fighters[0].can_act() && w.projectiles.iter().all(|p| !p.is_echo()), "{f:?} {beast} {e:?} ends {:?} {:?} {:?}", w.fighters[0].action, w.phase, w.projectiles);
+                    (echoes, hp - w.fighters[1].hp)
+                };
+                let (echoes, clean) = dealt(true, 0);
+                assert!(echoes > 0, "{f:?} {beast} {e:?}");
+                assert_eq!(dealt(false, 0).0, 0);
+                assert!((60..=430).contains(&clean), "{f:?} {beast} {k} {e:?} takes {clean}");
+                let best = [IN_RIGHT, IN_LEFT, IN_RIGHT | IN_DOWN, IN_UP].into_iter().map(|g| dealt(true, g).1).min().unwrap();
+                assert!(best <= 200 && best < clean, "{f:?} {beast} {k} {e:?} blocked takes {best} of {clean}");
+            }
+            // In the air too
+            let mut w = fused(f, FighterKind::Bram, 90.0, beast);
+            run(&mut w, 14, IN_UP, 0);
+            run(&mut w, 2, IN_DOWN | IN_SPECIAL, 0);
+            assert_eq!(w.fighters[0].action, Action::AirPower);
+            let mut seen = false;
+            for _ in 0..30 {
+                w.step(Some(0), Some(0));
+                seen |= w.projectiles.iter().any(|p| p.is_echo());
+            }
+            assert!(seen, "{f:?} {beast} in the air");
+        }
+    }
+}
+
+#[test]
+fn the_super_of_a_fusion_reaches_everywhere_and_can_be_blocked() {
+    for f in ALL {
+        for beast in [true, false] {
+            let best = fusions(f)[!beast as usize].best;
+            let cast = |gap: f32, x: f32, down: u32, guard: u32| {
+                let mut w = fused(f, FighterKind::Bram, gap, beast);
+                w.fighters[0].x = x;
+                w.fighters[1].x = x + gap;
+                w.fighters[0].meter = 100;
+                let hp = w.fighters[1].hp;
+                w.step(Some(IN_SUPER | down), Some(guard));
+                let done = w.fighters[0].action;
+                run(&mut w, 260, 0, guard);
+                assert!(w.projectiles.is_empty() && w.fighters[0].can_act(), "{f:?} {best:?} {:?} {:?}", w.projectiles, w.fighters[0].action);
+                (done, hp - w.fighters[1].hp)
+            };
+            for (gap, x) in [(60.0, 500.0), (200.0, 300.0), (420.0, 300.0), (100.0, ARENA_RIGHT - 100.0), (500.0, ARENA_LEFT)] {
+                let (done, dealt) = cast(gap, x, 0, 0);
+                assert_eq!(done, Action::Fused);
+                assert!((440..=620).contains(&dealt), "{f:?} {best:?} at {gap}, {x}: {dealt}");
+                let guarded = [IN_RIGHT, IN_LEFT].map(|g| cast(gap, x, 0, g).1).into_iter().min().unwrap();
+                assert!(guarded < dealt / 2, "{f:?} {best:?} at {gap}: {guarded} through a block");
+            }
+            // And the Ultra is still there
+            assert_eq!(cast(200.0, 300.0, IN_DOWN, 0).0, Action::Ultra);
+        }
+    }
+}
+
+#[test]
+fn every_form_hits_in_its_own_way() {
+    let blow = |w: &MatchWorld, input: u32| {
+        let mut w = w.clone();
+        let hp = w.fighters[1].hp;
+        w.step(Some(input), Some(0));
+        let touch = w.fighters[0].touch(w.fighters[0].action);
+        let start = w.frame;
+        let (mut hits, mut first, mut air, mut near) = (0, 0, false, w.fighters[1].x);
+        for _ in 0..80 {
+            w.step(Some(0), Some(0));
+            // Not by its health: a poisoned wound goes on taking it
+            if w.events.iter().any(|e| e.starts_with("hit_")) {
+                hits += 1;
+                if first == 0 {
+                    first = w.frame - start;
+                }
+            }
+            air |= w.fighters[1].y < GROUND_Y - 10.0;
+            near = near.min(w.fighters[1].x);
+        }
+        assert!(w.fighters[0].can_act());
+        (touch, hits, first, air, near, hp - w.fighters[1].hp)
+    };
+    for f in ALL {
+        let [awake, inverse] = touches(f);
+        let forms = [
+            (awakened(f, FighterKind::Bram, 46.0), awake, awake),
+            (inverted(f, FighterKind::Bram, 46.0), inverse, inverse),
+            (fused(f, FighterKind::Bram, 46.0, true), awake, inverse),
+            (fused(f, FighterKind::Bram, 46.0, false), inverse, awake),
+        ];
+        let usual = close(f, FighterKind::Bram, 46.0);
+        assert_eq!(blow(&usual, IN_HEAVY).0, None);
+        for (w, light, heavy) in forms {
+            for (input, want) in [(IN_LIGHT, light), (IN_DOWN | IN_LIGHT, light), (IN_HEAVY, heavy), (IN_DOWN | IN_HEAVY, heavy)] {
+                let (touch, hits, first, air, _, dealt) = blow(&w, input);
+                let plain = blow(&usual, input);
+                assert_eq!(touch, Some(want), "{f:?}");
+                assert!(dealt > plain.5, "{f:?} {want:?} {input}: {dealt} and {} before", plain.5);
+                match want {
+                    Touch::Double => assert_eq!(hits, 2, "{f:?} {input}"),
+                    Touch::Swift => assert!(first < plain.2, "{f:?} {input}"),
+                    Touch::Rising if input == IN_HEAVY => assert!(air && !plain.3, "{f:?}"),
+                    Touch::Hook if input == IN_HEAVY => {
+                        // From farther, where there is room to pull
+                        let mut w = w.clone();
+                        w.fighters[1].x = 568.0;
+                        assert!(blow(&w, input).4 < 566.0, "{f:?}");
+                    }
+                    Touch::Breaker if input == IN_HEAVY => assert!(first > plain.2),
+                    _ => assert_eq!(hits, 1, "{f:?} {want:?} {input}"),
+                }
+            }
+        }
+    }
+}
+
+/// The same as `an_awakened_fighter_has_no_endless_combo`, for the fusions.
+#[test]
+fn a_fusion_has_no_endless_combo() {
+    for (f, beast) in ALL.into_iter().flat_map(|f| [(f, false), (f, true)]) {
+        // The last ones take turns, as a good player would
+        let mashed = [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_DOWN | IN_LIGHT, IN_RIGHT | IN_SPECIAL].map(|b| [b, b]);
+        for turns in mashed.into_iter().chain([[IN_LIGHT, IN_HEAVY], [IN_DOWN | IN_LIGHT, IN_HEAVY], [IN_LIGHT, IN_DOWN | IN_HEAVY], [IN_HEAVY, IN_SPECIAL]]) {
+            for gap in [50.0, 120.0, 220.0] {
+                for beat in [2, 5, 9, 14] {
+                    let mut w = fused(f, FighterKind::Bram, gap, beast);
+                    let mut worst = 0;
+                    for k in 0..LEVELS[1].frames as u32 {
+                        let input = turns[(k / beat % 2) as usize];
+                        let hold = input & !IN_BUTTONS;
+                        w.step(Some(if k % beat == 0 { input } else { hold }), Some(IN_RIGHT));
+                        worst = worst.max(w.fighters[1].combo_hits);
+                        if w.phase != MatchPhase::Fight {
+                            break;
+                        }
+                    }
+                    assert!(worst <= 9, "{f:?} beast {beast} {turns:?} gap {gap} beat {beat}: {worst} hits");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_cpu_fuses_both_ways_and_uses_what_it_gets() {
+    let mut forms = [0, 0];
+    let mut seen = std::collections::HashSet::new();
+    for (i, a) in ALL.into_iter().enumerate() {
+        for seed in 0..3 {
+            let mut w = MatchWorld::with_options(a, ALL[(i + 5) % ALL.len()], StageKind::SkyPagoda, GameMode::Versus, 2, 4, 21 + seed);
+            while w.phase != MatchPhase::MatchEnd {
+                w.step(None, None);
+                for f in w.fighters.iter().filter(|f| f.is_fused()) {
+                    seen.insert(f.action.as_str());
+                    if f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 14 {
+                        forms[!f.inverse as usize] += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(forms[0] > 8 && forms[1] > 8, "{forms:?}");
+    for action in ["fused", "ultra", "special", "skill", "feral", "feral_skill", "heavy", "light"] {
+        assert!(seen.contains(action), "{action}");
+    }
+}
+
+/// `cargo test --release fusions_side -- --ignored --nocapture`: one that only wants to
+/// fuse in one of its two ways, against everybody else. Both have to be worth it.
+#[test]
+#[ignore]
+fn fusions_side() {
+    let mut all = [0, 0];
+    for f in ALL {
+        let mut line = String::new();
+        for (k, beast) in [true, false].into_iter().enumerate() {
+            let mut won = 0;
+            const N: u32 = 340;
+            for seed in 0..N {
+                let rival = ALL[(seed as usize) % ALL.len()];
+                let me = (seed / 18 % 2) as usize;
+                let (a, b) = if me == 0 { (f, rival) } else { (rival, f) };
+                let mut w = MatchWorld::with_options(a, b, StageKind::SkyPagoda, GameMode::Versus, 1, 4, seed * 7 + 1);
+                while w.phase != MatchPhase::MatchEnd {
+                    w.step(None, None);
+                    let g = &mut w.fighters[me];
+                    g.turning = beast;
+                    g.fusing = g.power > 0;
+                }
+                won += (w.winner as usize == me) as u32;
+            }
+            line += &format!(" {:4}%", won * 100 / N);
+            all[k] += won * 100 / N;
+        }
+        println!("{:8} inverse first, awake first:{line}", f.id_str());
+    }
+    println!("all {} {}", all[0] / ALL.len() as u32, all[1] / ALL.len() as u32);
 }

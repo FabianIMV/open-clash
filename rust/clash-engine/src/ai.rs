@@ -7,7 +7,7 @@
 
 use crate::air::{air_style, AirStyle};
 use crate::inverse::{feral_super, ferals, Feral, FeralSuper};
-use crate::moves::{last_active, Level};
+use crate::moves::Level;
 use crate::sim::hit_level;
 use crate::types::*;
 use crate::ultra::ULTRA_POWER;
@@ -54,9 +54,10 @@ fn style(kind: FighterKind) -> Style {
     }
 }
 
-/// The best Super it has.
-fn super_buttons(my: &Fighter) -> u32 {
-    IN_SUPER | if my.power >= ULTRA_POWER && !my.inverse { IN_DOWN } else { 0 }
+/// The best Super it has. A fusion has two, and `r` chooses.
+fn super_buttons(my: &Fighter, r: u32) -> u32 {
+    let ultra = if my.is_fused() { r % 5 < 2 } else { my.power >= ULTRA_POWER && !my.inverse };
+    IN_SUPER | if ultra { IN_DOWN } else { 0 }
 }
 
 /// Whether a move of the inverse form does something from this far.
@@ -172,11 +173,11 @@ impl MatchWorld {
         // --- An attack is coming: guard it, parry it or eat it
         // Awakened, the Supers that run go after the rival from anywhere
         let threat = dist < 150.0 || (foe.action == Action::Super && (dist < 260.0 || foe.power > 0))
-            || matches!(foe.action, Action::Ultra | Action::FeralSuper)
+            || matches!(foe.action, Action::Ultra | Action::FeralSuper | Action::Fused)
             || (matches!(foe.action, Action::Feral | Action::FeralSkill) && dist < 280.0);
         if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
             b.seen_attack = foe.serial;
-            let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);
+            let left = foe.last_active().saturating_sub(foe.action_frame);
             if hit_level(&foe) == Level::Grab {
                 // Guarding does not help: over it, or away
                 if left > 0 && r < GUARD[lv] {
@@ -253,7 +254,7 @@ impl MatchWorld {
             Action::Stagger => foe.stun > 6,
             Action::Throw => !foe.landed && foe.action_frame > 6,
             _ => foe.is_attacking()
-                && foe.action_frame > last_active(foe.kind, foe.action)
+                && foe.action_frame > foe.last_active()
                 && foe.action_total > foe.action_frame + 8,
         };
         if open && dist < spec.heavy_range + 26.0 && b.seen_punish != foe.serial {
@@ -261,7 +262,7 @@ impl MatchWorld {
             if r < PUNISH[lv] {
                 self.brains[me] = b;
                 return if my.meter >= 100 && r2 < 40 + lv as u32 * 6 {
-                    super_buttons(&my)
+                    super_buttons(&my, r)
                 } else if r2 < 60 {
                     IN_HEAVY
                 } else {
@@ -291,7 +292,7 @@ impl MatchWorld {
     fn next_in_combo(&mut self, my: &Fighter, r: u32, lv: usize, dist: f32) -> u32 {
         let safe = my.landed;
         if my.meter >= 100 && safe && r < 25 + lv as u32 * 8 && my.action != Action::Low {
-            return super_buttons(my);
+            return super_buttons(my, r);
         }
         match my.action {
             Action::Light | Action::Low if my.chain < 2 && r < 45 => {
@@ -337,8 +338,10 @@ impl MatchWorld {
         b.wait = (pause / 2 + r2 % pause.max(1)) as u16;
         b.hold = 0;
         if my.power_ready() && (dist > 160.0 || foe.reeling()) && r2 < 16 + lv as u32 * 8 {
-            // One way or the other, as it comes
-            return if self.roll() < 50 { IN_INVERT } else { IN_POWER };
+            // One way or the other, as it comes. In a form, the other button fuses them:
+            // the better it plays, the more it looks for it
+            let other = if my.power == 0 { 50 } else { 50 + lv as u32 * 4 };
+            return if (self.roll() < other) != my.inverse { IN_INVERT } else { IN_POWER };
         }
         let hold = |b: &mut Brain, bits: u32, frames: u16| {
             b.hold = bits;
@@ -348,13 +351,15 @@ impl MatchWorld {
         };
 
         if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 {
-            let reaches = if my.inverse {
+            let reaches = if my.is_fused() {
+                true
+            } else if my.inverse {
                 feral_super(my.kind) != FeralSuper::Beam || (60.0..330.0).contains(&dist)
             } else {
                 spec.super_projectile || dist < 150.0 || my.power >= ULTRA_POWER
             };
             if reaches {
-                return super_buttons(my);
+                return super_buttons(my, r2);
             }
         }
         if my.inverse && special_ready && r2 < sure * 3 / 4 {

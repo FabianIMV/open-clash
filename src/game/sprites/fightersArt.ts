@@ -2,16 +2,17 @@
 // Fighter sheets, portraits, and which frame goes with each moment of a move.
 // ============================================================================
 
-import { BURROW, FERALS, HUNT, INVERSE_FORM, type FighterId, type FighterView } from '../types';
+import { BURROW, FERALS, HUNT, COMET, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, TOUCHES, type FighterId, type FighterView } from '../types';
 import type { Beat } from './art';
 import { AtlasBuilder, type AtlasData } from './atlas';
 import { AwakenJob, awakenedColors } from './awakening';
 import { BOSS_ART } from './bosses';
 import { COLORS, FOOT, FRAME_H, FRAME_W, paintFighter, TRANSFORMS } from './costumes';
+import { FUSION_ART } from './fusion';
 import { INVERSE_ART } from './inverse';
 import { hex, mix, PixelCanvas } from './pixels';
 import { REMADE } from './remade';
-import type { Pt } from './rig';
+import type { Pt, RigPainter } from './rig';
 import { FRAME_NAMES, IDLE_FRAMES, poseOf, WALK_FRAMES, type FrameName } from './poses';
 
 export type Look = 0 | 1;
@@ -20,11 +21,13 @@ export type Look = 0 | 1;
 export class FighterSheetJob {
   private ab = new AtlasBuilder();
   private next = 0;
+  /** The frame that is half painted. */
+  private open: RigPainter | null = null;
 
   constructor(
     readonly id: FighterId,
     readonly look: Look,
-    /** Paint the body and the colors of this form: 2 or `INVERSE_FORM`. 0 is the normal one. */
+    /** Paint the body and the colors of this form: 2, `INVERSE_FORM` or a fusion. 0 is the normal one. */
     readonly form = 0
   ) {}
 
@@ -38,7 +41,11 @@ export class FighterSheetJob {
     const colors = this.form ? awakenedColors(this.id, this.look, this.form) : COLORS[this.id][this.look];
     while (this.next < FRAME_NAMES.length) {
       const name = FRAME_NAMES[this.next];
-      this.ab.add(name, paintFighter(this.id, this.look, poseOf(this.id, name, this.form === INVERSE_FORM), this.next, 1, colors, this.form).out, FOOT[0], FOOT[1]);
+      // The fusions are painted while the match goes on: a frame can take several visits
+      this.open ??= paintFighter(this.id, this.look, poseOf(this.id, name, this.form), this.next, 1, colors, this.form, isFusion(this.form));
+      if (!this.open.work(end)) return null;
+      this.ab.add(name, this.open.out, FOOT[0], FOOT[1]);
+      this.open = null;
       this.next++;
       if (Date.now() >= end) return null;
     }
@@ -73,14 +80,14 @@ export class TransformJob {
 
 /** What turns the normal sheet of a fighter into the one of a phase. */
 export const phaseJob = (id: FighterId, look: Look, sheet: AtlasData, phase: number): AwakenJob | TransformJob =>
-  phase === INVERSE_FORM || (phase === 2 && TRANSFORMS.includes(id)) ? new TransformJob(id, look, phase) : new AwakenJob(id, look, sheet, phase);
+  phase >= INVERSE_FORM || (phase === 2 && TRANSFORMS.includes(id)) ? new TransformJob(id, look, phase) : new AwakenJob(id, look, sheet, phase);
 
 /** Phase 3 of those who turned into something else: their new body, in other colors. */
 export const lastPhaseJob = (id: FighterId, look: Look, sheet: AtlasData): AwakenJob => new AwakenJob(id, look, sheet, 3, false, 2);
 
 /** Any pose, any size: menus and splash screens. */
 export function paintPose(id: FighterId, look: Look, frame: FrameName, zoom: number, form = 0): PixelCanvas {
-  return paintFighter(id, look, poseOf(id, frame, form === INVERSE_FORM), 0, zoom, form ? awakenedColors(id, look, form) : undefined, form).out;
+  return paintFighter(id, look, poseOf(id, frame, form), 0, zoom, form ? awakenedColors(id, look, form) : undefined, form).out;
 }
 
 export const PORTRAIT = 72;
@@ -88,14 +95,53 @@ export const PORTRAIT = 72;
 const FACE_AT: Partial<Record<FighterId, [body: Pt, beast: Pt]>> = { zarek: [[6, 11], [20, 16]], alba: [[0, 43], [0, 43]] };
 
 function faceAt(id: FighterId, form: number): Pt {
+  if (isFusion(form)) return FUSION_ART[id][form - INVERSE_FIRST].face ?? faceAt(id, form === INVERSE_FIRST ? INVERSE_FORM : 2);
   if (form === INVERSE_FORM) return INVERSE_ART[id].face ?? [0, 0];
   const own = REMADE[id]?.face ?? (id in BOSS_ART ? BOSS_ART[id as keyof typeof BOSS_ART].face : undefined);
   return own ?? FACE_AT[id]?.[form > 1 ? 1 : 0] ?? [0, 0];
 }
 
+const PORTRAIT_ZOOM = 4;
+
+/** The portrait of a form, a bit at a time: the body behind it takes as long as ten frames of a match. */
+export class PortraitJob {
+  private body: RigPainter;
+
+  constructor(
+    readonly id: FighterId,
+    readonly look: Look,
+    readonly bust: boolean,
+    readonly form: number,
+    later = true
+  ) {
+    this.body = portraitBody(id, look, form, later);
+  }
+
+  step(ms: number): PixelCanvas | null {
+    return this.body.work(Date.now() + ms) ? framePortrait(this.id, this.look, this.bust, this.form, this.body.out) : null;
+  }
+}
+
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
-export function paintPortrait(id: FighterId, look: Look, bust = false, form = 0): PixelCanvas {
-  const z = 4;
+export const paintPortrait = (id: FighterId, look: Look, bust = false, form = 0): PixelCanvas => framePortrait(id, look, bust, form, portraitBody(id, look, form, false).out);
+
+function portraitBody(id: FighterId, look: Look, form: number, later: boolean): RigPainter {
+  const stand = poseOf(id, 'idle0', form);
+  return paintFighter(
+    id,
+    look,
+    // Shoulders square, weapon out of the way
+    { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
+    0,
+    PORTRAIT_ZOOM,
+    form ? awakenedColors(id, look, form) : COLORS[id][look],
+    form,
+    later
+  );
+}
+
+function framePortrait(id: FighterId, look: Look, bust: boolean, form: number, pc: PixelCanvas): PixelCanvas {
+  const z = PORTRAIT_ZOOM;
   const out = new PixelCanvas(PORTRAIT, PORTRAIT);
   const c = form ? awakenedColors(id, look, form) : COLORS[id][look];
   const night = hex('#0b0f24');
@@ -107,17 +153,6 @@ export function paintPortrait(id: FighterId, look: Look, bust = false, form = 0)
       out.set(x, y, mix(a, b, Math.min(1, Math.floor((t + (((x + y * 2) % 4) - 1.5) * 0.02) * 7) / 6)));
     }
   }
-  const stand = poseOf(id, 'idle0', form === INVERSE_FORM);
-  const pc = paintFighter(
-    id,
-    look,
-    // Shoulders square, weapon out of the way
-    { ...stand, hip: [0, 0], lean: 2, tilt: 0, handN: [-4, 13], handF: [6, 13], weapon: -90, prop: '', wind: [9, -3] },
-    0,
-    z,
-    c,
-    form
-  ).out;
   // Find the top of the head, and frame from there
   const cx = (FOOT[0] + 2) * z;
   let top = 0;
@@ -252,11 +287,17 @@ function superFrame(id: FighterId, af: number): FrameName {
 
 /**
  * Under the floor or vanished, in its inverse form: there is nothing to draw.
- * As `burrowed` in `inverse.rs`.
+ * As `burrowed` in `inverse.rs`, and `is_away` in `fusion.rs`.
  */
 export function isGone(f: FighterView): boolean {
   const af = f.actionFrame;
   const style = FERALS[f.feral];
+  if (style === 'comet') {
+    const falls = Math.round((f.actionTotal - COMET.first - 16) / COMET.gap);
+    // It is seen a bit before it hits, on its way down
+    const at = (af - COMET.first + COMET.gap) % COMET.gap;
+    return af >= 6 && af < COMET.first + falls * COMET.gap - 10 && at >= COMET.up && at < COMET.gap - COMET.fall;
+  }
   if (style === 'burrow') return af >= BURROW.under && af < BURROW.out;
   if (style !== 'hunt' || af < 4) return false;
   const bites = Math.round((f.actionTotal - HUNT.first - 14) / HUNT.gap);
@@ -311,6 +352,38 @@ function feralSuperFrame(f: FighterView): FrameName {
   }
 }
 
+/** The Super of a fusion, with the four poses of a Super and those of the air. */
+function fusedFrame(f: FighterView): FrameName {
+  const af = f.actionFrame;
+  const left = f.actionTotal - af;
+  if (af < 12) return FERALS[f.feral] === 'comet' && af > 3 ? 'sky_a' : 'super_a';
+  switch (FERALS[f.feral]) {
+    case 'comet': {
+      const at = (af - COMET.first + COMET.gap) % COMET.gap;
+      if (at >= COMET.gap - COMET.fall && left > 24) return 'sky_c';
+      return left < 8 ? 'super_e' : left < 26 ? 'super_d' : Math.floor((af - COMET.first) / COMET.gap) % 2 ? 'super_c' : 'super_b';
+    }
+    case 'barrage':
+      return left < 9 ? 'super_e' : left < 22 ? 'super_d' : Math.floor(af / 5) % 2 ? 'super_c' : 'super_b';
+    case 'avatar':
+      return left < 9 ? 'super_e' : left < 20 ? 'super_d' : (af - 12) % 12 < 6 ? 'super_b' : 'super_c';
+    default:
+      return left < 9 ? 'super_e' : left < 24 ? 'super_d' : Math.floor(af / 4) % 2 ? 'super_c' : 'super_b';
+  }
+}
+
+/** Frames later, or sooner, that a blow lands because of how its form hits (`Touch::late` in `fusion.rs`). */
+const LATE: Record<string, [light: number, heavy: number]> = { swift: [-1, -2], breaker: [0, 3] };
+
+/** Frame of an ordinary blow as if it were the usual one: the sprites go by it, whatever its form does. */
+export function blowFrame(f: FighterView): number {
+  const late = LATE[TOUCHES[f.touch] ?? ''];
+  if (!late) return f.actionFrame;
+  const heavy = f.action === 'heavy' || f.action === 'sweep' || f.action === 'air_heavy';
+  // On the floor only: in the air, the slow ones are not slower
+  return Math.max(0, f.actionFrame - (heavy && (late[1] < 0 || f.action !== 'air_heavy') ? late[1] : heavy ? 0 : late[0]));
+}
+
 /** The sprite for a fighter as the engine describes it. */
 export function frameOf(f: FighterView, clock: number): FrameName {
   const af = f.actionFrame;
@@ -333,7 +406,9 @@ export function frameOf(f: FighterView, clock: number): FrameName {
     case 'parry':
       return 'parry';
     case 'light':
-      return af > 2 && af <= 9 && f.lightHand ? 'light2_c' : pick(MOVES.light, af);
+      // A double one uses both hands
+      if (TOUCHES[f.touch] === 'double' && af > 8 && af < 13) return f.lightHand ? 'light_c' : 'light2_c';
+      return af > 2 && af <= 9 && f.lightHand ? 'light2_c' : pick(MOVES.light, blowFrame(f));
     case 'special':
       return pick(SPECIAL[f.kind], af);
     case 'skill':
@@ -350,6 +425,8 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return feralFrame(f, 'skill');
     case 'feral_super':
       return feralSuperFrame(f);
+    case 'fused':
+      return fusedFrame(f);
     case 'air_power': {
       if (!air) return 'sky_e';
       if (af < 8) return 'sky_a';
@@ -372,7 +449,12 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return af < 14 ? 'win_a' : 'win_b';
     default: {
       const beats = MOVES[f.action];
-      if (beats) return pick(beats, af);
+      if (beats) {
+        const at = blowFrame(f);
+        // The second blow of a double one: it goes back, and out again
+        if (TOUCHES[f.touch] === 'double' && !air && f.action !== 'low' && at > 12) return at < 15 ? pick(beats, f.action === 'heavy' ? 6 : 8) : at < 21 ? pick(beats, 13) : pick(beats, at);
+        return pick(beats, at);
+      }
       return `idle${Math.floor(clock / 7) % IDLE_FRAMES}`;
     }
   }

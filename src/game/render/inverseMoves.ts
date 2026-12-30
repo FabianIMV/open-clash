@@ -9,8 +9,9 @@ import type { SkCanvas } from '@shopify/react-native-skia';
 import { isGone } from '../sprites/fightersArt';
 import { artOf, tonesOf } from '../sprites/phaseTwo';
 import { hash2 } from '../sprites/pixels';
-import { BURROW, FERALS, HUNT, INVERSE_FORM, SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
+import { BURROW, FERALS, formOf, HUNT, INVERSE_FIRST, INVERSE_FORM, SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { getAwakenedFx, getPaints } from './assets';
+import { effectOf } from './awakening';
 import { oval, poly, rect, sprite } from './draw';
 
 const GROUND_Y = 296;
@@ -20,13 +21,15 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const swell = (af: number, from: number, to: number, edge = 4) => clamp(Math.min(af - from, to - af) / edge, 0, 1);
 /** Every phase does it all bigger. */
 const grow = (f: FighterView) => 1 + 0.12 * Math.max(0, f.power - 1);
-const tones = (f: FighterView) => tonesOf(f.kind, INVERSE_FORM);
+/** What it threw can outlive the form, and keeps its colors. */
+const isLead = (f: FighterView) => formOf(f) === INVERSE_FIRST;
+const tones = (f: FighterView) => tonesOf(f.kind, isLead(f) ? INVERSE_FIRST : INVERSE_FORM);
 
 type Piece = 'slash' | 'shot' | 'burst' | 'fang' | 'crest';
 
 /** One of its drawings, at any frame: it goes around. */
 function draw(c: SkCanvas, f: FighterView, name: Piece, n: number, x: number, y: number, scale: number, alpha = 1, flip = f.facing < 0, scaleX = scale): void {
-  const sheet = getAwakenedFx(f.kind, INVERSE_FORM);
+  const sheet = isLead(f) ? effectOf(f, name)?.[0] : getAwakenedFx(f.kind, INVERSE_FORM);
   if (!sheet || alpha <= 0) return;
   const { frames } = artOf(f.kind, name, INVERSE_FORM);
   const { sprite: paint } = getPaints();
@@ -141,9 +144,7 @@ export function drawInverseFront(c: SkCanvas, m: MatchView, f: FighterView): voi
     return;
   }
   const claw = (k: number, x: number, y: number, scale: number, flip = face < 0) => play(c, f, 'slash', k, x, y, scale * g, flip);
-  if (f.action === 'heavy' && af >= 6) claw((af - 6) / 12, f.x + face * 46, f.y - 46, 0.8);
-  else if (f.action === 'air_heavy' && af >= 6) claw((af - 6) / 12, f.x + face * 36, f.y - 30, 0.8);
-  else if (f.action === 'air_power' && af >= 8 && f.y < 290) draw(c, f, 'slash', t / 3, f.x + face * 26, f.y - 22, 0.85 * g, 0.9);
+  if (f.action === 'air_power' && af >= 8 && f.y < 290) draw(c, f, 'slash', t / 3, f.x + face * 26, f.y - 22, 0.85 * g, 0.9);
 
   if (f.action === 'feral_super' && m.superFreeze === 0) {
     if (style === 'frenzy') {

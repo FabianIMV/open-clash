@@ -944,8 +944,14 @@ export interface FighterView {
   inverse: number;
   /** While it transforms, whether it is going to the inverse form. */
   turning: number;
-  /** Which style of inverse move it is doing (`FERALS`). */
+  /** 1 in a fusion: `inverse` says which of the two forms commands. */
+  fused: number;
+  /** While it transforms, whether it is going to be a fusion. */
+  fusing: number;
+  /** Which style of inverse move, or of Super of a fusion, it is doing (`FERALS`). */
   feral: number;
+  /** How the ordinary blow it is throwing is (`TOUCHES`). 0: like the usual ones. */
+  touch: number;
   /** Health that its wounds will still take. */
   venom: number;
   action: string;
@@ -972,6 +978,8 @@ export interface FighterView {
   noteTimer: number;
   /** Set by the renderer: chained light attacks change hands. */
   lightHand?: boolean;
+  /** Set by the renderer: the last fusion it was in. What it threw then can outlive it. */
+  lastFusion?: number;
 }
 
 /** Frame of the 'power' action when the light bursts (as in the Rust engine). */
@@ -988,10 +996,16 @@ export const LAST_PHASE = 3;
  * this one the inverse form, the same body for every phase.
  */
 export const INVERSE_FORM = 4;
-export const formOf = (f: Pick<FighterView, 'power' | 'inverse'>): number => (f.power > 0 && f.inverse ? INVERSE_FORM : f.power);
+/** The two fusions: inverse and then awakened, and the other way around. The first one commands. */
+export const INVERSE_FIRST = 5;
+export const AWAKE_FIRST = 6;
+export const isFusion = (form: number): boolean => form > INVERSE_FORM;
+/** Whether a form has the body of a beast, or that body with something else. */
+export const isBeast = (form: number): boolean => form === INVERSE_FORM || form === INVERSE_FIRST;
+export const formOf = (f: Pick<FighterView, 'power' | 'inverse' | 'fused'>): number => (f.power <= 0 ? 0 : f.fused ? (f.inverse ? INVERSE_FIRST : AWAKE_FIRST) : f.inverse ? INVERSE_FORM : f.power);
 
 /** Styles of the inverse moves, by the number that the Rust engine gives (`style_of`). */
-export const FERALS = ['', 'pounce', 'charge', 'rend', 'roar', 'inhale', 'burrow', 'breath', 'swarm', 'tail', 'sting', 'frenzy', 'beam', 'eruption', 'hunt'] as const;
+export const FERALS = ['', 'pounce', 'charge', 'rend', 'roar', 'inhale', 'burrow', 'breath', 'swarm', 'tail', 'sting', 'frenzy', 'beam', 'eruption', 'hunt', 'comet', 'maelstrom', 'barrage', 'pincer', 'avatar'] as const;
 type FeralStyle = Exclude<(typeof FERALS)[number], ''>;
 /** The style of the X, the down + X and the Super of each inverse form, as in `inverse.rs`. */
 export const INVERSE_MOVES: Record<FighterId, [FeralStyle, FeralStyle, FeralStyle]> = {
@@ -1019,11 +1033,17 @@ export const BURROW = { under: 10, out: 28 };
 /** The bites of a hunt: the first one, frames between them, and how long each one is up. */
 export const HUNT = { first: 12, gap: 17, up: 7 };
 
+/** As in `fusion.rs`: the falls of a comet. `up` and `fall` are how long it is seen after and before each blow. */
+export const COMET = { first: 14, gap: 18, up: 7, fall: 5 };
+
+/** How the ordinary blows of a form are, by the number that the engine gives (`Touch` in `fusion.rs`). */
+export const TOUCHES = ['', 'edge', 'double', 'quake', 'rising', 'swift', 'hook', 'breaker'] as const;
+
 /** What `note` says (see `note` in the Rust engine). */
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora', 'shade', 'ripple', 'wisp', 'flock', 'stampede', 'ember', 'breath', 'swarm', 'beam', 'fang'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora', 'shade', 'ripple', 'wisp', 'flock', 'stampede', 'ember', 'breath', 'swarm', 'beam', 'fang', 'rise', 'fly', 'surge', 'drop', 'halo', 'mine', 'return', 'vortex', 'missile', 'wall', 'fist'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;
@@ -1043,6 +1063,8 @@ export interface ProjectileView {
   delay: number;
   life: number;
   super: number;
+  /** 1 when it is the echo of a down + X, in a fusion. */
+  second: number;
 }
 
 export interface SparkView {

@@ -5,6 +5,7 @@
 import { ES_ASCUA } from './ascua';
 import { ES_BRUMA } from './bruma';
 import { ES_DAY } from './day';
+import { ES_FUSIONS } from './fusions';
 import { ES_INVERSE } from './inverse';
 import { ES_REVES } from './reves';
 import { ES_SCREENS } from './screens';
@@ -30,6 +31,7 @@ export function langFromLocales(sources: Array<() => unknown>): Lang {
 
 export const ES: Record<string, string> = {
   ...ES_DAY,
+  ...ES_FUSIONS,
   ...ES_INVERSE,
   ...ES_BRUMA,
   ...ES_ASCUA,
@@ -409,6 +411,7 @@ const TEMPLATES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [/^(\d+) DMG$/, (m) => `${m[1]} DAÑO`],
   [/^STAGE (\d+)\/(\d+)$/, (m) => `COMBATE ${m[1]}/${m[2]}`],
   [/^STREAK (\d+)$/, (m) => `RACHA ${m[1]}`],
+  [/^PHASE (\d+)$/, (m) => `FASE ${m[1]}`],
   [/^LV (\d+)$/, (m) => `NV ${m[1]}`],
   [/^CHAPTER (\d+)$/, (m) => `CAPÍTULO ${m[1]}`],
   [/^(\w+) UNLOCKED!$/, (m) => `¡${m[1]} YA SE PUEDE ELEGIR!`],

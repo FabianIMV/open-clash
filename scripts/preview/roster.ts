@@ -1,7 +1,8 @@
 // ============================================================================
 // Contact sheets, to judge the drawings without the game:
 //   npx tsx scripts/preview/roster.ts <file.png> <zoom> <form> <frame,frame,...> [id,id,...]
-//       Fighters. `form` is 0 (usual), 1 to 3 (phases) or 4 (inverse). `0b`, `4b`: second colors.
+//       Fighters. `form` is 0 (usual), 1 to 3 (phases), 4 (inverse), 5 (fusion that the
+//       inverse form commands) or 6 (that of the awakening). `0b`, `4b`: second colors.
 //       The frame `face` is the portrait.
 //   npx tsx scripts/preview/roster.ts <file.png> <zoom> fx <form> <id>
 //       Every frame of the effects of a form; with form 0, what a boss throws.
@@ -18,12 +19,13 @@ import { BOSS_ART } from '../../src/game/sprites/bosses';
 import { paintFighter, FRAME_H, FRAME_W, COLORS } from '../../src/game/sprites/costumes';
 import { paintPortrait, PORTRAIT } from '../../src/game/sprites/fightersArt';
 import { paint } from '../../src/game/sprites/fxArt';
+import { FUSION_ART } from '../../src/game/sprites/fusion';
 import { INVERSE_ART } from '../../src/game/sprites/inverse';
 import { PHASE_TWO, phaseColor } from '../../src/game/sprites/phaseTwo';
 import { poseOf, type FrameName } from '../../src/game/sprites/poses';
 import { hex, PixelCanvas } from '../../src/game/sprites/pixels';
 import { paintStage, FLOOR_H, STAGE_H, STAGE_W } from '../../src/game/sprites/stageArt';
-import { INVERSE_FORM, type FighterId, type StageId } from '../../src/game/types';
+import { INVERSE_FIRST, INVERSE_FORM, isFusion, type FighterId, type StageId } from '../../src/game/types';
 
 const [file, z, kind, ...rest] = process.argv.slice(2);
 const zoom = Number(z);
@@ -49,12 +51,14 @@ if (kind === 'fx') {
   const form = Number(rest[0]);
   const id = rest[1] as FighterId;
   const arts: Record<string, FxArt> =
-    form === INVERSE_FORM
+    isFusion(form)
+      ? { ...FUSION_ART[id][form - INVERSE_FIRST].fx }
+      : form === INVERSE_FORM
       ? { ...INVERSE_ART[id].fx }
       : form === 0
         ? BOSS_ART[id as keyof typeof BOSS_ART].shots
         : { ...AWAKENED_FX[id], ...(form > 1 ? { crest: PHASE_TWO[id].crest, ultra: PHASE_TWO[id].ultra } : {}) };
-  const swap = form > 1 && form !== INVERSE_FORM ? phaseColor(id, form) : null;
+  const swap = form > 1 && form < INVERSE_FORM ? phaseColor(id, form) : null;
   const list = Object.entries(arts);
   const [w, h] = [Math.max(...list.map(([, a]) => a.w)) + 4, Math.max(...list.map(([, a]) => a.h)) + 4];
   sheet(w, h, list.map(([, a]) => Array.from({ length: a.frames }, (_, n) => paint(a.w, a.h, (x, y) => { const c = a.at(n, x, y); return c && swap ? swap(c) : c; }))), zoom);
@@ -82,7 +86,7 @@ if (kind === 'fx') {
           for (let y = 0; y < pc.h; y++) for (let x = 0; x < pc.w; x++) pc.set(x, y, face.get(Math.floor(x / zoom), Math.floor(y / zoom)));
           return pc;
         }
-        return paintFighter(id, look, poseOf(id, f, form === INVERSE_FORM), 0, zoom, form ? awakenedColors(id, look, form) : undefined, form).out;
+        return paintFighter(id, look, poseOf(id, f, form), 0, zoom, form ? awakenedColors(id, look, form) : undefined, form).out;
       })
     )
   );

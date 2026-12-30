@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { type EdgeInsets } from 'react-native-safe-area-context';
-import type { InputState } from '../game/types';
+import { INVERSE_FORM, isFusion, LAST_PHASE, type InputState } from '../game/types';
 import { tr } from '../i18n';
 import { C, Txt } from '../ui/kit';
 import { aimOf, steerStick } from './stick';
@@ -19,8 +19,11 @@ interface Props {
   tapsRef: React.MutableRefObject<InputState>;
   superReady: boolean;
   powerReady: boolean;
-  /** Phase 2: down and the star is an Ultra. */
+  /** From phase 2 on, and in the fusions: down and the star is an Ultra. */
   ultra: boolean;
+  /** The form it is in, as `formOf` says, and its phase: what the two Z do depends on them. */
+  form: number;
+  level: number;
   width: number;
   height: number;
   insets: EdgeInsets;
@@ -41,7 +44,14 @@ interface Button {
   r: number;
 }
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, width, height, insets, onPause, onTouch }) => {
+/** With the bar full inside a form, its own button goes up a phase and the other one fuses both. In a fusion, either goes up. */
+export function turnName(key: 'power' | 'invert', form: number, level: number): string {
+  if (!form) return key === 'power' ? 'AWAKEN' : 'INVERSE';
+  const own = form === INVERSE_FORM ? 'invert' : 'power';
+  return isFusion(form) || key === own ? `PHASE ${Math.min(level + 1, LAST_PHASE)}` : 'FUSION';
+}
+
+export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, form, level, width, height, insets, onPause, onTouch }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
@@ -218,6 +228,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
         const on = down.includes(b.key);
         const ready = (b.key === 'superMove' && superReady) || ((b.key === 'power' || b.key === 'invert') && powerReady);
         const two = b.key === 'superMove' && ultra;
+        // What it does right now, only when it can be pressed
+        const turn = (b.key === 'power' || b.key === 'invert') && ready ? turnName(b.key, form, level) : '';
+        const fuses = turn === 'FUSION';
         const off = (b.key === 'superMove' || b.key === 'power' || b.key === 'invert') && !ready;
         return (
           <View
@@ -225,15 +238,16 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
             pointerEvents="none"
             style={[
               styles.btn,
-              { left: b.x - b.r, top: b.y - b.r + (on ? 3 : 0), width: b.r * 2, height: b.r * 2, borderRadius: b.r, backgroundColor: b.color, opacity: off ? 0.28 : on ? 1 : 0.74 },
+              { left: b.x - b.r, top: b.y - b.r + (on ? 3 : 0), width: b.r * 2, height: b.r * 2, borderRadius: b.r, backgroundColor: fuses ? FUSED : b.color, opacity: off ? 0.28 : on ? 1 : 0.74 },
               ready && styles.ready,
+              fuses && styles.fuses,
             ]}
           >
             <Txt size={(two ? 11 : 14) * k} style={b.key === 'invert' && styles.turned}>
               {two ? '▼★' : b.letter}
             </Txt>
             <Txt size={5.5 * k} lines={1}>
-              {tr(two ? 'ULTRA' : b.name)}
+              {tr(two ? 'ULTRA' : turn || b.name)}
             </Txt>
           </View>
         );
@@ -246,6 +260,9 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
     </View>
   );
 };
+
+/** Both forms in one: neither the color of one button nor that of the other. */
+const FUSED = '#8a1fd0';
 
 const styles = StyleSheet.create({
   zone: { position: 'absolute', bottom: 0 },
@@ -262,6 +279,7 @@ const styles = StyleSheet.create({
   btn: { position: 'absolute', borderWidth: 3, borderColor: 'rgba(255, 255, 255, 0.6)', alignItems: 'center', justifyContent: 'center' },
   turned: { transform: [{ scaleX: -1 }] },
   ready: { borderColor: C.cream, borderWidth: 4 },
+  fuses: { borderColor: C.gold, borderWidth: 5 },
   pause: { position: 'absolute', width: 48, height: 34, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
   pauseBar: { width: 6, height: 16, backgroundColor: 'rgba(255, 255, 255, 0.8)', borderWidth: 1, borderColor: C.ink },
 });

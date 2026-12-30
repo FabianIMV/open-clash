@@ -5,11 +5,11 @@
 // ============================================================================
 
 import type { SkCanvas } from '@shopify/react-native-skia';
-import { tonesOf } from '../../sprites/phaseTwo';
 import { hash2 } from '../../sprites/pixels';
 import { SHOTS, type FighterView, type ProjectileView } from '../../types';
 import { getFx, getPaints } from '../assets';
 import { fx } from '../awakenedMoves';
+import { tonesIn } from '../awakening';
 import { drawWarning, oval, rect, sprite } from '../draw';
 import type { BossMoves } from './index';
 
@@ -140,7 +140,7 @@ export const bruma: BossMoves = {
     const give = Math.sin(Math.min(1, k * 2.4) * Math.PI) * 0.26;
     for (const s of [-1, 1]) fx(c, f, 'bank', t / 5 + s, p.x + s * (22 + k * 74) * big, GROUND_Y + 6, (0.5 + k * 0.3) * big, 1 - k, s < 0);
     fx(c, f, 'ultra', t / 6, p.x, GROUND_Y + 8, 0.95 * big * (1 - give), 1 - Math.max(0, k - 0.6) * 2.5, false, 0.95 * big * (1 + give));
-    const tones = tonesOf(f.kind, f.power);
+    const tones = tonesIn(f);
     for (let i = 0; i < 3; i++) zed(c, p.x + (14 + i * 15 + k * 22) * big, GROUND_Y - (96 + i * 20 + k * 46) * big, (1.6 + i * 0.6) * big, tones[i % 2 ? 0 : 1], 1 - k * k);
   },
 

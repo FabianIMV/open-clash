@@ -18,12 +18,12 @@ import {
 import type { AtlasData } from '../sprites/atlas';
 import type { AwakenJob } from '../sprites/awakening';
 import { TRANSFORMS } from '../sprites/costumes';
-import { FighterSheetJob, lastPhaseJob, paintPortrait, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
+import { FighterSheetJob, lastPhaseJob, paintPortrait, PortraitJob, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
-import { AwakenedFxJob, RecolorJob } from '../sprites/phaseTwo';
+import { AwakenedFxJob, FusionFxJob, RecolorJob } from '../sprites/phaseTwo';
 import { paintStage } from '../sprites/stageArt';
 import type { PixelCanvas } from '../sprites/pixels';
-import { INVERSE_FORM, type FighterId, type StageId } from '../types';
+import { AWAKE_FIRST, formOf, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, POWER_BURST, type FighterId, type FighterView, type MatchView, type StageId } from '../types';
 
 export interface SpriteFrame {
   src: SkRect;
@@ -90,15 +90,19 @@ class Recent<T> {
     }
     return v;
   }
+  delete(key: string): void {
+    this.map.delete(key);
+  }
   set(key: string, v: T): void {
     this.map.set(key, v);
     while (this.map.size > this.max) this.map.delete(this.map.keys().next().value as string);
   }
 }
 
-/** The phases of the awakening, and the inverse form. */
+/** The phases of the awakening, and the inverse form: what is painted before a match. */
 const FORMS = [1, 2, 3, INVERSE_FORM] as const;
-export type Form = (typeof FORMS)[number];
+/** And the fusions, that are painted while it goes on (`paintLater`). */
+export type Form = (typeof FORMS)[number] | typeof INVERSE_FIRST | typeof AWAKE_FIRST;
 
 /** A fighter in its own colors, and in every form as they are ready. */
 interface Cast {
@@ -121,7 +125,7 @@ const PAINTING = 0.4;
 const SWAPPING = 0.42;
 
 /** The inverse form is painted from nothing: it takes most of that time. */
-const SHARE: Record<Form, number> = { 1: 0.05, 2: 0.05, 3: 0.05, [INVERSE_FORM]: 0.85 };
+const SHARE: Record<(typeof FORMS)[number], number> = { 1: 0.05, 2: 0.05, 3: 0.05, [INVERSE_FORM]: 0.85 };
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -142,10 +146,12 @@ export function getStage(id: StageId): StageImages {
   return s;
 }
 
-/** The sheet of a fighter, or null while it is still being painted. */
+/** The sheet of a fighter, or null while it is still being painted. A fusion that is not ready borrows the body of who commands. */
 export function getSheet(id: FighterId, look: Look, phase = 0): Sheet | null {
   const cast = casts.get(keyOf(id, look));
-  return cast ? (phase ? cast.forms[phase as Form] : undefined) ?? cast.base : null;
+  if (!cast) return null;
+  const { forms } = cast;
+  return (phase ? forms[phase as Form] : undefined) ?? (isFusion(phase) ? forms[isBeast(phase) ? INVERSE_FORM : 2] : undefined) ?? cast.base;
 }
 
 /**
@@ -232,9 +238,112 @@ function prepareFx(id: FighterId, phase: Form, end: number): number {
   return 1;
 }
 
+// --------------------------------------------------- while the match goes on
+
+interface Later {
+  step(ms: number, calm?: boolean): unknown;
+  readonly waits?: boolean;
+}
+
+/** Half painted fusions and portraits. */
+const laterJobs = new Recent<Later>(10);
+
+/** What a fighter may need soon, by order: `[what, form]`. Nothing that is already painted. */
+type Want = ['body' | 'fx' | 'face' | 'bust', Form];
+
+function wantsOf(m: MatchView, f: FighterView, look: Look, hud: boolean, wild: boolean): Want[] {
+  const now = formOf(f) as Form | 0;
+  // The fusion it can get to from here
+  const next = f.inverse ? INVERSE_FIRST : AWAKE_FIRST;
+  const list: Want[] = [];
+  const all = (form: Form) => list.push(['body', form], ['fx', form], ['face', form], ['bust', form]);
+  if (now) list.push(...(isFusion(now) ? ([['body', now], ['fx', now]] as Want[]) : []), ['face', now], ['bust', now]);
+  if (!wild && now && !isFusion(now) && f.power < 3) all(next);
+  // Nobody is fighting: a good moment to get ahead
+  if (!wild && !now && hud && m.phase !== 'fight') list.push(['body', AWAKE_FIRST], ['body', INVERSE_FIRST], ['fx', AWAKE_FIRST], ['fx', INVERSE_FIRST]);
+  const cast = casts.get(keyOf(f.kind, look));
+  if (!cast) return [];
+  return list.filter(([what, form]) =>
+    what === 'body' ? !cast.forms[form] : what === 'fx' ? !awakenedFx.get(f.kind)?.[form] : hud && !pictures.get(faceKey(f.kind, look, what === 'bust', form))
+  );
+}
+
+const QUIET = 7;
+
+/**
+ * Milliseconds of each picture for this: more while nothing moves. A fusion takes from one to
+ * three seconds of work, and half of the fighters are more than ten in a form before they fuse.
+ */
+function budget(m: MatchView): number {
+  if (m.fighters.some((f) => f.action === 'power' && f.fusing && f.actionFrame <= POWER_BURST)) return 11;
+  if (m.phase !== 'fight' || m.superFreeze > 0 || m.hitstop > 2) return QUIET;
+  return m.fighters.some((f) => f.power > 0 && f.spirit > 60) ? 6 : 5;
+}
+
+let lastLater = 0;
+
+/**
+ * Paints the fusion that somebody can get to, and the faces of the forms, for a
+ * few milliseconds each picture. Painting all the fusions before the match would
+ * double the wait, and most matches need one or none. Returns how many things are left.
+ * `ms` 0: as many as the moment allows.
+ */
+export function paintLater(m: MatchView, looks: [Look, Look], hud: boolean, wild: boolean, ms = 0): number {
+  const start = Date.now();
+  // A screen of 120 Hz draws each frame twice: one of them is enough
+  if (!ms && start - lastLater < 10) return 1;
+  const room = ms || budget(m);
+  const end = start + room;
+  lastLater = start;
+  // Whoever is closer to need it goes first
+  const turn = m.fighters[1].spirit * (m.fighters[1].power ? 2 : 1) > m.fighters[0].spirit * (m.fighters[0].power ? 2 : 1) ? [1, 0] : [0, 1];
+  let left = 0;
+  for (const i of turn) {
+    const f = m.fighters[i];
+    const look = looks[i];
+    const wants = wantsOf(m, f, look, hud, wild && i === 1);
+    left += wants.length;
+    for (const [what, form] of wants) {
+      const now = Date.now();
+      if (now >= end) return left;
+      const key = `${f.kind}${what === 'fx' ? '' : look}${what}${form}`;
+      let job = laterJobs.get(key);
+      // To start a face can take a few frames at once: it waits for a blow that stops the match
+      if (!job && room < QUIET && (what === 'face' || what === 'bust')) continue;
+      if (!job) {
+        job = what === 'body' ? new FighterSheetJob(f.kind, look, form) : what === 'fx' ? new FusionFxJob(f.kind, form) : new PortraitJob(f.kind, look, what === 'bust', form);
+        laterJobs.set(key, job);
+      }
+      // Already in it, or about to be: it cannot wait for a better moment
+      const data = job.step(end - now, room >= QUIET || isFusion(formOf(f)));
+      if (!data && job.waits) continue;
+      if (!data) return left;
+      laterJobs.delete(key);
+      left--;
+      if (what === 'body') casts.get(keyOf(f.kind, look))!.forms[form] = toSheet(data as AtlasData);
+      else if (what === 'fx') {
+        const own = awakenedFx.get(f.kind) ?? {};
+        own[form] = toSheet(data as AtlasData);
+        awakenedFx.set(f.kind, own);
+      } else pictures.set(faceKey(f.kind, look, what === 'bust', form), toPicture(data as PixelCanvas));
+    }
+  }
+  return left;
+}
+
+const faceKey = (id: FighterId, look: Look, bust: boolean, form: number) => `portrait_${id}${look}${bust}${form}`;
+
+/** The face of the form a fighter is in, or the closest one there is while `paintLater` gets to it. */
+export function getFace(id: FighterId, look: Look, bust: boolean, form: number): Picture2D {
+  const own = form ? pictures.get(faceKey(id, look, bust, form)) : undefined;
+  if (own) return own;
+  const lead = isFusion(form) ? pictures.get(faceKey(id, look, bust, isBeast(form) ? INVERSE_FORM : 2)) : undefined;
+  return lead ?? getPortrait(id, look, bust, 0);
+}
+
 /** Face of a fighter; `bust` leaves out the background. */
 export function getPortrait(id: FighterId, look: Look, bust = false, form = 0): Picture2D {
-  const key = `portrait_${id}${look}${bust}${form}`;
+  const key = faceKey(id, look, bust, form);
   let p = pictures.get(key);
   if (!p) {
     p = toPicture(paintPortrait(id, look, bust, form));

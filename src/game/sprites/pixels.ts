@@ -116,14 +116,27 @@ export class PixelCanvas {
   /** Contorno de 1 px alrededor de la silueta (sprites "limpios"). */
   outline(c: RGBA): void {
     const mark: number[] = [];
-    for (let y = 0; y < this.h; y++) {
-      for (let x = 0; x < this.w; x++) {
-        if (this.alpha(x, y) !== 0) continue;
-        if (this.alpha(x - 1, y) > 128 || this.alpha(x + 1, y) > 128 || this.alpha(x, y - 1) > 128 || this.alpha(x, y + 1) > 128) {
-          mark.push(x, y);
-        }
+    this.edges(0, this.h, mark);
+    this.drawEdges(mark, c);
+  }
+
+  /** The empty pixels next to the silhouette, between two rows: `outline` in parts. */
+  edges(from: number, to: number, mark: number[]): void {
+    // Every sheet goes through here, and on a phone there is no compiler to help: read the bytes at once
+    const d = this.data;
+    const w = this.w;
+    const row = w * 4;
+    const last = (this.h - 1) * row;
+    for (let y = from; y < Math.min(to, this.h); y++) {
+      const start = y * row;
+      for (let x = 0, i = start + 3; x < w; x++, i += 4) {
+        if (d[i] !== 0) continue;
+        if ((x > 0 && d[i - 4] > 128) || (x < w - 1 && d[i + 4] > 128) || (start > 0 && d[i - row] > 128) || (start < last && d[i + row] > 128)) mark.push(x, y);
       }
     }
+  }
+
+  drawEdges(mark: number[], c: RGBA): void {
     for (let i = 0; i < mark.length; i += 2) this.set(mark[i], mark[i + 1], c);
   }
 }
