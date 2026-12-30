@@ -6,15 +6,16 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
-import { INVERSE_FORM } from '../types';
-import { seg, type Tones } from './art';
+import { INVERSE_FIRST, INVERSE_FORM, isFusion } from '../types';
+import { seg, type FusionPiece, type Tones } from './art';
 import { AtlasBuilder, type AtlasData } from './atlas';
 import { AWAKENED_FX, beastHead, zig, type FxArt } from './awakenedFx';
 import { auraOf, lineOf, PRISM } from './awakening';
 import { BOSS_ART } from './bosses';
 import { paint, steps } from './fxArt';
+import { FUSION_ART } from './fusion';
 import { INVERSE_ART } from './inverse';
-import { hash2, hex, mix, type RGBA } from './pixels';
+import { hash2, hex, mix, PixelCanvas, type RGBA } from './pixels';
 
 interface PhaseTwo {
   tones: Tones;
@@ -792,8 +793,15 @@ export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
 /** The two effects that only phase 2 has. */
 export const PHASE_TWO_ONLY = ['crest', 'ultra'] as const;
 
-/** An effect by its name, from any phase or from the inverse form. */
+/**
+ * An effect by its name, from any form. A fusion has six of its own, and those of
+ * the form that commands in other colors.
+ */
 export function artOf(id: FighterId, name: string, form = 0): FxArt {
+  if (isFusion(form)) {
+    const own = FUSION_ART[id][form - INVERSE_FIRST].fx[name as FusionPiece];
+    return own ?? (form === INVERSE_FIRST && name !== 'ultra' ? artOf(id, name, INVERSE_FORM) : artOf(id, name));
+  }
   if (form === INVERSE_FORM) return INVERSE_ART[id].fx[name as keyof (typeof INVERSE_ART)[FighterId]['fx']];
   return AWAKENED_FX[id][name] ?? PHASE_TWO[id][name as (typeof PHASE_TWO_ONLY)[number]];
 }
@@ -801,6 +809,7 @@ export function artOf(id: FighterId, name: string, form = 0): FxArt {
 /** The five colors of a phase, from the brightest to the darkest. */
 export function tonesOf(id: FighterId, phase: number): Tones {
   if (phase === INVERSE_FORM) return INVERSE_ART[id].tones;
+  if (isFusion(phase)) return FUSION_ART[id][phase - INVERSE_FIRST].tones;
   if (phase < 3) return TONES[id];
   let to = THIRD.get(id);
   if (!to) {
@@ -824,7 +833,7 @@ export function phaseColor(id: FighterId, phase: number): (c: RGBA) => RGBA {
     let to = seen.get(key);
     if (!to) {
       const light = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
-      if (prismatic) to = phase > 2 ? mix(c, W, 0.34) : light < 0.2 ? W : light > 0.97 ? ramp[2] : mix(c, W, 0.12);
+      if (prismatic && !isFusion(phase)) to = phase > 2 ? mix(c, W, 0.34) : light < 0.2 ? W : light > 0.97 ? ramp[2] : mix(c, W, 0.12);
       else {
         const at = clamp((1 - light) * (phase > 2 ? 1.5 : 1.15), 0, 0.999) * (ramp.length - 1);
         to = mix(ramp[Math.floor(at)], ramp[Math.floor(at) + 1], Math.round((at % 1) * 2) / 2);
@@ -885,6 +894,60 @@ export class AwakenedFxJob {
       this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
     } while (Date.now() < end);
     return this.todo.length ? null : this.ab.build(512);
+  }
+}
+
+/** What a fusion has to paint: `[name, its drawing, in other colors]`. */
+export function fusionPieces(id: FighterId, form: number): Array<[string, FxArt, boolean]> {
+  const own = FUSION_ART[id][form - INVERSE_FIRST].fx;
+  const lead = form === INVERSE_FIRST ? INVERSE_ART[id].fx : AWAKENED_FX[id];
+  const list: Array<[string, FxArt, boolean]> = Object.entries({ ultra: PHASE_TWO[id].ultra, ...lead })
+    .filter(([name]) => !(name in own))
+    .map(([name, art]) => [name, art, true]);
+  return [...list, ...Object.entries(own).map(([name, art]): [string, FxArt, boolean] => [name, art, false])];
+}
+
+/** Paints the effects of a fusion a few rows at a time: it happens while the match goes on. */
+export class FusionFxJob {
+  private ab = new AtlasBuilder();
+  private todo: Array<[string, FxArt, number, boolean]> = [];
+  private total: number;
+  private recolor: (c: RGBA) => RGBA;
+  private pc: PixelCanvas | null = null;
+  private row = 0;
+
+  constructor(
+    readonly id: FighterId,
+    readonly form: number
+  ) {
+    for (const [name, art, swap] of fusionPieces(id, form)) for (let n = 0; n < art.frames; n++) this.todo.push([name, art, n, swap]);
+    this.total = this.todo.length;
+    this.recolor = phaseColor(id, form);
+  }
+
+  get progress(): number {
+    return 1 - this.todo.length / this.total;
+  }
+
+  step(ms: number): AtlasData | null {
+    const end = Date.now() + ms;
+    while (this.todo.length) {
+      const [name, art, n, swap] = this.todo[this.todo.length - 1];
+      const pc = (this.pc ??= new PixelCanvas(art.w, art.h));
+      // As `paint` in `fxArt.ts`
+      for (; this.row < pc.h; this.row++) {
+        if (Date.now() >= end) return null;
+        for (let x = 0; x < pc.w; x++) {
+          const c = art.at(n, x - pc.w / 2 + 0.5, this.row - pc.h / 2 + 0.5);
+          if (c) pc.set(x, this.row, swap ? this.recolor(c) : c);
+        }
+      }
+      this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
+      this.pc = null;
+      this.row = 0;
+      this.todo.pop();
+    }
+    return this.ab.build(512);
   }
 }
 

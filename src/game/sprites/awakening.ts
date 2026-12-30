@@ -7,11 +7,12 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
-import { INVERSE_FORM } from '../types';
+import { INVERSE_FIRST, INVERSE_FORM, isFusion } from '../types';
 import type { AwakeLook } from './art';
 import type { AtlasData } from './atlas';
 import { BOSS_ART } from './bosses';
 import { COLORS, dark, type Colors } from './costumes';
+import { FUSION_ART } from './fusion';
 import { INVERSE_ART } from './inverse';
 import { hex } from './pixels';
 import { OUTLINE, ramp } from './rig';
@@ -264,10 +265,10 @@ const HIGHEST: Record<FighterId, [AwakeLook, AwakeLook]> = {
   ascua: BOSS_ART.ascua.phases[2],
 };
 
-/** `form` is a phase, or `INVERSE_FORM`. */
+/** `form` is a phase, `INVERSE_FORM` or a fusion. */
 const lookOf = (id: FighterId, look: 0 | 1, form: number): AwakeLook => {
-  if (form !== INVERSE_FORM) return (form > 2 ? HIGHEST : form > 1 ? HIGHER : LOOKS)[id][look];
-  const art = INVERSE_ART[id];
+  if (form < INVERSE_FORM) return (form > 2 ? HIGHEST : form > 1 ? HIGHER : LOOKS)[id][look];
+  const art = isFusion(form) ? FUSION_ART[id][form - INVERSE_FIRST] : INVERSE_ART[id];
   return { colors: art.colors[look], aura: art.aura[look], line: art.line[look] };
 };
 
@@ -280,6 +281,7 @@ export const lineOf = (id: FighterId, look: 0 | 1, phase: number): string => (ph
 
 export function awakenedColors(id: FighterId, look: 0 | 1, phase = 1): Colors {
   if (phase === INVERSE_FORM) return INVERSE_ART[id].colors[look];
+  if (isFusion(phase)) return FUSION_ART[id][phase - INVERSE_FIRST].colors[look];
   return { ...COLORS[id][look], ...lookOf(id, look, phase).colors };
 }
 

@@ -203,13 +203,33 @@ export class RigPainter {
 
   constructor(
     readonly w: number,
-    readonly h: number
+    readonly h: number,
+    /** Only takes note of what it is asked to paint, and does it in `work`, a little at a time. */
+    later = false
   ) {
     this.out = new PixelCanvas(w, h);
     this.part = new PixelCanvas(w, h);
+    this.todo = later ? [] : null;
+  }
+
+  private todo: Array<() => void> | null;
+  private done = 0;
+
+  /** Paints what it has pending until `end`, a time of `Date.now`. Returns whether that was all. */
+  work(end: number): boolean {
+    const list = this.todo;
+    if (!list) return true;
+    this.todo = null;
+    while (this.done < list.length) {
+      list[this.done++]();
+      if (Date.now() >= end) break;
+    }
+    if (this.done < list.length) this.todo = list;
+    return !this.todo;
   }
 
   px(x: number, y: number, c: RGBA): void {
+    if (this.todo) return void this.todo.push(() => this.px(x, y, c));
     x = Math.round(x);
     y = Math.round(y);
     if (x < 1 || y < 1 || x >= this.w - 1 || y >= this.h - 1) return;
@@ -227,6 +247,7 @@ export class RigPainter {
 
   /** Closes the part: draws it with its line on top of the ones before. */
   end(line: RGBA = OUTLINE): void {
+    if (this.todo) return void this.todo.push(() => this.end(line));
     if (this.x1 < 0) return;
     const { w } = this;
     const s = this.part.data;
@@ -260,6 +281,7 @@ export class RigPainter {
 
   /** A limb: thick line from a to b, lit from above and ahead. */
   limb(a: Pt, b: Pt, ra: number, rb: number, c: Ramp): void {
+    if (this.todo) return void this.todo.push(() => this.limb(a, b, ra, rb, c));
     const m = Math.max(ra, rb) + 1;
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
@@ -285,6 +307,7 @@ export class RigPainter {
   /** Torso from the hips to the neck. `paint` gets u (0 hips, 1 neck) and v
    *  (-1 back, 1 chest) and picks the cloth. */
   trunk(b: Bones, body: Body, paint: (u: number, v: number) => Ramp): void {
+    if (this.todo) return void this.todo.push(() => this.trunk(b, body, paint));
     const z = b.zoom;
     const dx = b.neck[0] - b.hip[0];
     const dy = b.neck[1] - b.hip[1];
@@ -313,6 +336,7 @@ export class RigPainter {
 
   /** Cloth that flies behind: a chain of shrinking balls. */
   ribbon(from: Pt, wind: Pt, z: number, length: number, r: number, c: Ramp, phase: number): void {
+    if (this.todo) return void this.todo.push(() => this.ribbon(from, wind, z, length, r, c, phase));
     const n = Math.ceil(length * 1.4);
     const pts: Array<[number, number, number]> = [];
     for (let i = 0; i <= n; i++) {
@@ -340,6 +364,7 @@ export class RigPainter {
 
   /** ASCII head, turned `deg` around its neck (column 7.5, last row). */
   head(rows: string[], pal: Record<string, RGBA>, neck: Pt, deg: number, zoom: number): void {
+    if (this.todo) return void this.todo.push(() => this.head(rows, pal, neck, deg, zoom));
     let src = rows.map((r) => [...r]);
     for (let z = 1; z < zoom; z *= 2) src = smooth2x(src);
     const h = src.length;
@@ -362,11 +387,13 @@ export class RigPainter {
   }
 
   outline(): void {
+    if (this.todo) return void this.todo.push(() => this.outline());
     this.out.outline(OUTLINE);
   }
 
   /** The trail of a blow: a crescent, white inside. Goes over everything. */
   arc(a: Arc, ground: Pt, zoom: number, color: RGBA): void {
+    if (this.todo) return void this.todo.push(() => this.arc(a, ground, zoom, color));
     const cx = ground[0] + a.at[0] * zoom;
     const cy = ground[1] - a.at[1] * zoom;
     const r = a.r * zoom;

@@ -70,6 +70,35 @@ export interface InverseArt extends BodyArt {
   };
 }
 
+/**
+ * A fusion: the body of the form that commands, with what the other one leaves
+ * on it. `lead` is that body, already in the colors of the fusion: take it as
+ * it is, paint behind and over it, or bring another one.
+ */
+export interface FusionArt {
+  colors: [Colors, Colors];
+  aura: [[string, string], [string, string]];
+  line: [string, string];
+  tones: Tones;
+  kit: (c: Colors, lead: Kit) => Kit;
+  /** Without them, those of the form that commands. */
+  head?: HeadArt;
+  headAt?: Pt;
+  palette?: (c: Colors) => Record<string, RGBA>;
+  face?: Pt;
+  /** On top of the poses of the form that commands. */
+  poses: Book;
+  fx: Record<FusionPiece, FxArt>;
+}
+
+/**
+ * `edge`: the mark of its blows. `echo` and `second`: what its X and its down + X
+ * leave behind. `best`: what its Super throws. `avatar`: what it has become, huge.
+ * `crest`: what floats behind its back. The shape that each one needs depends on
+ * the styles of the fusion: see `sprites/fusion/README.md`.
+ */
+export type FusionPiece = 'edge' | 'echo' | 'second' | 'best' | 'avatar' | 'crest';
+
 /** A fighter that brings everything in one file. */
 export interface BossArt extends BodyArt {
   colors: [Colors, Colors];

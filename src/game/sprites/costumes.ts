@@ -3,9 +3,10 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
-import { INVERSE_FORM } from '../types';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM } from '../types';
 import type { BodyArt } from './art';
 import { BOSS_ART } from './bosses';
+import { FUSION_ART } from './fusion';
 import { HEADS, LION } from './heads';
 import { INVERSE_ART } from './inverse';
 import { REMADE, type RemadeId } from './remade';
@@ -698,8 +699,14 @@ export const FOOT: Pt = [52, 80];
 /** Who does not only change color from phase 2 on: these have another body. */
 export const TRANSFORMS: readonly FighterId[] = ['zarek'];
 
-/** Which body a form has: 0 the usual one, 2 that of phase 2 for those in `TRANSFORMS`, `INVERSE_FORM` the inverse one. */
+/** Which body a form has: 0 the usual one, 2 that of phase 2 for those in `TRANSFORMS`, `INVERSE_FORM` the inverse one, and those of the fusions. */
 function bodyOf(id: FighterId, form: number, c: Colors): Required<Omit<BodyArt, 'kit' | 'face'>> & { kit: Kit } {
+  if (form === INVERSE_FIRST || form === AWAKE_FIRST) {
+    // The body of the form that commands, and what the other one does to it
+    const lead = bodyOf(id, form === INVERSE_FIRST ? INVERSE_FORM : 2, c);
+    const art = FUSION_ART[id][form - INVERSE_FIRST];
+    return { kit: art.kit(c, lead.kit), head: art.head ?? lead.head, headAt: art.headAt ?? lead.headAt, palette: (k) => ({ ...lead.palette(k), ...art.palette?.(k) }) };
+  }
   if (form === INVERSE_FORM) {
     const art = INVERSE_ART[id];
     return { kit: art.kit(c), head: art.head, headAt: art.headAt ?? [0, 1], palette: art.palette ?? (() => ({})) };
@@ -716,12 +723,12 @@ function bodyOf(id: FighterId, form: number, c: Colors): Required<Omit<BodyArt, 
 
 /**
  * Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger.
- * `form` chooses the body (`bodyOf`).
+ * `form` chooses the body (`bodyOf`). `later`: nothing is painted until `work` is called.
  */
-export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], form = 0): RigPainter {
+export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], form = 0, later = false): RigPainter {
   const body = bodyOf(id, form, c);
   const { kit } = body;
-  const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom);
+  const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom, later);
   const ground: Pt = [FOOT[0] * zoom, FOOT[1] * zoom];
   const b = solve(pose, kit.body, ground, zoom);
   const z = zoom;
