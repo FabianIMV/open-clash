@@ -3,20 +3,18 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
+import { INVERSE_FORM } from '../types';
+import type { BodyArt } from './art';
+import { BOSS_ART } from './bosses';
 import { HEADS, LION } from './heads';
+import { INVERSE_ART } from './inverse';
+import { REMADE, type RemadeId } from './remade';
 import { hex, mix, type RGBA } from './pixels';
-import { BODY, OUTLINE, ramp, RigPainter, solve, type Body, type Bones, type FullPose, type Pt, type Ramp } from './rig';
+import { along, claws, dark, lerp, RAD, skirt, tusk, type Colors, type Kit } from './kit';
+import { BODY, OUTLINE, ramp, RigPainter, solve, type FullPose, type Pt, type Ramp } from './rig';
 
-export interface Colors {
-  skin: string;
-  hair: string;
-  primary: string;
-  secondary: string;
-  accent: string;
-  metal: string;
-  boot: string;
-  glow: string;
-}
+export { dark } from './kit';
+export type { Colors } from './kit';
 
 /** Two looks per fighter: the second is for mirror matches. */
 export const COLORS: Record<FighterId, [Colors, Colors]> = {
@@ -80,63 +78,10 @@ export const COLORS: Record<FighterId, [Colors, Colors]> = {
     { skin: '#ffdcc4', hair: '#ffe6a3', primary: '#fff4ea', secondary: '#ff94ab', accent: '#ffb02e', metal: '#ffd166', boot: '#f2856f', glow: '#fff7c9' },
     { skin: '#c98a66', hair: '#ffffff', primary: '#a9c8ff', secondary: '#7a6be0', accent: '#ffe27a', metal: '#e6ecff', boot: '#5a4fc0', glow: '#eaf4ff' },
   ],
+  reves: BOSS_ART.reves.colors,
+  bruma: BOSS_ART.bruma.colors,
+  ascua: BOSS_ART.ascua.colors,
 };
-
-interface Kit {
-  body: Body;
-  upper: Ramp; // upper arm
-  fore: Ramp; // forearm
-  hand: Ramp;
-  handR: number;
-  thigh: Ramp;
-  shin: Ramp;
-  boot: Ramp;
-  bootR: number;
-  trunk: (u: number, v: number) => Ramp;
-  /** Before the body: capes, tails, halos. */
-  behind?: (p: RigPainter, b: Bones, pose: FullPose, phase: number) => void;
-  /** Over the trunk, under the head. */
-  over?: (p: RigPainter, b: Bones, pose: FullPose, phase: number) => void;
-  /** After the near arm. */
-  front?: (p: RigPainter, b: Bones, pose: FullPose) => void;
-  /** Weapon in the near hand, before that arm. */
-  weapon?: (p: RigPainter, b: Bones, pose: FullPose) => void;
-}
-
-const RAD = Math.PI / 180;
-const along = (a: Pt, deg: number, d: number): Pt => [a[0] + Math.cos(deg * RAD) * d, a[1] - Math.sin(deg * RAD) * d];
-const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-
-/** Cloth over the thighs, from the hips to `k` of the way to the knees. */
-function skirt(p: RigPainter, b: Bones, k: number, r: number, c: Ramp): void {
-  const z = b.zoom;
-  p.limb(b.hipN, lerp(b.hipN, b.kneeN, k), r * z, (r + 0.6) * z, c);
-  p.limb(b.hipF, lerp(b.hipF, b.kneeF, k), r * z, (r + 0.4) * z, c);
-  p.end();
-}
-
-/** The far arm and leg, in the shade. */
-export function dark(c: Ramp): Ramp {
-  const n = hex('#1b1035');
-  return [mix(c[0], n, 0.35), mix(c[1], n, 0.32), mix(c[2], n, 0.38)];
-}
-
-/** A shoulder guard like a tusk, from the shoulder up and back. */
-function tusk(p: RigPainter, at: Pt, z: number, deg: number, long: number, r: number, c: Ramp, rim: Ramp): void {
-  const mid = along(at, deg, long * 0.55 * z);
-  const tip = along(mid, deg - 26, long * 0.5 * z);
-  p.limb(at, mid, r * z, r * 0.82 * z, rim);
-  p.limb(mid, tip, r * 0.82 * z, 0.5 * z, rim);
-  p.limb([at[0] + 0.5 * z, at[1] - 0.6 * z], [mid[0] + 0.6 * z, mid[1] - 0.4 * z], (r - 1.4) * z, (r * 0.82 - 1.3) * z, c);
-  p.end();
-}
-
-/** Claws at the end of an arm. */
-function claws(p: RigPainter, elbow: Pt, hand: Pt, z: number, long: number, c: Ramp): void {
-  const a = Math.atan2(-(hand[1] - elbow[1]), hand[0] - elbow[0]) / RAD;
-  for (const s of [-32, 0, 32]) p.limb(along(hand, a + s, 2.2 * z), along(hand, a + s * 0.55, long * z), 1.1 * z, 0.4 * z, c);
-  p.end();
-}
 
 /** The body of Zarek from phase 2 on: a lion on two legs, wearing what is left of his armor. */
 function lionKit(c: Colors): Kit {
@@ -202,7 +147,11 @@ function lionKit(c: Colors): Kit {
   };
 }
 
-function kitOf(id: FighterId, c: Colors): Kit {
+type BossId = keyof typeof BOSS_ART;
+/** Those with neither a file in `remade/` nor one in `bosses/`: their body is here, and their head in `heads.ts`. */
+type PlainId = Exclude<FighterId, RemadeId | BossId>;
+
+function kitOf(id: PlainId, c: Colors): Kit {
   const skin = ramp(c.skin);
   const hair = ramp(c.hair);
   const pri = ramp(c.primary);
@@ -213,207 +162,6 @@ function kitOf(id: FighterId, c: Colors): Kit {
   const glow: Ramp = [hex(c.glow), mix(hex(c.glow), hex('#ffffff'), 0.5), hex('#ffffff')];
 
   switch (id) {
-    case 'kairo':
-      return {
-        body: { ...BODY, armR: [2.9, 2.4, 2.1] },
-        upper: skin,
-        fore: sec,
-        hand: skin,
-        handR: 2.5,
-        thigh: pri,
-        shin: pri,
-        boot,
-        bootR: 2.2,
-        // White gi open at the chest, yellow sash
-        trunk: (u, v) => (u < 0.16 ? acc : v > 0.1 && u > 0.45 && v < 0.2 + (u - 0.45) * 1.3 ? skin : u > 0.84 ? pri : sec),
-        behind: (p, b, pose, ph) => {
-          const z = b.zoom;
-          p.ribbon([b.neck[0] - 5 * z, b.neck[1] - 7 * z], pose.wind, z, 17, 1.5, acc, ph);
-          p.end();
-          p.ribbon([b.neck[0] - 5 * z, b.neck[1] - 6 * z], [pose.wind[0] * 0.8, pose.wind[1] - 5], z, 13, 1.4, dark(acc), ph + 2);
-          p.end();
-        },
-        over: (p, b, pose, ph) => {
-          const z = b.zoom;
-          skirt(p, b, 0.42, 3.9, sec);
-          p.limb([b.hip[0] - 4 * z, b.hip[1] - 1.6 * z], [b.hip[0] + 4.4 * z, b.hip[1] - 1.6 * z], 1.5 * z, 1.5 * z, acc);
-          p.ribbon([b.hip[0] + 2 * z, b.hip[1]], [pose.wind[0] * 0.3 - 1, -9], z, 9, 1.3, acc, ph);
-          p.end();
-        },
-      };
-    case 'bram':
-      return {
-        body: { legs: [9.5, 10], arms: [8.5, 8], legR: [4.6, 3.9, 3.2], armR: [3.8, 3.3, 3], torso: 14, waist: 6.6, chest: 9, shoulder: 6.4 },
-        upper: skin,
-        fore: metal,
-        hand: boot,
-        handR: 3.2,
-        thigh: ramp('#4b3b46'),
-        shin: metal,
-        boot,
-        bootR: 3,
-        trunk: (u, v) => (u < 0.14 ? boot : u < 0.24 ? acc : Math.abs(v - 0.25) < 0.12 && u > 0.3 ? acc : u > 0.3 && u < 0.36 ? dark(pri) : pri),
-        over: (p, b) => {
-          const z = b.zoom;
-          skirt(p, b, 0.4, 5, pri);
-          p.ball([b.shoulderF[0], b.shoulderF[1] - 1 * z], 4.8 * z, dark(metal));
-          p.end();
-        },
-        front: (p, b) => {
-          const z = b.zoom;
-          // Pauldron with a hot rim
-          p.ball([b.shoulderN[0] - 1.6 * z, b.shoulderN[1] + 0.6 * z], 4.7 * z, acc);
-          p.ball([b.shoulderN[0] - 1.6 * z, b.shoulderN[1] - 0.4 * z], 4.2 * z, metal);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          const z = b.zoom;
-          const a = b.turn(pose.weapon);
-          p.limb(along(b.handN, a, -9 * z), along(b.handN, a, 17 * z), 1.5 * z, 1.5 * z, ramp('#7a5130'));
-          p.end();
-          // The head of the hammer, across the handle
-          const h = along(b.handN, a, 18 * z);
-          p.limb(along(h, a + 90, -6 * z), along(h, a + 90, 6 * z), 4.6 * z, 4.6 * z, sec);
-          p.limb(along(h, a + 90, -7.6 * z), along(h, a + 90, -7 * z), 4.4 * z, 4.4 * z, acc);
-          p.limb(along(h, a + 90, 7 * z), along(h, a + 90, 7.6 * z), 4.4 * z, 4.4 * z, acc);
-          p.ball(h, 1.8 * z, glow);
-          p.end();
-        },
-      };
-    case 'vesper':
-      return {
-        body: { ...BODY, legR: [3.3, 2.6, 2.1], armR: [2.4, 2, 1.8], waist: 3.9, chest: 5.4, shoulder: 3.8 },
-        upper: pri,
-        fore: sec,
-        hand: acc,
-        handR: 2.2,
-        thigh: sec,
-        shin: sec,
-        boot: pri,
-        bootR: 2.4,
-        trunk: (u, v) => (u < 0.14 ? acc : u < 0.36 ? skin : v > 0.12 && v < 0.3 ? acc : pri),
-        behind: (p, b, pose, ph) => {
-          const z = b.zoom;
-          p.ribbon([b.neck[0] - 3 * z, b.neck[1] + 1 * z], pose.wind, z, 21, 2, acc, ph);
-          p.end();
-        },
-        over: (p, b, pose, ph) => {
-          const z = b.zoom;
-          // Neon stripe down the leg, collar, and the jacket's tail
-          p.limb(lerp(b.hipN, b.kneeN, 0.3), lerp(b.hipN, b.kneeN, 0.9), 0.7 * z, 0.7 * z, acc);
-          p.ribbon([b.hip[0] - 3 * z, b.hip[1] - 2 * z], [pose.wind[0] * 0.6, -6], z, 9, 2, pri, ph);
-          p.end();
-          p.limb([b.neck[0] - 3 * z, b.neck[1] + 0.6 * z], [b.neck[0] + 3 * z, b.neck[1] + 1.4 * z], 2 * z, 1.7 * z, acc);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          const z = b.zoom;
-          if (pose.prop === 'spark') {
-            p.ball(b.handN, 4.4 * z, glow);
-            p.end();
-          }
-          if (pose.prop !== 'blade') return;
-          const a = b.turn(pose.weapon);
-          for (const [hand, turn] of [[b.handF, a + 8], [b.handN, a]] as Array<[Pt, number]>) {
-            p.limb(along(hand, turn, 2 * z), along(hand, turn, 14 * z), 1.6 * z, 0.6 * z, glow);
-            p.end(hex(c.accent));
-          }
-        },
-      };
-    case 'cora':
-      return {
-        body: { ...BODY, legs: [10.5, 11], legR: [3.4, 2.7, 2.1], armR: [2.5, 2.1, 1.8], waist: 4, chest: 5.6, shoulder: 4 },
-        upper: skin,
-        fore: metal,
-        hand: skin,
-        handR: 2.2,
-        thigh: skin,
-        shin: metal,
-        boot,
-        bootR: 2.2,
-        // Scale mail with a coral trim
-        trunk: (u, v) => (u < 0.12 ? acc : u > 0.8 ? sec : (Math.floor(u * 9) + Math.floor((v + 1) * 3)) % 3 === 0 ? dark(pri) : pri),
-        behind: (p, b, pose, ph) => {
-          const z = b.zoom;
-          // Braid, tied in coral
-          p.ribbon([b.neck[0] - 5 * z, b.neck[1] - 6 * z], [pose.wind[0] * 0.7, pose.wind[1] - 4], z, 19, 2.6, hair, ph);
-          p.end();
-        },
-        over: (p, b, pose, ph) => {
-          const z = b.zoom;
-          skirt(p, b, 0.55, 3.8, pri);
-          p.ribbon([b.hip[0] - 2 * z, b.hip[1]], [pose.wind[0] * 0.7, -7], z, 12, 2.2, sec, ph);
-          p.end();
-          p.ball([b.shoulderF[0], b.shoulderF[1]], 2.9 * z, dark(acc));
-          p.end();
-        },
-        front: (p, b) => {
-          p.ball([b.shoulderN[0], b.shoulderN[1] - 0.4 * b.zoom], 3.4 * b.zoom, acc);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          const z = b.zoom;
-          const a = b.turn(pose.weapon);
-          p.limb(along(b.handN, a, -13 * z), along(b.handN, a, 28 * z), 1.1 * z, 1.1 * z, sec);
-          p.end();
-          const tip = along(b.handN, a, 28 * z);
-          p.limb(tip, along(tip, a + 30, 5 * z), 1.3 * z, 0.5 * z, acc);
-          p.limb(tip, along(tip, a - 30, 5 * z), 1.3 * z, 0.5 * z, acc);
-          p.limb(tip, along(tip, a, 11 * z), 2.5 * z, 0.4 * z, metal);
-          p.end();
-        },
-      };
-    case 'solis':
-      return {
-        body: { ...BODY, legR: [4, 3.4, 2.6], armR: [3, 3.2, 2.8], waist: 5.4, chest: 6.6 },
-        upper: pri,
-        fore: pri,
-        hand: skin,
-        handR: 2.3,
-        thigh: sec,
-        shin: sec,
-        boot,
-        bootR: 2.3,
-        trunk: (u, v) => (u < 0.14 ? acc : v > 0.05 && v < 0.5 ? (Math.floor(u * 8) % 2 ? sec : dark(sec)) : pri),
-        behind: (p, b, pose) => {
-          const z = b.zoom;
-          // The sun he carries on his back
-          const at: Pt = [b.neck[0] - 4 * z, b.neck[1] - 6 * z];
-          const n = pose.prop === 'sun' ? 12 : 8;
-          for (let i = 0; i < n; i++) {
-            const a = (i * 360) / n + 11;
-            p.limb(along(at, a, 9 * z), along(at, a, (i % 2 ? 13.5 : 11.5) * z), 1.5 * z, 0.5 * z, acc);
-          }
-          p.ball(at, 9.4 * z, metal);
-          p.end();
-        },
-        over: (p, b, pose, ph) => {
-          const z = b.zoom;
-          // Long robe, down to the shins
-          p.ribbon([b.hip[0] - 3 * z, b.hip[1] + 2 * z], [pose.wind[0] * 0.5, -10], z, 14, 3.6, dark(pri), ph);
-          p.end();
-          skirt(p, b, 1.0, 4.4, pri);
-          p.limb(lerp(b.hip, b.kneeF, 0.1), lerp(b.hip, b.kneeF, 1.1), 1.7 * z, 1.7 * z, sec);
-          p.limb([b.hip[0] - 5 * z, b.hip[1] - 1.4 * z], [b.hip[0] + 5 * z, b.hip[1] - 1.4 * z], 1.4 * z, 1.4 * z, acc);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          const z = b.zoom;
-          const a = b.turn(pose.weapon);
-          p.limb(along(b.handN, a, -16 * z), along(b.handN, a, 21 * z), 1.1 * z, 1.1 * z, ramp('#8a5a2e'));
-          p.end();
-          const top = along(b.handN, a, 24 * z);
-          for (let i = 0; i < 8; i++) p.limb(along(top, i * 45, 3 * z), along(top, i * 45, 6 * z), 1 * z, 0.4 * z, acc);
-          p.ball(top, 3.6 * z, metal);
-          p.ball(top, 1.7 * z, glow);
-          p.end();
-          if (pose.prop === 'ember' || pose.prop === 'sun') {
-            const at: Pt = [b.handF[0] + 1 * z, b.handF[1] - 5 * z];
-            p.ball(at, (pose.prop === 'sun' ? 5.4 : 2.6) * z, glow);
-            p.end(hex(c.accent));
-          }
-        },
-      };
     case 'umbra':
       return {
         body: { legs: [11, 11.5], arms: [9, 9], legR: [3.4, 2.7, 2.4], armR: [2.6, 2.2, 2.6], torso: 14.5, waist: 4.2, chest: 7, shoulder: 5 },
@@ -479,101 +227,6 @@ function kitOf(id: FighterId, c: Colors): Kit {
             p.ball(along(b.handF, a, 6 * z), 3.4 * z, [OUTLINE, hex('#1a0f33'), hex('#1a0f33')]);
             p.end();
           }
-        },
-      };
-    case 'niva':
-      return {
-        body: { ...BODY, legs: [11, 11], legR: [3.3, 2.6, 2.1], armR: [2.3, 2, 1.8], waist: 3.7, chest: 5.4, shoulder: 3.8 },
-        upper: pri,
-        fore: sec,
-        hand: skin,
-        handR: 2.1,
-        thigh: ramp('#3b4f8a'),
-        shin: ramp('#3b4f8a'),
-        boot,
-        bootR: 2.2,
-        // Navy jacket with white fur down the front, tied in pink
-        trunk: (u, v) => (u < 0.16 ? acc : u > 0.84 ? sec : v > 0.16 && v < 0.42 ? sec : pri),
-        behind: (p, b, pose, ph) => {
-          const z = b.zoom;
-          p.ribbon([b.hip[0] - 3 * z, b.hip[1] - 2 * z], [pose.wind[0] * 0.9, pose.wind[1] - 1], z, 20, 1.6, acc, ph);
-          p.end();
-          p.ribbon([b.hip[0] - 3 * z, b.hip[1] - 1 * z], [pose.wind[0] * 0.75, pose.wind[1] - 5], z, 15, 1.5, dark(acc), ph + 2);
-          p.end();
-        },
-        over: (p, b) => {
-          const z = b.zoom;
-          // Short skirt with a fur hem, and a blade under each boot
-          skirt(p, b, 0.46, 4.4, pri);
-          p.limb(lerp(b.hipF, b.kneeF, 0.46), lerp(b.hipN, b.kneeN, 0.46), 1.7 * z, 1.7 * z, sec);
-          p.end();
-          for (const [k, f] of [[b.kneeF, b.footF], [b.kneeN, b.footN]] as Array<[Pt, Pt]>) {
-            const d = Math.hypot(f[0] - k[0], f[1] - k[1]) || 1;
-            const [ux, uy] = [(f[0] - k[0]) / d, (f[1] - k[1]) / d];
-            const at: Pt = [f[0] + ux * 2.6 * z, f[1] + uy * 2.6 * z];
-            p.limb([at[0] - uy * -4 * z, at[1] + ux * -4 * z], [at[0] + uy * 7 * z, at[1] - ux * 7 * z], 0.9 * z, 0.4 * z, metal);
-            p.limb(lerp(k, f, 0.42), lerp(k, f, 0.5), 2.9 * z, 2.9 * z, sec);
-          }
-          p.end();
-          p.limb([b.neck[0] - 3.4 * z, b.neck[1] + 0.8 * z], [b.neck[0] + 3.4 * z, b.neck[1] + 1.4 * z], 2.2 * z, 2 * z, sec);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          if (pose.prop !== 'ice') return;
-          const z = b.zoom;
-          for (let i = 0; i < 6; i++) p.limb(b.handN, along(b.handN, i * 60 + 12, 6 * z), 1.2 * z, 0.5 * z, glow);
-          p.end(hex(c.metal));
-        },
-      };
-    case 'tambo':
-      return {
-        body: { legs: [9.5, 10], arms: [8.5, 8], legR: [4.4, 3.7, 3], armR: [3.7, 3.1, 2.7], torso: 13.5, waist: 6.2, chest: 8, shoulder: 5.8 },
-        upper: skin,
-        fore: skin,
-        hand: skin,
-        handR: 2.8,
-        thigh: pri,
-        shin: sec,
-        boot,
-        bootR: 2.6,
-        // Bare chest under an open vest
-        trunk: (u, v) => (u < 0.16 ? acc : v > -0.12 && v < 0.62 ? skin : Math.floor(u * 9) % 3 === 0 ? sec : pri),
-        behind: (p, b, pose, ph) => {
-          const z = b.zoom;
-          // The great drum on his back
-          const at: Pt = [b.neck[0] - 8 * z, b.neck[1] + 4 * z];
-          p.ball(at, 9.6 * z, acc);
-          p.ball([at[0] - 0.6 * z, at[1]], 7.8 * z, metal);
-          p.end();
-          for (let i = 0; i < 3; i++) p.limb(along(at, ph * 3 + i * 120, 1 * z), along(at, ph * 3 + i * 120 + 50, 5.4 * z), 1.3 * z, 0.5 * z, acc);
-          p.end();
-          p.ribbon([b.hip[0] - 4 * z, b.hip[1] - 1 * z], [pose.wind[0] * 0.6, -6], z, 12, 2.2, sec, ph);
-          p.end();
-        },
-        over: (p, b) => {
-          const z = b.zoom;
-          skirt(p, b, 0.34, 5, pri);
-          // Small drum at the waist, and a string of beads
-          p.limb([b.hip[0] + 2 * z, b.hip[1] - 0.6 * z], [b.hip[0] + 7 * z, b.hip[1] - 0.2 * z], 4.2 * z, 4.2 * z, acc);
-          p.ball([b.hip[0] + 7.6 * z, b.hip[1]], 3.4 * z, metal);
-          p.end();
-          for (let i = 0; i < 6; i++) p.ball([b.neck[0] + (i - 2.2) * 1.9 * z, b.neck[1] + (3 + Math.sin((i / 5) * Math.PI) * 3) * z], 1.1 * z, i % 2 ? sec : acc);
-          p.end();
-        },
-        weapon: (p, b, pose) => {
-          const z = b.zoom;
-          const a = b.turn(pose.weapon);
-          for (const [hand, deg] of [[b.handF, a - 14], [b.handN, a]] as Array<[Pt, number]>) {
-            p.limb(along(hand, deg, -3 * z), along(hand, deg, 13 * z), 1.2 * z, 1.5 * z, ramp('#a8713c'));
-            p.end();
-            p.ball(along(hand, deg, 14.5 * z), (pose.prop === 'storm' ? 4 : 2.9) * z, pose.prop === 'storm' ? glow : acc);
-            p.end(pose.prop === 'storm' ? hex(c.accent) : undefined);
-          }
-        },
-        front: (p, b) => {
-          const z = b.zoom;
-          p.limb(lerp(b.elbowN, b.handN, 0.55), lerp(b.elbowN, b.handN, 0.75), 3.3 * z, 3.3 * z, sec);
-          p.end();
         },
       };
     case 'oriel':
@@ -1029,7 +682,7 @@ function headPalette(c: Colors, id: FighterId): Record<string, RGBA> {
     P: pri[0],
     m: metal[1],
     M: metal[0],
-    n: id === 'rumbo' ? pri[2] : metal[2],
+    n: metal[2],
     k: hex('#1a1326'),
     w: id === 'umbra' ? porcelain[1] : hex('#ffffff'),
     g: id === 'umbra' ? hex(c.accent) : hex(c.glow),
@@ -1045,12 +698,29 @@ export const FOOT: Pt = [52, 80];
 /** Who does not only change color from phase 2 on: these have another body. */
 export const TRANSFORMS: readonly FighterId[] = ['zarek'];
 
+/** Which body a form has: 0 the usual one, 2 that of phase 2 for those in `TRANSFORMS`, `INVERSE_FORM` the inverse one. */
+function bodyOf(id: FighterId, form: number, c: Colors): Required<Omit<BodyArt, 'kit' | 'face'>> & { kit: Kit } {
+  if (form === INVERSE_FORM) {
+    const art = INVERSE_ART[id];
+    return { kit: art.kit(c), head: art.head, headAt: art.headAt ?? [0, 1], palette: art.palette ?? (() => ({})) };
+  }
+  if (form > 1 && TRANSFORMS.includes(id)) {
+    const [S, s] = ramp(c.secondary); // Fur instead of skin
+    return { kit: lionKit(c), head: LION, headAt: [2, 3], palette: () => ({ S, s }) };
+  }
+  const own = REMADE[id] ?? (id in BOSS_ART ? BOSS_ART[id as BossId] : undefined);
+  if (own) return { kit: own.kit(c), head: own.head, headAt: own.headAt ?? [0, 1], palette: own.palette ?? (() => ({})) };
+  const plain = id as PlainId;
+  return { kit: kitOf(plain, c), head: HEADS[plain], headAt: id === 'zarek' ? [-3, 1] : [0, 1], palette: () => ({}) };
+}
+
 /**
  * Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger.
- * `beast` is the body of phase 2 and above, for those in `TRANSFORMS`.
+ * `form` chooses the body (`bodyOf`).
  */
-export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], beast = false): RigPainter {
-  const kit = beast ? lionKit(c) : kitOf(id, c);
+export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], form = 0): RigPainter {
+  const body = bodyOf(id, form, c);
+  const { kit } = body;
   const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom);
   const ground: Pt = [FOOT[0] * zoom, FOOT[1] * zoom];
   const b = solve(pose, kit.body, ground, zoom);
@@ -1085,15 +755,10 @@ export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase =
   p.trunk(b, kit.body, kit.trunk);
   p.end();
   kit.over?.(p, b, pose, phase);
-  const art = beast ? LION : HEADS[id];
+  const art = body.head;
   const swap = pose.face === 'calm' ? {} : art[pose.face];
   const rows = art.calm.map((r, i) => (swap as Record<number, string>)[i] ?? r);
-  const face = headPalette(c, id);
-  if (beast) {
-    // Fur instead of skin
-    [face.S, face.s] = ramp(c.secondary);
-  }
-  p.head(rows, face, [b.neck[0] + (beast ? 2 * z : id === 'zarek' ? -3 * z : 0), b.neck[1] + (beast ? 3 : 1) * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
+  p.head(rows, { ...headPalette(c, id), ...body.palette(c) }, [b.neck[0] + body.headAt[0] * z, b.neck[1] + body.headAt[1] * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
   p.end();
   kit.weapon?.(p, b, pose);
   arm(b.shoulderN, b.elbowN, b.handN, false);

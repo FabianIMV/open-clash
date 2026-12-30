@@ -259,8 +259,6 @@ export const ES_DAY: Record<string, string> = {
   'Older Than Its Own Name': 'Más Viejo que su Propio Nombre',
   'CROWN OF NOON': 'CORONA DEL MEDIODÍA',
   'The Place With No Shadow': 'El Lugar sin Sombra',
-  '15 fighters, one endless day': '15 luchadores, un día sin fin',
-  'Four stories': 'Cuatro historias',
   'STORIES': 'HISTORIAS',
   'Finish The Longest Day to play as Alba': 'Termina El día más largo para jugar con Alba',
   'Finish The Longest Night to open this story': 'Termina La noche más larga para abrir esta historia',

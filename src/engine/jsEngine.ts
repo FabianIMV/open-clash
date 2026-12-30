@@ -61,6 +61,10 @@ export const clashEngine = {
   setBoss: (handle: number): void => {
     Engine.ce_set_boss(handle);
   },
+  /** Story: the rival never leaves its inverse form, and the hero starts every round with the gauge full. */
+  setWild: (handle: number): void => {
+    Engine.ce_set_wild(handle);
+  },
   /** Training: what the rival does (index of DUMMIES). */
   setDummy: (handle: number, dummy: number): void => {
     Engine.ce_set_dummy(handle, dummy >>> 0);

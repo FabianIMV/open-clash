@@ -55,7 +55,7 @@ const UMBRA = fighterIndex('umbra');
 const BOSSES = FIGHTERS.filter((f) => f.boss).map((f) => f.index);
 const LADDER = 5;
 
-const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false });
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
 
 function shuffled(list: number[]): number[] {
@@ -80,6 +80,8 @@ interface Session {
   /** Story and chapter it belongs to, from 0. */
   arc: ArcId;
   chapter: number;
+  /** The rival is in its inverse form from the start. */
+  wild: boolean;
   /** The longest combo of the player. */
   combo: number;
   label: string;
@@ -133,12 +135,15 @@ export const GameView: React.FC = () => {
   const screenRef = useRef(screen);
   const pausedRef = useRef(paused);
   const picksRef = useRef({ ...picks, a: 999, b: 999 });
+  /** The rival of the chapter on screen waits in its inverse form. */
+  const wildRef = useRef(false);
   const pickRival = mode === 'versus' || mode === 'training' || mode === 'story';
   const pickRivalRef = useRef(pickRival);
   const versusAge = useRef(0);
   screenRef.current = screen;
   pausedRef.current = paused;
   pickRivalRef.current = pickRival;
+  wildRef.current = (screen === 'story' || screen === 'scene') && arcOf(arc).chapters[chapter]?.wild === true;
   const [, breakScreen] = useState(0);
   const [blank] = useState(() => createPicture(() => {}));
   const picture = useSharedValue(blank);
@@ -198,9 +203,11 @@ export const GameView: React.FC = () => {
     if (session.current) clashEngine.destroy(session.current.handle);
     const handle = clashEngine.create(p1, p2, stage, MODE_CODES[m], difficulty, rung, anySeed());
     if (hp) clashEngine.setP1Hp(handle, hp);
-    if (m === 'story' && arcOf(story).chapters[at].boss) clashEngine.setBoss(handle);
+    const told = m === 'story' ? arcOf(story).chapters[at] : null;
+    if (told?.boss) clashEngine.setBoss(handle);
+    if (told?.wild) clashEngine.setWild(handle);
     const view = clashEngine.snapshot(handle);
-    session.current = { handle, view, scene: new MatchScene(view), rumble: new Rumble(), p1, p2, stage, mode: m, arc: story, chapter: at, combo: 0, label, ready: false, recorded: false };
+    session.current = { handle, view, scene: new MatchScene(view), rumble: new Rumble(), p1, p2, stage, mode: m, arc: story, chapter: at, wild: told?.wild === true, combo: 0, label, ready: false, recorded: false };
   }, []);
 
   const openDemo = useCallback(() => {
@@ -426,7 +433,7 @@ export const GameView: React.FC = () => {
       setSuperReady((prev) => (prev === full ? prev : full));
       const awakens = s.view.fighters[0].spirit >= 100;
       setPowerReady((prev) => (prev === awakens ? prev : awakens));
-      const top = s.view.fighters[0].power >= ULTRA_PHASE;
+      const top = s.view.fighters[0].power >= ULTRA_PHASE && !s.view.fighters[0].inverse;
       setUltra((prev) => (prev === top ? prev : top));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
       return s.rumble.step(s.view);
@@ -478,7 +485,7 @@ export const GameView: React.FC = () => {
         p.a += steps;
         p.b += steps;
         const rival = pickRivalRef.current ? p.p2 : null;
-        const view = showcase(p.p1, rival, p.stage, frame, p.a, p.b);
+        const view = showcase(p.p1, rival, p.stage, frame, p.a, p.b, wildRef.current);
         const key = `${p.p1}/${rival}`;
         if (!select || select.key !== key) select = { key, scene: new MatchScene(view) };
         const { scene } = select;
@@ -498,7 +505,7 @@ export const GameView: React.FC = () => {
         s.ready = done >= 1;
         if (s.ready && age >= VERSUS_FRAMES) setScreen('fight');
         const shownProgress = Math.min(done, age / VERSUS_FRAMES);
-        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress), size);
+        picture.value = createPicture((c) => drawVersus(c, s.p1, s.p2, s.stage, s.label, width, height, pixelFont, age, shownProgress, s.wild), size);
         return;
       }
 

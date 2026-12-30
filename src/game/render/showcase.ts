@@ -7,7 +7,7 @@ import { FIGHTERS, STAGES, type FighterView, type MatchView } from '../types';
 
 const POSE_FRAMES = 70;
 
-function standing(kind: number, x: number, facing: number, since: number): FighterView {
+function standing(kind: number, x: number, facing: number, since: number, wild = false): FighterView {
   const posing = since < POSE_FRAMES;
   return {
     kind: FIGHTERS[kind].id,
@@ -20,9 +20,13 @@ function standing(kind: number, x: number, facing: number, since: number): Fight
     maxHp: 1,
     meter: 0,
     spirit: 0,
-    power: 0,
-    powerTimer: 0,
-    powerTotal: 0,
+    power: wild ? 1 : 0,
+    powerTimer: wild ? 600 : 0,
+    powerTotal: wild ? 720 : 0,
+    inverse: wild ? 1 : 0,
+    turning: 0,
+    feral: 0,
+    venom: 0,
     action: posing ? 'victory' : 'idle',
     actionFrame: since,
     actionTotal: 0,
@@ -43,8 +47,8 @@ function standing(kind: number, x: number, facing: number, since: number): Fight
   };
 }
 
-/** `sinceA` and `sinceB` are frames since each fighter was picked. */
-export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number): MatchView {
+/** `sinceA` and `sinceB` are frames since each fighter was picked. `wild`: the rival is in its inverse form. */
+export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number, wild = false): MatchView {
   return {
     frame,
     mode: 0,
@@ -61,7 +65,7 @@ export function showcase(a: number, b: number | null, stage: number, frame: numb
     banner: '',
     winner: -1,
     score: 0,
-    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB)],
+    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild)],
     projectiles: [],
     sparks: [],
     events: [],

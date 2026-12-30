@@ -8,10 +8,12 @@ import { auraOf, PRISM } from '../sprites/awakening';
 import { artOf, tonesOf } from '../sprites/phaseTwo';
 import type { Look } from '../sprites/fightersArt';
 import { hash2 } from '../sprites/pixels';
-import { SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
+import { formOf, INVERSE_FORM, SHOTS, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { getAwakenedFx, getFx, getPaints, silhouette } from './assets';
-import { isAwake, isLastPhase, isPhaseTwo, sheetPhase } from './awakening';
+import { isAwake, isInverse, isLastPhase, isPhaseTwo, sheetPhase } from './awakening';
+import { BOSS_MOVES } from './bosses';
 import { oval, poly, rect, sprite } from './draw';
+import { drawInverseBack, drawInverseFront, drawInverseShot } from './inverseMoves';
 
 const GROUND_Y = 296;
 const PX = 2;
@@ -27,14 +29,16 @@ const either = (f: FighterView, one: string, two: number) => (isPhaseTwo(f) ? to
 export function fx(c: SkCanvas, f: FighterView, name: string, n: number, x: number, y: number, scale: number, alpha = 1, flip = f.facing < 0, scaleX = scale): void {
   // Phase 1 has no Ultra, but what was thrown can outlive the phase
   const own = name === 'ultra' || name === 'crest';
-  const sheet = getAwakenedFx(f.kind, own && f.power < 2 ? 2 : sheetPhase(f));
+  // The inverse form only has drawings of its own; the rest was thrown before it
+  const form = isInverse(f) && artOf(f.kind, name, INVERSE_FORM) ? INVERSE_FORM : own && f.power < 2 ? 2 : sheetPhase(f);
+  const sheet = getAwakenedFx(f.kind, form);
   if (!sheet || alpha <= 0) return;
   if (!own) {
     scale *= grow(f);
     scaleX *= grow(f);
   }
   const { sprite: paint } = getPaints();
-  const frames = artOf(f.kind, name).frames;
+  const { frames } = artOf(f.kind, name, form);
   paint.setAlphaf(clamp(alpha, 0, 1));
   sprite(c, sheet, `${name}${Math.floor(n) % frames}`, x, y, PX * scale, flip, paint, PX * scaleX);
   paint.setAlphaf(1);
@@ -48,12 +52,12 @@ const swell = (af: number, from: number, to: number, edge = 4) => clamp(Math.min
 /** Behind everybody: the sky of an awakened Super. */
 export function drawSuperSky(c: SkCanvas, m: MatchView, looks: [Look, Look], x0: number, x1: number, top: number): void {
   m.fighters.forEach((f, i) => {
-    const ultra = f.action === 'ultra';
+    const ultra = f.action === 'ultra' || f.action === 'feral_super';
     if ((f.action !== 'super' && !ultra) || !isAwake(f)) return;
     const frozen = m.superFreeze > 0;
     const k = frozen ? clamp((34 - m.superFreeze) / 8, 0, 1) : clamp((f.actionTotal - f.actionFrame) / 14, 0, 1);
     if (k <= 0) return;
-    const [outer, inner] = auraOf(f.kind, looks[i], f.power);
+    const [outer, inner] = auraOf(f.kind, looks[i], formOf(f));
     const t = m.frame;
     const height = GROUND_Y + 80 - top;
     if (!frozen) rect(c, x0, top, x1 - x0, height, '#07051a', (ultra ? 0.86 : 0.5) * k);
@@ -63,7 +67,7 @@ export function drawSuperSky(c: SkCanvas, m: MatchView, looks: [Look, Look], x0:
     const cy = f.y - 46;
     for (let r = 0; r < 12; r++) {
       const a = (r / 12) * TAU + t * 0.012;
-      const color = f.kind === 'rumbo' ? PRISM[r % 6] : r % 2 ? outer : inner;
+      const color = f.kind === 'rumbo' && !isInverse(f) ? PRISM[r % 6] : r % 2 ? outer : inner;
       poly(c, [cx, cy, cx + Math.cos(a) * 900, cy + Math.sin(a) * 900, cx + Math.cos(a + 0.2) * 900, cy + Math.sin(a + 0.2) * 900], color, (r % 2 ? 0.26 : 0.16) * k);
     }
     // And lines of speed that go to it
@@ -88,6 +92,8 @@ function hands(c: SkCanvas, x: number, y: number, t: number, alpha: number, seco
 /** What goes behind the fighter. */
 export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
   if (!isAwake(f)) return;
+  if (isInverse(f)) return drawInverseBack(c, m, f);
+  BOSS_MOVES[f.kind]?.back?.(c, m, f);
   const af = f.actionFrame;
   const t = m.frame;
   const face = f.facing;
@@ -180,6 +186,8 @@ export function drawMoveBack(c: SkCanvas, m: MatchView, f: FighterView): void {
 /** What goes over the fighter. */
 export function drawMoveFront(c: SkCanvas, m: MatchView, f: FighterView): void {
   if (!isAwake(f)) return;
+  if (isInverse(f)) return drawInverseFront(c, m, f);
+  BOSS_MOVES[f.kind]?.front?.(c, m, f);
   const af = f.actionFrame;
   const t = m.frame;
   const face = f.facing;
@@ -378,7 +386,9 @@ export function drawAirTrail(c: SkCanvas, f: FighterView, color: string, light: 
 
 /** Draws the shot of an awakened fighter. False: it has no version of its own. */
 export function drawAwakenedShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
-  if (!isAwake(f) || !getAwakenedFx(f.kind, sheetPhase(f))) return false;
+  if (drawInverseShot(c, p, f, t) || BOSS_MOVES[f.kind]?.shot(c, p, f, t)) return true;
+  // What it threw before it went inverse stays as it was
+  if (!isAwake(f) || isInverse(f) || !getAwakenedFx(f.kind, sheetPhase(f))) return false;
   const kind = SHOTS[p.kind];
   const flip = p.vx < 0;
   const dir = flip ? -1 : 1;

@@ -6,6 +6,9 @@
 
 import type { StageId } from '../types';
 import { hash2, mix, PixelCanvas, type RGBA } from './pixels';
+import { dragonsCradle } from './stages/dragonsCradle';
+import { fogMoor } from './stages/fogMoor';
+import { overturnedLake } from './stages/overturnedLake';
 import { crownOfNoon, elderForest, moonlitSavanna, paperGarden } from './stageArtDay';
 import { BAYER, c, cloud, disc, FLOOR_H, FLOOR_W, gear, hills, leaves, noise1, range, sky, STAGE_H, STAGE_W, TAU, tiles, type StageArt } from './stageKit';
 
@@ -1178,6 +1181,9 @@ const PAINT: Record<StageId, () => StageArt> = {
   paper_garden: paperGarden,
   elder_forest: elderForest,
   crown_of_noon: crownOfNoon,
+  overturned_lake: overturnedLake,
+  fog_moor: fogMoor,
+  dragons_cradle: dragonsCradle,
 };
 
 export function paintStage(id: StageId): StageArt {

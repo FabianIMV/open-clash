@@ -1,4 +1,4 @@
-# Open Clash (`v4.0.1`)
+# Open Clash (`v5.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -30,6 +30,9 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 | 13 | **MIRELA** | Ink Poet | Tricky Zoner | Ink Swallow | Wet Ink | Last Verse | **W-13 Paper Garden** |
 | 14 | **BOLDO** | Forest Giant | Colossal Grappler | Old Embrace | Thorn Wall | The Forest Walks | **W-14 Elder Forest** |
 | 15 | **ALBA** *(Boss)* | The Endless Day | Radiant Boss | First Light | Three Sunrises | Crown of Dawn | **W-15 Crown of Noon** |
+| 16 | **REVES** *(Boss)* | The Other Side | Two-Faced Boss | The Other Half | Underfoot | Heads or Tails | **W-16 Overturned Lake** |
+| 17 | **BRUMA** *(Boss)* | The Fog Shepherd | Patient Zoner Boss | Lost Lantern | Grey Flock | The Flock Comes Down | **W-17 Fog Moor** |
+| 18 | **ASCUA** *(Boss)* | The Last Dragon | Colossal Boss | Ember Fangs | Nest Fire | The Mountain Wakes | **W-18 Dragon's Cradle** |
 
 ![Alba and Boldo at the Crown of Noon](docs/alba.png)
 
@@ -39,6 +42,9 @@ Bosses have to be earned (Training always has them):
 - **ORIEL**: beat her in chapter 7 of the story.
 - **NADIR**: finish *The Longest Night*.
 - **ALBA**: finish *The Longest Day*.
+- **BRUMA**: finish *The Flock of Fog*.
+- **ASCUA**: finish *The Last Egg*.
+- **REVES**: finish *The Other Side*.
 
 ## Vibration
 
@@ -54,14 +60,17 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Game Modes
 
-- **Story**: four stories, 28 chapters.
+- **Story**: seven stories, 48 chapters.
   - *The Longest Night* (10): the great clock has stopped and the night forgot to end.
   - *The King Without a Pride* (5): Zarek wakes up alone and follows nine lions across the worlds.
   - *The Ink That Dreams* (5): somebody is writing warnings with the ink of Mirela, and one of them is on the back of Boldo.
   - *The Longest Day* (8): the dawn came back, and does not know how to leave. It opens when the first one is finished.
+  - *The Flock of Fog* (6): a fog with bells in it goes from world to world, and whoever walks into it falls asleep.
+  - *The Last Egg* (6): Bram finds a stone that stays warm on its own, and something inside it knocks. It opens when the first one is finished.
+  - *The Other Side* (8): a lake has turned over, and everybody meets who they could have been. It opens when the first one is finished.
 
-  Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again, and the end of a story leads to the next one. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
-- **Arcade**: five rivals in random order and then a boss (Umbra, and any of the four once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
+  Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again, and the end of a story leads to the next one. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first. In the chapters marked *Inverse form* the rival fights the whole match in it, and your spirit gauge is full at the start of every round too.
+- **Arcade**: five rivals in random order and then a boss (Umbra, and any of the seven once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
@@ -99,8 +108,11 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | MIRELA | Red Seal | Spills two traps of ink |
 | BOLDO | Thick Bark | Every blow hurts him less |
 | ALBA | Eternal Morning | The daylight heals her |
+| REVES | Open Seam | Steps twice as far when he dashes |
+| BRUMA | Thick Fog | Half of the shots fade before they touch her |
+| ASCUA | Blood That Boils | Her fire burns whoever touches her |
 
-Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva, Nadir and Zarek) go after the rival, however far it is.
+Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva, Nadir, Zarek, Mirela, Reves and Ascua) go after the rival, however far it is.
 
 | Fighter | Special | Skill | Super |
 |---|---|---|---|
@@ -142,6 +154,9 @@ From phase 2 on, `▼ + ★` is an **Ultra**, a second Super that reaches the ri
 | MIRELA | Ink Dragon | The Page Closes | Shuts the rival inside a page |
 | BOLDO | Living Mountain | The Mountain Comes Down | A mountain falls where the rival stands |
 | ALBA | Midday Queen | The Day Without End | Rays of light fall where the rival stands |
+| REVES | Face Up | The World Turns Over | The floor turns over with the rival on it |
+| BRUMA | Mother of Clouds | Everybody Is Asleep | Six clouds of fog fall where the rival stands |
+| ASCUA | Queen of the Crater | It Rains Fire | Five rocks of fire fall where the rival stands |
 
 Zarek goes one step further: in phase 2 he has another body, the one of a golden lion.
 
@@ -170,6 +185,42 @@ Fill the gauge once more during phase 2 and press `Z`: the last form, hotter and
 | MIRELA | Blank Page | Ink Drops |
 | BOLDO | The First Forest | Landslide |
 | ALBA | Light Without Shadow | First Ray |
+| REVES | No Side at All | Coin Toss |
+| BRUMA | The First Mist | Low Cloud |
+| ASCUA | The First Flame | Broken Wing |
+
+## Inverse Form (the turned `Z`)
+
+The same gauge has another way out. With the thin bar full, the button with the `Z` turned around (*Inverse*) gives you a different body: the one that your fighter keeps on the other side. It lasts as long as an awakening and has the damage and the speed of its phase, and also:
+
+- **Its own `X`, `▼`+`X` and `★`**, in place of the usual ones. The Super is much stronger from phase 2 on.
+- **A perk of its own**, for as long as it lasts.
+- **It hits a little harder and takes less**, because it has **no Ultra**.
+
+Each time the thin bar fills again, either of the two buttons goes up one phase and takes you to its side: `Z` to the usual awakening, the turned `Z` to the inverse form. You can change sides on the way up. The CPU chooses one or the other too.
+
+| Fighter | Inverse form | `X` | `▼`+`X` | `★` | Perk |
+|---|---|---|---|---|---|
+| KAIRO | Hollow Vulture | Carrion Dive | Stolen Breath | Famine Flight | Every blow feeds it |
+| BRAM | Rust Bull | Cold Horns | Dead Forge | Field of Nails | Nothing stops its heavy blows |
+| VESPER | Blind Colony | Bats of Static | Hanging Fang | Nobody Turned Off the Light | Jumps again in the air |
+| CORA | Salt Scorpion | Drought Sting | Under the Dunes | The Sea That Left | Its wounds keep hurting |
+| SOLIS | Eclipse Owl | Black Corona | Moths to the Dark | Midnight at Noon | Its health comes back slowly |
+| UMBRA | The Wild Hour | Eight Hands | Between Two Seconds | Nest of Hours | Its Super bar fills faster |
+| RUMBO | Lost Pangolin | Rolling Home | Wrong Door | No Way Out | Every blow hurts it less |
+| NIVA | Cinder Swan | Song of Embers | Burning Lake | The Last Summer | Its heavy blows burn through blocks |
+| TAMBO | Mute Colossus | Deaf Fists | Dead Silence | The Floor Hears It | Nothing stops its heavy blows |
+| ORIEL | Obsidian Mantis | Black Glass Scythes | Cut Reflection | The Mirror Prays | Every blow reaches farther |
+| NADIR | Stag of the First Day | Antlers of Stars | A Hungry Dawn | The Day That Eats | Its health comes back slowly |
+| ZAREK | Laughing Hyena | Borrowed Laugh | At the Throat | The Pack Eats First | Hits harder when it is hurt |
+| MIRELA | Paper Crane | Thousand Folds | Beak That Cuts | What Was Never Written | Jumps again in the air |
+| BOLDO | Rot Bear | Cloud of Spores | Fallen Trunk | What the Forest Swallows | Its wounds keep hurting |
+| ALBA | Wolf of the First Night | First Bite of Dark | Howl With No Moon | The Night Has Teeth | Runs faster than its prey |
+| REVES | The Whole Beast | Both Hands at Once | Two Mouths | Heads and Tails | Hits harder when it is hurt |
+| BRUMA | The Black Ram | Bell That Charges | Lights of the Bog | The Flock Turns Around | Every blow feeds it |
+| ASCUA | Drowned Dragon | Tail of the Deep | Scalding Mist | The Flood of the First Age | Nothing stops its heavy blows |
+
+Each move is one of a few styles (a leap, a charge, claws, a roar, a pull, a dive under the floor, a breath, small beasts, a tail) with the same numbers for everybody, and drawn by each one in its own way. They live in `rust/clash-engine/src/inverse.rs`.
 
 The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, the Ultras live in `ultra.rs` and the powers in the air in `air.rs`.
 
@@ -181,13 +232,13 @@ From the first win there is also a copy in the cloud (Supabase), with no account
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `inverse.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up; effects and fifteen arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; effects and eighteen arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
-  - `src/game/story.ts`, `storyDay.ts`: the chapters of the stories and what everybody says in them.
+  - `src/game/story.ts`, `storyDay.ts`, `stories/`: the chapters of the stories and what everybody says in them.
   - `src/storage/`: the save on the phone and its copy in the cloud.
-  - `src/audio/`: 19 original 4-channel chiptune tracks + 32 synthesized combat SFX.
+  - `src/audio/`: 22 original 4-channel chiptune tracks + 32 synthesized combat SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI
@@ -200,6 +251,8 @@ npm run icons:build   # Regenerate pixel-art app icons in assets/
 npm run typecheck     # TypeScript strict typecheck
 npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
 npm run preview       # Play CPU matches in Node and save screenshots to preview-out/
+npm run preview -- moves out 0 0 11   # Every power of a fighter (Kairo, in the first world) at a phase: 0 to 3, or 11 to 13 for the inverse form
+npx tsx scripts/preview/roster.ts out.png 2 4 idle0,face kairo   # Contact sheets of fighters, effects and worlds
 npm start             # Launch in Expo Go
 ```
 

@@ -41,6 +41,8 @@ const MOMENTS: Array<[string, (m: MatchView) => boolean]> = [
   ['gather', (m) => m.fighters.some((f) => f.action === 'power' && f.actionFrame === 14)],
   ['burst', (m) => m.fighters.some((f) => f.action === 'power' && f.actionFrame === 26)],
   ['awake', (m) => m.hitstop === 0 && m.fighters.some((f) => f.power > 0 && f.powerTimer < f.powerTotal - 100 && f.powerTimer > 200 && !f.down)],
+  ['wild', (m) => m.hitstop === 0 && m.fighters.some((f) => f.inverse && f.powerTimer < f.powerTotal - 100 && f.powerTimer > 200 && !f.down)],
+  ['feral', (m) => m.fighters.some((f) => f.action === 'feral' && f.actionFrame === 18)],
   ['throw', (m) => m.fighters.some((f) => f.action === 'throw' && f.actionFrame === 14)],
   ['air', (m) => m.fighters.some((f) => f.action === 'air_heavy' && f.actionFrame === 10)],
   ['combo', (m) => m.fighters.some((f) => f.comboHits >= 4)],

@@ -3,14 +3,14 @@
 // canvas behind shows both fighters in their arena, as in the selection.
 // ============================================================================
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { Canvas, FilterMode, Group, Image, MipmapMode } from '@shopify/react-native-skia';
 import { getPortrait } from '../game/render/assets';
 import { tr } from '../i18n';
 import { arcOf, ARCS, fighterIndex, isArcOpen, wonOf, type ArcId, type Chapter, type Line } from '../game/story';
-import { FIGHTERS, type SaveProgress } from '../game/types';
+import { FIGHTERS, INVERSE_FORM, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
 import { STRIP_H } from './SelectScreen';
 
@@ -30,6 +30,8 @@ interface ChaptersProps {
 const TILE_W = 92;
 const GAP = 7;
 const FACE = 38;
+/** A tab is 34 high and answers to 44: the row leaves this much over and under it. */
+const TAB_SLOP = 5;
 
 /** The faces of every open chapter. One canvas for all: twenty would be too many. */
 const Faces: React.FC<{ chapters: Chapter[]; won: number; at: number }> = React.memo(({ chapters, won, at }) => {
@@ -41,7 +43,7 @@ const Faces: React.FC<{ chapters: Chapter[]; won: number; at: number }> = React.
         {chapters.slice(0, won + 1).map((c, i) => {
           const x = i * (TILE_W + GAP) + TILE_W / 2;
           const y = i === at ? 0 : 4;
-          const [a, b] = [getPortrait(c.hero, 0).image, getPortrait(c.rival, c.hero === c.rival ? 1 : 0).image];
+          const [a, b] = [getPortrait(c.hero, 0).image, getPortrait(c.rival, c.hero === c.rival ? 1 : 0, false, c.wild ? INVERSE_FORM : 0).image];
           return (
             <Group key={c.title}>
               <Image image={a} x={x - FACE - 2} y={y} width={FACE} height={FACE} fit="fill" sampling={sampling} />
@@ -55,6 +57,61 @@ const Faces: React.FC<{ chapters: Chapter[]; won: number; at: number }> = React.
     </View>
   );
 });
+
+/** The stories in a row that scrolls: seven do not fit. The chosen one is always in sight. */
+const Tabs: React.FC<{ arc: ArcId; progress: SaveProgress; side: number; onTouch: (open: boolean) => void; onArc: (id: ArcId) => void }> = ({ arc, progress, side, onTouch, onArc }) => {
+  const row = useRef<ScrollViewInstance>(null);
+  const places = useRef<Partial<Record<ArcId, { x: number; width: number }>>>({});
+  const [view, setView] = useState(0);
+  const seen = useRef(false);
+  const show = useCallback(() => {
+    const at = places.current[arc];
+    if (!at || view <= 0) return;
+    // It starts there, and slides afterwards
+    row.current?.scrollTo({ x: Math.max(0, at.x + at.width / 2 - view / 2), animated: seen.current });
+    seen.current = true;
+  }, [arc, view]);
+  useEffect(show, [show]);
+  return (
+    <ScrollView
+      ref={row}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      onLayout={(e) => setView(e.nativeEvent.layout.width)}
+      onContentSizeChange={show}
+      style={[styles.arcs, { marginHorizontal: -side }]}
+      contentContainerStyle={[styles.arcRow, { paddingHorizontal: side }]}
+    >
+      {ARCS.map((a) => {
+        const open = isArcOpen(a, progress);
+        const on = a.id === arc;
+        return (
+          <Pressable
+            key={a.id}
+            accessibilityRole="tab"
+            accessibilityLabel={`${tr(a.title)}${open ? '' : `, ${tr('LOCKED')}`}`}
+            onLayout={(e) => {
+              places.current[a.id] = e.nativeEvent.layout;
+            }}
+            onPress={() => {
+              onTouch(open);
+              if (open && !on) onArc(a.id);
+            }}
+            hitSlop={{ top: TAB_SLOP, bottom: TAB_SLOP, left: 3, right: 3 }}
+            style={[styles.arc, on && styles.arcOn]}
+          >
+            <Txt size={7} lines={1} color={on ? C.ink : open ? C.text : '#7780b0'}>
+              {tr(a.title)}
+            </Txt>
+            <Txt size={7} color={on ? '#7a2a10' : C.soft}>
+              {open ? `${wonOf(a.id, progress)}/${a.chapters.length}` : '🔒'}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+};
 
 export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, finished, at, insets, onArc, onPick, onBack, onStart }) => {
   const side = Math.max(insets.left, insets.right, 12);
@@ -77,32 +134,7 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, finished, 
         </View>
         <Btn label={`${tr('START')} ▶`} color={C.gold} dark size={11} onPress={onStart} />
       </View>
-      <View style={styles.arcs}>
-        {ARCS.map((a) => {
-          const open = isArcOpen(a, progress);
-          const on = a.id === arc;
-          return (
-            <Pressable
-              key={a.id}
-              accessibilityRole="tab"
-              accessibilityLabel={`${tr(a.title)}${open ? '' : `, ${tr('LOCKED')}`}`}
-              onPress={() => {
-                setHint(!open);
-                if (open && !on) onArc(a.id);
-              }}
-              hitSlop={3}
-              style={[styles.arc, on && styles.arcOn]}
-            >
-              <Txt size={7} lines={2} color={on ? C.ink : open ? C.text : '#7780b0'} style={{ flexShrink: 1 }}>
-                {tr(a.title)}
-              </Txt>
-              <Txt size={7} color={on ? '#7a2a10' : C.soft}>
-                {open ? `${wonOf(a.id, progress)}/${a.chapters.length}` : '🔒'}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Tabs arc={arc} progress={progress} side={side} onTouch={(open) => setHint(!open)} onArc={onArc} />
       <View style={styles.news}>
         {finished && !hint && (
           <View style={[kit.panel, styles.hint, styles.finished]} pointerEvents="none">
@@ -123,13 +155,20 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, finished, 
         )}
       </View>
       <View style={[kit.panel, styles.synopsis]} pointerEvents="none">
-        <Txt size={7} color={chapter.boss ? C.red : C.soft}>
-          {`${tr(`CHAPTER ${at + 1}`)}${chapter.boss ? ` · ${tr('BOSS')}` : ''}${at < won ? ' ✔' : ''}`}
-        </Txt>
-        <Txt size={11} color={C.gold} style={{ marginVertical: 5 }}>
+        <View style={styles.labels}>
+          <Txt size={7} color={chapter.boss ? C.red : C.soft}>
+            {`${tr(`CHAPTER ${at + 1}`)}${chapter.boss ? ` · ${tr('BOSS')}` : ''}${at < won ? ' ✔' : ''}`}
+          </Txt>
+          {chapter.wild && (
+            <Txt size={7} color={C.inverse}>
+              {tr('INVERSE FORM')}
+            </Txt>
+          )}
+        </View>
+        <Txt size={11} color={C.gold} style={{ marginVertical: 4 }}>
           {tr(chapter.title)}
         </Txt>
-        <Txt size={7.5} style={{ lineHeight: 14 }}>
+        <Txt size={7.5} style={{ lineHeight: 12.5 }}>
           {tr(chapter.synopsis)}
         </Txt>
       </View>
@@ -179,9 +218,10 @@ export const SceneScreen: React.FC<SceneProps> = ({ chapter, lines, insets, onLi
   const { hero, rival } = chapter;
   const [who, said] = lines[Math.min(at, lines.length - 1)];
   const speaker = who === 'n' ? null : FIGHTERS[fighterIndex(who === 'a' ? hero : rival)];
+  const wild = who === 'b' && chapter.wild === true;
   const face = speaker && (
     <View style={[styles.face, { borderColor: speaker.accent }]}>
-      <Face id={speaker.id} look={who === 'b' && hero === rival ? 1 : 0} size={70} flip={who === 'b'} />
+      <Face id={speaker.id} look={who === 'b' && hero === rival ? 1 : 0} form={wild ? INVERSE_FORM : 0} size={70} flip={who === 'b'} />
     </View>
   );
   const next = () => {
@@ -201,6 +241,7 @@ export const SceneScreen: React.FC<SceneProps> = ({ chapter, lines, insets, onLi
           {speaker && (
             <Txt size={9} color={speaker.accent} style={{ textAlign: who === 'b' ? 'right' : 'left', marginBottom: 5 }}>
               {speaker.name}
+              {wild && <Txt size={7} color={C.inverse}>{`  ${tr(speaker.inverseName)}`}</Txt>}
             </Txt>
           )}
           <Txt size={9} color={speaker ? C.text : C.cream} style={{ lineHeight: 17, textAlign: who === 'n' ? 'center' : who === 'b' ? 'right' : 'left' }}>
@@ -221,10 +262,13 @@ export const SceneScreen: React.FC<SceneProps> = ({ chapter, lines, insets, onLi
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { paddingHorizontal: 16, paddingVertical: 7 },
-  arcs: { flexDirection: 'row', gap: 7, marginTop: 9 },
-  arc: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: 'rgba(38, 42, 85, 0.94)' },
+  arcs: { flexGrow: 0, flexShrink: 0, height: 34 + TAB_SLOP * 2, marginTop: 9 - TAB_SLOP, marginBottom: -TAB_SLOP },
+  arcRow: { gap: 7, paddingVertical: TAB_SLOP },
+  arc: { height: 34, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: 'rgba(38, 42, 85, 0.94)' },
   arcOn: { backgroundColor: C.gold },
-  synopsis: { marginTop: 8, padding: 10, width: 240 },
+  /** Four lines of labels and title and six of text fit over the strip of a small phone. */
+  synopsis: { marginTop: 8, padding: 9, width: 252 },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 7 },
   /** Hangs under the tabs, over the arena, and moves nothing. */
   news: { height: 0, zIndex: 1 },
   finished: { borderColor: C.gold, paddingVertical: 8 },

@@ -23,6 +23,8 @@ export const C = {
   blue: '#4fb4ff',
   green: '#3ddc84',
   pink: '#ff8fb8',
+  /** Everything about the inverse forms. */
+  inverse: '#d06bff',
 };
 
 export const Txt: React.FC<{ size?: number; color?: string; style?: StyleProp<TextStyle>; lines?: number; children: React.ReactNode }> = ({
@@ -45,6 +47,13 @@ interface BtnProps {
   size?: number;
   style?: StyleProp<ViewStyle>;
 }
+
+/** The letter of the inverse form: a Z turned around. The font has no such letter. */
+export const TurnedZ: React.FC<{ size?: number; color?: string }> = ({ size, color = C.inverse }) => (
+  <Txt size={size} color={color} style={{ transform: [{ scaleX: -1 }] }}>
+    Z
+  </Txt>
+);
 
 /** A button with a thick lower edge that sinks when pressed. */
 export const Btn: React.FC<BtnProps> = ({ label, onPress, color = '#2c3270', dark = false, size = 9, style }) => (
@@ -73,11 +82,11 @@ export const Chip: React.FC<{ label: string; value?: string; on?: boolean; onPre
   </Pressable>
 );
 
-/** The portrait of a fighter, crisp at any size. */
-export const Face: React.FC<{ id: FighterId; look?: Look; size: number; flip?: boolean; dim?: boolean }> = React.memo(({ id, look = 0, size, flip = false, dim = false }) => (
+/** The portrait of a fighter in any of its forms, crisp at any size. */
+export const Face: React.FC<{ id: FighterId; look?: Look; form?: number; size: number; flip?: boolean; dim?: boolean }> = React.memo(({ id, look = 0, form = 0, size, flip = false, dim = false }) => (
   <View pointerEvents="none" style={{ width: size, height: size, opacity: dim ? 0.35 : 1, transform: [{ scaleX: flip ? -1 : 1 }] }}>
     <Canvas style={{ width: size, height: size }}>
-      <Image image={getPortrait(id, look).image} x={0} y={0} width={size} height={size} fit="fill" sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }} />
+      <Image image={getPortrait(id, look, false, form).image} x={0} y={0} width={size} height={size} fit="fill" sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }} />
     </Canvas>
   </View>
 ));

@@ -1,9 +1,13 @@
 // ============================================================================
 // The stories: each chapter is a match with a few lines before and after. Who
 // fights, where and what they say; the screens are in `ui/StoryScreen.tsx`.
-// The first story is here, and the other three in `storyDay.ts`.
+// The first story is here, the next three in `storyDay.ts` and
+// the rest in `stories/`.
 // ============================================================================
 
+import { ASCUA_CHAPTERS } from './stories/ascua';
+import { BRUMA_CHAPTERS } from './stories/bruma';
+import { REVES_CHAPTERS } from './stories/reves';
 import { DAY_CHAPTERS, INK_CHAPTERS, PRIDE_CHAPTERS } from './storyDay';
 import { FIGHTERS, STAGES, type FighterId, type FighterMeta, type SaveProgress, type StageId } from './types';
 
@@ -17,6 +21,8 @@ export interface Chapter {
   stage: StageId;
   /** The rival awakens soon, and the hero can from the first bell. */
   boss?: boolean;
+  /** The rival fights the whole match in its inverse form. */
+  wild?: boolean;
   synopsis: string;
   before: Line[];
   after: Line[];
@@ -216,7 +222,7 @@ export const CHAPTERS: Chapter[] = [
 export const fighterIndex = (id: FighterId): number => FIGHTERS.findIndex((f) => f.id === id);
 export const stageIndex = (id: StageId): number => STAGES.findIndex((s) => s.id === id);
 
-export type ArcId = 'night' | 'pride' | 'ink' | 'day';
+export type ArcId = 'night' | 'pride' | 'ink' | 'day' | 'bruma' | 'ascua' | 'reves';
 
 /** One story. Saves keep how many chapters of each are won. */
 export interface Arc {
@@ -234,6 +240,9 @@ export const ARCS: Arc[] = [
   { id: 'pride', title: 'The King Without a Pride', chapters: PRIDE_CHAPTERS, rung: 1 },
   { id: 'ink', title: 'The Ink That Dreams', chapters: INK_CHAPTERS, rung: 1 },
   { id: 'day', title: 'The Longest Day', chapters: DAY_CHAPTERS, rung: 3, late: true },
+  { id: 'bruma', title: 'The Flock of Fog', chapters: BRUMA_CHAPTERS, rung: 2 },
+  { id: 'ascua', title: 'The Last Egg', chapters: ASCUA_CHAPTERS, rung: 3, late: true },
+  { id: 'reves', title: 'The Other Side', chapters: REVES_CHAPTERS, rung: 4, late: true },
 ];
 export const ALL_CHAPTERS = ARCS.reduce((n, a) => n + a.chapters.length, 0);
 
@@ -277,6 +286,9 @@ export const BOSS_HINTS: Partial<Record<FighterId, string>> = {
   oriel: 'Beat Oriel in the story to play as her',
   nadir: 'Finish the story to play as Nadir',
   alba: 'Finish The Longest Day to play as Alba',
+  bruma: 'Finish The Flock of Fog to play as Bruma',
+  ascua: 'Finish The Last Egg to play as Ascua',
+  reves: 'Finish The Other Side to play as Reves',
 };
 
 export function isUnlocked(f: FighterMeta, p: SaveProgress): boolean {
@@ -284,5 +296,6 @@ export function isUnlocked(f: FighterMeta, p: SaveProgress): boolean {
   if (f.id === 'oriel') return p.storyChapter >= ORIEL_CHAPTER;
   if (f.id === 'nadir') return p.storyChapter >= CHAPTERS.length;
   if (f.id === 'alba') return wonOf('day', p) >= DAY_CHAPTERS.length;
+  if (f.id === 'bruma' || f.id === 'ascua' || f.id === 'reves') return wonOf(f.id, p) >= arcOf(f.id).chapters.length;
   return true;
 }

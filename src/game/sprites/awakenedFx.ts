@@ -5,20 +5,14 @@
 // ============================================================================
 
 import type { FighterId } from '../types';
+import { zig, type FxArt } from './art';
 import { PRISM } from './awakening';
+import { BOSS_ART } from './bosses';
 import { steps } from './fxArt';
 import { LION } from './heads';
 import { hash2, hex, type RGBA } from './pixels';
 
-export interface FxArt {
-  frames: number;
-  w: number;
-  h: number;
-  /** Anchored by its base instead of its middle. */
-  standing?: boolean;
-  /** Color of a pixel, measured from the middle. Things that travel look right. */
-  at: (n: number, x: number, y: number) => RGBA | null;
-}
+export { zig, type FxArt } from './art';
 
 const TAU = Math.PI * 2;
 const W = hex('#ffffff');
@@ -66,14 +60,6 @@ export function beastHead(n: number, x: number, y: number, tones: RGBA[]): RGBA 
   const long = 9.5 + Math.pow(u, 1.4) * 6.8 - Math.cos(a) * 1.5;
   return d < long ? tones[d < long - 2.4 ? 2 : 3] : null;
 }
-
-/** Zigzag of a lightning bolt at a height. */
-export const zig = (y: number, n: number, width: number) => {
-  const k = Math.floor(y / 9);
-  const t = y / 9 - k;
-  const p = (i: number) => (hash2(i, n, 11) - 0.5) * width;
-  return p(k) + (p(k + 1) - p(k)) * t;
-};
 
 export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
   kairo: {
@@ -882,4 +868,7 @@ export const AWAKENED_FX: Record<FighterId, Record<string, FxArt>> = {
       },
     },
   },
+  reves: BOSS_ART.reves.fx,
+  bruma: BOSS_ART.bruma.fx,
+  ascua: BOSS_ART.ascua.fx,
 };

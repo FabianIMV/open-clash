@@ -1,87 +1,13 @@
 // ============================================================================
-// Original 4-channel chiptune soundtrack for Open Clash (19 themes).
+// Original 4-channel chiptune soundtrack for Open Clash (22 themes).
 // ============================================================================
 
-import { noteToMidi, seq, type Instrument, type Song } from './chiptune';
+import { fogMoorSong } from './beyond/fogMoor';
+import { dragonsCradleSong } from './beyond/dragonsCradle';
+import { overturnedLakeSong } from './beyond/overturnedLake';
+import type { Song } from './chiptune';
+import { arp, ARP, bars, BASS, bassLine, drumLoop, LEAD, LEAD_SHARP } from './compose';
 import type { BgmTrackId } from '../game/types';
-
-function bars(...src: string[]): string[] {
-  const out: string[] = [];
-  src.forEach((b, i) => {
-    const t = seq(b);
-    if (t.length !== 16) throw new Error(`bar ${i} has ${t.length} steps: ${b}`);
-    out.push(...t);
-  });
-  return out;
-}
-
-function midiName(m: number): string {
-  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-  return names[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
-}
-
-const QUALITY: Record<string, number[]> = {
-  '': [0, 4, 7],
-  m: [0, 3, 7],
-  '7': [0, 4, 7, 10],
-  m7: [0, 3, 7, 10],
-  dim: [0, 3, 6],
-};
-
-function chord(name: string, octave: number): number[] {
-  const m = /^([A-G][#b]?)(.*)$/.exec(name)!;
-  const root = noteToMidi(m[1] + octave)!;
-  return (QUALITY[m[2]] ?? QUALITY['']).map((i) => root + i);
-}
-
-function bassLine(chords: string[], pattern: string, octave = 2): string[] {
-  const pat = seq(pattern);
-  const out: string[] = [];
-  for (const ch of chords) {
-    const notes = chord(ch, octave);
-    const root = notes[0];
-    for (const p of pat) {
-      if (p === '.' || p === '-') out.push(p);
-      else if (p === 'R') out.push(midiName(root));
-      else if (p === '5') out.push(midiName(root + 7));
-      else if (p === '8') out.push(midiName(root + 12));
-      else if (p === '3') out.push(midiName(notes[1]));
-      else out.push('-');
-    }
-  }
-  return out;
-}
-
-function arp(chords: string[], pattern: string, octave = 4): string[] {
-  const pat = seq(pattern);
-  const out: string[] = [];
-  for (const ch of chords) {
-    const notes = chord(ch, octave);
-    for (const p of pat) {
-      if (p === '.' || p === '-') {
-        out.push(p);
-        continue;
-      }
-      const up = p.endsWith('+');
-      const idx = parseInt(p, 10) % notes.length;
-      out.push(midiName(notes[idx] + (up ? 12 : 0)));
-    }
-  }
-  return out;
-}
-
-function drumLoop(pattern: string, barsN: number, fill?: string): string[] {
-  const p = seq(pattern);
-  const f = fill ? seq(fill) : p;
-  const out: string[] = [];
-  for (let i = 0; i < barsN; i++) out.push(...(i % 4 === 3 ? f : p));
-  return out;
-}
-
-const LEAD: Instrument = { duty: 0.25, gain: 0.19, attack: 0.003, decay: 0.09, sustain: 0.7, release: 0.05, vibrato: 0.3, vibratoRate: 6 };
-const LEAD_SHARP: Instrument = { duty: 0.125, gain: 0.17, attack: 0.002, decay: 0.08, sustain: 0.65, release: 0.04, vibrato: 0.25 };
-const ARP: Instrument = { duty: 0.125, gain: 0.075, attack: 0.002, decay: 0.05, sustain: 0.35, release: 0.03 };
-const BASS: Instrument = { duty: 'tri', gain: 0.34, attack: 0.002, decay: 0.04, sustain: 0.85, release: 0.03 };
 
 function titleSong(): Song {
   const ch = ['Em', 'C', 'D', 'Bm', 'Em', 'C', 'G', 'B7'];
@@ -536,6 +462,9 @@ const BUILDERS: Record<BgmTrackId, () => Song> = {
   paper_garden: paperGardenSong,
   elder_forest: elderForestSong,
   crown_of_noon: crownOfNoonSong,
+  overturned_lake: overturnedLakeSong,
+  fog_moor: fogMoorSong,
+  dragons_cradle: dragonsCradleSong,
   story: storySong,
   victory: victorySong,
 };

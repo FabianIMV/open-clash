@@ -2,7 +2,12 @@
 // Bilingual EN / ES translator for Open Clash.
 // ============================================================================
 
+import { ES_ASCUA } from './ascua';
+import { ES_BRUMA } from './bruma';
 import { ES_DAY } from './day';
+import { ES_INVERSE } from './inverse';
+import { ES_REVES } from './reves';
+import { ES_SCREENS } from './screens';
 
 export type Lang = 'en' | 'es';
 let currentLang: Lang = 'en';
@@ -25,6 +30,11 @@ export function langFromLocales(sources: Array<() => unknown>): Lang {
 
 export const ES: Record<string, string> = {
   ...ES_DAY,
+  ...ES_INVERSE,
+  ...ES_BRUMA,
+  ...ES_ASCUA,
+  ...ES_REVES,
+  ...ES_SCREENS,
   'OPEN CLASH': 'OPEN CLASH',
   'ARCADE': 'ARCADE',
   'VERSUS CPU': 'VERSUS CPU',

@@ -6,13 +6,26 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { FIGHTERS } from '../game/types';
 import { tr } from '../i18n';
-import { C, Txt } from './kit';
+import { C, TurnedZ, Txt } from './kit';
 
 const Row: React.FC<{ keys: string; what: string; color?: string }> = ({ keys, what, color = C.gold }) => (
   <View style={{ flexDirection: 'row', gap: 8, marginBottom: 5 }}>
     <Txt size={8} color={color} style={{ width: 62 }}>
       {keys}
     </Txt>
+    <Txt size={7} style={{ flex: 1 }}>
+      {what}
+    </Txt>
+  </View>
+);
+
+/** The same for the inverse form: its turned Z, and the buttons after it. */
+const Turned: React.FC<{ keys?: string; what: string }> = ({ keys = '', what }) => (
+  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 5 }}>
+    <View style={{ flexDirection: 'row', gap: 8, width: 62 }}>
+      <TurnedZ />
+      <Txt color={C.inverse}>{keys}</Txt>
+    </View>
     <Txt size={7} style={{ flex: 1 }}>
       {what}
     </Txt>
@@ -34,6 +47,17 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
         <Row keys="▲ ▼X" what={`${f ? `${tr(f.airName)}. ` : ''}${tr('Air power: jump, then down + X')}`} color="#c79bff" />
         <Row keys="★" what={f ? `${tr(f.superName)}. ${tr('Super: with the bar full')}` : tr('Super: with the bar full')} />
         <Row keys="Z" what={f ? `${tr(f.powerName)}. ${tr('Awaken: with the thin bar full')}` : tr('Awaken: with the thin bar full')} color={C.pink} />
+        <Turned what={`${f ? `${tr(f.inverseName)}. ` : ''}${tr('Inverse form: with the thin bar full')}`} />
+        {f ? (
+          <>
+            <Turned keys="X" what={tr(f.inverseSpecial)} />
+            <Turned keys="▼ X" what={tr(f.inverseSkill)} />
+            <Turned keys="★" what={`${tr(f.inverseSuper)}. ${tr('Stronger from phase 2 on')}`} />
+          </>
+        ) : (
+          <Turned keys="X ★" what={tr('Another body, with other specials and another Super')} />
+        )}
+        <Turned keys="+" what={`${f ? `${tr(f.inversePerk)}. ` : ''}${tr('It has no Ultra')}`} />
       </View>
       <View style={{ flex: 1 }}>
         <Row keys="◀" what={tr('Hold back: block')} color={C.green} />
@@ -48,6 +72,7 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
         <Row keys="Z Z" what={f ? `${tr(f.phaseTwoName)}. ${tr('Phase 2: fill the thin bar again')}` : tr('Phase 2: fill the thin bar again')} color={C.pink} />
         <Row keys="▼ ★" what={f ? `${tr(f.ultraName)}. ${tr('Ultra: from phase 2 on')}` : tr('Ultra: from phase 2 on')} color={C.pink} />
         <Row keys="Z Z Z" what={`${f ? `${tr(f.phaseThreeName)}. ` : ''}${tr('Phase 3: fill it once more. The star fills by itself')}`} color={C.pink} />
+        <Turned keys="/ Z" what={tr('Full again: either button goes up a phase, and takes you to its side')} />
       </View>
     </ScrollView>
   );

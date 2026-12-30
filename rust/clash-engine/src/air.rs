@@ -42,11 +42,12 @@ pub fn air_style(kind: FighterKind) -> AirStyle {
         FighterKind::Kairo => AirStyle::Dive(8.6, 7.4),
         FighterKind::Cora => AirStyle::Dive(6.4, 9.6),
         FighterKind::Zarek => AirStyle::Dive(7.6, 8.4),
+        FighterKind::Ascua => AirStyle::Dive(7.2, 8.8),
         FighterKind::Bram | FighterKind::Tambo | FighterKind::Nadir | FighterKind::Boldo => AirStyle::Drop,
         FighterKind::Umbra => AirStyle::Spin(3),
-        FighterKind::Rumbo | FighterKind::Niva => AirStyle::Spin(4),
+        FighterKind::Rumbo | FighterKind::Niva | FighterKind::Reves => AirStyle::Spin(4),
         FighterKind::Solis => AirStyle::Cast(1),
-        FighterKind::Vesper | FighterKind::Oriel | FighterKind::Mirela | FighterKind::Alba => AirStyle::Cast(2),
+        FighterKind::Vesper | FighterKind::Oriel | FighterKind::Mirela | FighterKind::Alba | FighterKind::Bruma => AirStyle::Cast(2),
     }
 }
 
@@ -127,7 +128,7 @@ impl MatchWorld {
             && f.special_cool == 0
             && !f.air_used
             && f.y < GROUND_Y - LEAST_HEIGHT
-            && (down || !f.kind.spec().special_projectile)
+            && (down || f.inverse || !f.kind.spec().special_projectile)
             && (!matches!(air_style(f.kind), AirStyle::Cast(_)) || self.shot_ready(idx))
     }
 

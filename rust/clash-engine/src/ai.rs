@@ -6,6 +6,7 @@
 // ============================================================================
 
 use crate::air::{air_style, AirStyle};
+use crate::inverse::{feral_super, ferals, Feral, FeralSuper};
 use crate::moves::{last_active, Level};
 use crate::sim::hit_level;
 use crate::types::*;
@@ -47,12 +48,41 @@ fn style(kind: FighterKind) -> Style {
         FighterKind::Mirela => s(44, 38, 14, 8),
         FighterKind::Boldo => s(58, 0, 9, 24),
         FighterKind::Alba => s(42, 40, 16, 10),
+        FighterKind::Reves => s(50, 32, 16, 12),
+        FighterKind::Bruma => s(40, 42, 10, 10),
+        FighterKind::Ascua => s(58, 0, 14, 18),
     }
 }
 
 /// The best Super it has.
 fn super_buttons(my: &Fighter) -> u32 {
-    IN_SUPER | if my.power >= ULTRA_POWER { IN_DOWN } else { 0 }
+    IN_SUPER | if my.power >= ULTRA_POWER && !my.inverse { IN_DOWN } else { 0 }
+}
+
+/// Whether a move of the inverse form does something from this far.
+fn fits(move_: Feral, dist: f32) -> bool {
+    match move_ {
+        Feral::Pounce => (70.0..270.0).contains(&dist),
+        Feral::Charge => (60.0..200.0).contains(&dist),
+        Feral::Rend(_) => dist < 104.0,
+        Feral::Roar => dist < 116.0,
+        Feral::Inhale => (56.0..270.0).contains(&dist),
+        Feral::Burrow => dist > 90.0,
+        Feral::Breath => dist < 134.0,
+        Feral::Swarm(_) => dist > 120.0,
+        Feral::Lash(_) => (56.0..138.0).contains(&dist),
+    }
+}
+
+/// The buttons of a move of the inverse form that fits, if there is one.
+fn feral_buttons(my: &Fighter, dist: f32, r: u32) -> Option<u32> {
+    let [x, down] = ferals(my.kind).map(|m| fits(m, dist));
+    match (x, down) {
+        (true, true) => Some(if r % 2 == 0 { IN_SPECIAL } else { IN_DOWN | IN_SPECIAL }),
+        (true, false) => Some(IN_SPECIAL),
+        (false, true) => Some(IN_DOWN | IN_SPECIAL),
+        _ => None,
+    }
 }
 
 impl MatchWorld {
@@ -107,7 +137,7 @@ impl MatchWorld {
             } else if my.cancel_ok && b.combo_serial != my.serial {
                 b.combo_serial = my.serial;
                 if r < COMBO[lv] {
-                    bits = self.next_in_combo(&my, r2, lv);
+                    bits = self.next_in_combo(&my, r2, lv, dist);
                 }
             }
             self.brains[me] = b;
@@ -141,7 +171,9 @@ impl MatchWorld {
 
         // --- An attack is coming: guard it, parry it or eat it
         // Awakened, the Supers that run go after the rival from anywhere
-        let threat = dist < 150.0 || (foe.action == Action::Super && (dist < 260.0 || foe.power > 0)) || foe.action == Action::Ultra;
+        let threat = dist < 150.0 || (foe.action == Action::Super && (dist < 260.0 || foe.power > 0))
+            || matches!(foe.action, Action::Ultra | Action::FeralSuper)
+            || (matches!(foe.action, Action::Feral | Action::FeralSkill) && dist < 280.0);
         if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
             b.seen_attack = foe.serial;
             let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);
@@ -202,7 +234,7 @@ impl MatchWorld {
         if !foe.on_ground() && foe.vy > -3.0 && dist < 120.0 && b.seen_jump != foe.serial && !foe.reeling() {
             b.seen_jump = foe.serial;
             if r < ANTI_AIR[lv] {
-                let rises = matches!(my.kind, FighterKind::Kairo | FighterKind::Cora);
+                let rises = !my.inverse && matches!(my.kind, FighterKind::Kairo | FighterKind::Cora);
                 if rises && my.special_cool == 0 {
                     self.brains[me] = b;
                     return IN_DOWN | IN_SPECIAL;
@@ -256,7 +288,7 @@ impl MatchWorld {
     }
 
     /// What to cancel the move that just touched into.
-    fn next_in_combo(&mut self, my: &Fighter, r: u32, lv: usize) -> u32 {
+    fn next_in_combo(&mut self, my: &Fighter, r: u32, lv: usize, dist: f32) -> u32 {
         let safe = my.landed;
         if my.meter >= 100 && safe && r < 25 + lv as u32 * 8 && my.action != Action::Low {
             return super_buttons(my);
@@ -276,6 +308,7 @@ impl MatchWorld {
                     IN_DOWN | IN_HEAVY
                 }
             }
+            Action::Heavy if my.inverse && my.special_cool == 0 && (safe || r < 40) => feral_buttons(my, dist, r).unwrap_or(0),
             Action::Heavy if my.special_cool == 0 && (safe || r < 40) => {
                 let melee_skill = matches!(
                     my.kind,
@@ -304,7 +337,8 @@ impl MatchWorld {
         b.wait = (pause / 2 + r2 % pause.max(1)) as u16;
         b.hold = 0;
         if my.power_ready() && (dist > 160.0 || foe.reeling()) && r2 < 16 + lv as u32 * 8 {
-            return IN_POWER;
+            // One way or the other, as it comes
+            return if self.roll() < 50 { IN_INVERT } else { IN_POWER };
         }
         let hold = |b: &mut Brain, bits: u32, frames: u16| {
             b.hold = bits;
@@ -313,9 +347,23 @@ impl MatchWorld {
             bits
         };
 
-        if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 && (spec.super_projectile || dist < 150.0 || my.power >= ULTRA_POWER) {
-            return super_buttons(my);
+        if my.meter >= 100 && !foe.reeling() && r < 10 + lv as u32 * 3 {
+            let reaches = if my.inverse {
+                feral_super(my.kind) != FeralSuper::Beam || (60.0..330.0).contains(&dist)
+            } else {
+                spec.super_projectile || dist < 150.0 || my.power >= ULTRA_POWER
+            };
+            if reaches {
+                return super_buttons(my);
+            }
         }
+        if my.inverse && special_ready && r2 < sure * 3 / 4 {
+            if let Some(bits) = feral_buttons(my, dist, r) {
+                return bits;
+            }
+        }
+        // The rest of the plan only knows the moves of the usual form
+        let special_ready = special_ready && !my.inverse;
 
         if dist > 250.0 {
             if r < st.shoot && special_ready {
@@ -345,7 +393,7 @@ impl MatchWorld {
                         FighterKind::Tambo if dist < 112.0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Boldo if dist < 125.0 => if r % 2 == 0 { IN_SPECIAL } else { IN_DOWN | IN_SPECIAL },
                         FighterKind::Boldo => toward,
-                        FighterKind::Mirela | FighterKind::Alba if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Mirela | FighterKind::Alba | FighterKind::Reves | FighterKind::Bruma | FighterKind::Ascua if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,
                         _ if !spec.special_projectile && dist > 175.0 => toward,
                         _ => IN_SPECIAL,

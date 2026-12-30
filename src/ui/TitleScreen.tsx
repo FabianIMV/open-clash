@@ -30,7 +30,7 @@ export const TITLE_STRIP_H = 100;
 const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'] as const;
 
 const MODES: Array<{ id: GameModeId; name: string; sub: string; color: string; edge: string }> = [
-  { id: 'story', name: 'STORY', sub: 'Four stories', color: '#4a3aa8', edge: '#c4b0ff' },
+  { id: 'story', name: 'STORY', sub: 'Seven stories', color: '#4a3aa8', edge: '#c4b0ff' },
   { id: 'arcade', name: 'ARCADE', sub: 'Five rivals and a boss', color: '#c4431f', edge: '#ffb347' },
   { id: 'versus', name: 'VERSUS CPU', sub: 'Pick rival and world', color: '#1f6fc4', edge: '#8fd0ff' },
   { id: 'survival', name: 'SURVIVAL', sub: 'One life, no rest', color: '#8a2468', edge: '#ff8fc4' },
@@ -55,7 +55,7 @@ export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets
         </Txt>
         <View style={styles.sub}>
           <Txt size={8} color={C.cream}>
-            {tr('15 fighters, one endless day')}
+            {tr('18 fighters, each with another side')}
           </Txt>
         </View>
       </View>

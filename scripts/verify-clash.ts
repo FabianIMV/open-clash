@@ -1,12 +1,13 @@
 // ============================================================================
 // End-to-end verification suite for Open Clash:
-//   - Compiled Rust/wasm2js fighting engine across all 15 fighters & 15 worlds
+//   - Compiled Rust/wasm2js fighting engine across all 18 fighters & 18 worlds
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
+//   - Both ways of the awakening: the phases, and the inverse form of each fighter
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
-//   - 19 chiptune tracks & 32 SFX WAV synthesis
+//   - 22 chiptune tracks & 32 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
@@ -17,7 +18,11 @@ import {
   ALL_BGM,
   ALL_SFX,
   DUMMIES,
+  FERALS,
   FIGHTERS,
+  formOf,
+  INVERSE_FORM,
+  INVERSE_MOVES,
   LAST_PHASE,
   NOTES,
   packInput,
@@ -27,6 +32,7 @@ import {
   type InputState,
   type MatchView,
 } from '../src/game/types';
+import { INVERSE_ART } from '../src/game/sprites/inverse';
 import { FRAME_NAMES, FighterSheetJob, frameOf, lastPhaseJob, paintPortrait, phaseJob, type Look } from '../src/game/sprites/fightersArt';
 import { AWAKENED_FX } from '../src/game/sprites/awakenedFx';
 import { auraOf } from '../src/game/sprites/awakening';
@@ -38,7 +44,7 @@ import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
 import { steerStick, type Dirs } from '../src/controls/stick';
 import { DEFAULT_PROGRESS, mergeProgress, readProgress, sameProgress } from '../src/game/progress';
-import { afterChapter, ALL_CHAPTERS, ARCS, arcToGoOn, BOSS_HINTS, CHAPTERS, chapterWon, fighterIndex, isArcOpen, isUnlocked, rungOf, stageIndex, wonOf } from '../src/game/story';
+import { afterChapter, ALL_CHAPTERS, ARCS, arcToGoOn, BOSS_HINTS, CHAPTERS, chapterWon, fighterIndex, isArcOpen, isUnlocked, rungOf, stageIndex, wonOf, type ArcId } from '../src/game/story';
 import { newCopy, readCode, showCode, syncCopy, type Send } from '../src/storage/cloudSave';
 import { loadProgress, saveProgress, type Store } from '../src/storage/saveStorage';
 import { getSong } from '../src/audio/songs';
@@ -70,6 +76,7 @@ const EMPTY_INPUT: InputState = {
   dash: false,
   superMove: false,
   power: false,
+  invert: false,
 };
 
 function inp(overrides: Partial<InputState> = {}): number {
@@ -90,6 +97,11 @@ console.log('=== Open Clash Verification ===\n');
 console.log('1. Rust/wasm2js Engine & Roster');
 const ver = clashEngine.version();
 check(`Engine version present (${ver})`, /^open-clash-rust \d+\.\d+\.\d+$/.test(ver), `got "${ver}"`);
+
+check(
+  `${FIGHTERS.length} fighters, ${STAGES.length} worlds, ${ALL_BGM.length} songs and ${ARCS.length} stories`,
+  FIGHTERS.length === 18 && STAGES.length === 18 && ALL_BGM.length === 22 && ARCS.length === 7 && FIGHTERS.every((f, i) => f.index === i) && STAGES.every((st, i) => st.index === i && st.code === `W-${i + 1}`)
+);
 
 for (let i = 0; i < FIGHTERS.length; i++) {
   const f = FIGHTERS[i];
@@ -237,8 +249,8 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
-  // Projectile specials (Vesper, Solis, Umbra, Rumbo, Tambo, Oriel, Mirela, Alba)
-  for (const idx of [2, 4, 5, 6, 8, 9, 12, 14]) {
+  // Projectile specials (Vesper, Solis, Umbra, Rumbo, Tambo, Oriel, Mirela, Alba, Reves, Bruma)
+  for (const idx of [2, 4, 5, 6, 8, 9, 12, 14, 15, 16]) {
     const h = clashEngine.create(idx, 1, idx, 1, 1);
     let v = skipIntro(h);
     v = clashEngine.step(h, inp({ special: true }), 0);
@@ -401,6 +413,96 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
+  // The inverse form: its own button, its own X, down + X and Super, and no Ultra
+  const wrong: string[] = [];
+  const moves: string[] = [];
+  const silent: string[] = [];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, 1, 0, 3, 1);
+    let v = clashEngine.step(h, inp({ invert: true }), 0);
+    const rest = (frames: number, until: (m: MatchView) => boolean) => {
+      for (let i = 0; i < frames && !until(v); i++) v = clashEngine.step(h, 0, 0);
+    };
+    const wild = () => v.fighters[0].power > 0 && v.fighters[0].inverse === 1;
+    /** Its gauge fills in training: turns whenever it can, until it is wild and free to move. */
+    const turn = () => {
+      for (let i = 0; i < 1500 && !(wild() && v.fighters[0].action === 'idle' && v.fighters[0].powerTimer > 200); i++) v = clashEngine.step(h, !wild() && i % 9 === 0 ? inp({ invert: true }) : 0, 0);
+    };
+    if (v.fighters[0].action !== 'power' || v.fighters[0].turning !== 1) wrong.push(`${f.name} does not turn`);
+    rest(80, () => wild());
+    if (formOf(v.fighters[0]) !== INVERSE_FORM) wrong.push(`${f.name} has another form`);
+
+    const presses: Array<[string, Partial<InputState>]> = [['feral', { special: true }], ['feral_skill', { down: true, special: true }], ['feral_super', { superMove: true }]];
+    presses.forEach(([action, keys], i) => {
+      turn();
+      rest(600, (m) => i < 2 || m.fighters[0].meter >= 100);
+      turn();
+      for (let k = 0; k < 120 && Math.abs(v.fighters[1].x - v.fighters[0].x) > 100; k++) v = clashEngine.step(h, inp(v.fighters[1].x > v.fighters[0].x ? { right: true } : { left: true }), 0);
+      const hp = v.fighters[1].hp;
+      let low = hp;
+      const styles = new Set<number>();
+      for (let k = 0; k < 150; k++) {
+        v = clashEngine.step(h, k < 2 ? inp(keys) : 0, 0);
+        if (v.fighters[0].action === action) styles.add(v.fighters[0].feral);
+        low = Math.min(low, v.fighters[1].hp);
+      }
+      const seen = [...styles].map((n) => FERALS[n]).join('+');
+      if (seen !== INVERSE_MOVES[f.id][i]) moves.push(`${f.name} ${action}: ${seen || 'nothing'} instead of ${INVERSE_MOVES[f.id][i]}`);
+      if (low >= hp) silent.push(`${f.name} ${action}`);
+    });
+    clashEngine.destroy(h);
+  }
+  check(`All ${FIGHTERS.length} fighters turn into their inverse form with its own button`, wrong.length === 0, wrong.join(', '));
+  check('Its X, down + X and Super are the ones that INVERSE_MOVES says', moves.length === 0, moves.join(', '));
+  check('Each one of them hurts from close by', silent.length === 0, silent.join(', '));
+
+  // Every full bar goes up one phase, on the side of the button that is pressed
+  const paths: string[] = [];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, 1, 0, 3, 1);
+    let v = clashEngine.snapshot(h);
+    const sides: Array<'power' | 'invert'> = f.index % 2 ? ['power', 'invert', 'invert'] : ['invert', 'power', 'invert'];
+    sides.forEach((side, n) => {
+      for (let i = 0; i < 700 && v.fighters[0].power < n + 1; i++) v = clashEngine.step(h, i % 9 === 0 && v.fighters[0].spirit >= 100 ? inp({ [side]: true }) : 0, 0);
+      if (v.fighters[0].power !== n + 1 || v.fighters[0].inverse !== Number(side === 'invert')) paths.push(`${f.name}: ${side} gives phase ${v.fighters[0].power}, inverse ${v.fighters[0].inverse}`);
+    });
+    // Down and the star is still its only Super
+    for (let i = 0; i < 40; i++) v = clashEngine.step(h, 0, 0);
+    v = clashEngine.step(h, inp({ down: true, superMove: true }), 0);
+    if (v.fighters[0].action !== 'feral_super') paths.push(`${f.name}: ${v.fighters[0].action} with down and the star`);
+    for (let i = 0; i < 1500 && v.fighters[0].power; i++) v = clashEngine.step(h, 0, 0);
+    if (v.fighters[0].power || v.fighters[0].inverse) paths.push(`${f.name} never comes back`);
+    clashEngine.destroy(h);
+  }
+  check('Either button goes up a phase, each one on its side, and an inverse form has no Ultra', paths.length === 0, paths.join(', '));
+
+  // A wild rival: inverse from the first frame to the last, in every round
+  const tame: string[] = [];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(0, f.index, 0, 1, 1, 0, 5 + f.index);
+    clashEngine.setWild(h);
+    let v = clashEngine.snapshot(h);
+    let round = 0;
+    let frames = 0;
+    for (; frames < 16000 && v.phase !== 'match_end'; frames++) {
+      if (v.phase === 'fight' && v.round !== round) {
+        round = v.round;
+        if (v.fighters[0].spirit < 100) tame.push(`${f.name}: the hero starts round ${round} with ${v.fighters[0].spirit}`);
+      }
+      if (formOf(v.fighters[1]) !== INVERSE_FORM) {
+        tame.push(`${f.name} calms down in round ${v.round}`);
+        break;
+      }
+      // Nobody touches the hero, so that the first round lasts
+      v = clashEngine.step(h, 0, round < 2 ? 0 : 0xffffffff);
+    }
+    if (round < 2 || frames < 3600) tame.push(`${f.name}: only ${round} rounds and ${frames} frames`);
+    clashEngine.destroy(h);
+  }
+  check('A wild rival stays in its inverse form for whole rounds, and the hero starts them with the bar full', tame.length === 0, tame.join(', '));
+}
+
+{
   // The stories: every chapter can be played, and in front of a boss the hero can awaken first
   const wrong: string[] = [];
   for (const arc of ARCS) {
@@ -411,21 +513,37 @@ console.log('\n2. Core Fighting Mechanics');
       if (!c.before.length || !c.after.length) wrong.push(`${where} says nothing`);
       const h = clashEngine.create(a, b, st, 0, 1, rungOf(i, arc.id));
       if (c.boss) clashEngine.setBoss(h);
+      if (c.wild) clashEngine.setWild(h);
       const v = skipIntro(h);
       if (v.fighters[0].kind !== c.hero || v.fighters[1].kind !== c.rival || v.stage !== c.stage) wrong.push(`${where} starts another match`);
       if (c.boss && !(v.fighters[0].spirit >= 100 && v.fighters[1].spirit >= 50 && v.fighters[1].spirit < 100)) wrong.push(`${where} has no boss`);
+      if (c.wild && !(v.fighters[0].spirit >= 100 && formOf(v.fighters[1]) === INVERSE_FORM)) wrong.push(`${where} is not wild`);
       clashEngine.destroy(h);
     });
   }
   check(`The ${ALL_CHAPTERS} chapters of the ${ARCS.length} stories start with their fighters and bosses`, wrong.length === 0, wrong.join(', '));
+  // Saves count chapters: none may be lost
+  const long: Record<ArcId, number> = { night: 10, pride: 5, ink: 5, day: 8, bruma: 6, ascua: 6, reves: 8 };
+  check('Each story has its chapters', ARCS.every((a) => a.chapters.length === long[a.id]), ARCS.filter((a) => a.chapters.length !== long[a.id]).map((a) => `${a.id} has ${a.chapters.length} of ${long[a.id]}`).join(', '));
   check('Everybody has a part in some story', FIGHTERS.every((f) => ARCS.some((a) => a.chapters.some((c) => c.hero === f.id || c.rival === f.id))));
 
-  const open = (storyChapter: number, umbraUnlocked: boolean, day = 0) => FIGHTERS.filter((f) => isUnlocked(f, { ...DEFAULT_PROGRESS, umbraUnlocked, storyChapter, arcs: { day } })).length;
-  const [night, dawn] = [CHAPTERS.length, ARCS[3].chapters.length];
+  const open = (storyChapter: number, umbraUnlocked: boolean, arcs: Record<string, number> = {}) => FIGHTERS.filter((f) => isUnlocked(f, { ...DEFAULT_PROGRESS, umbraUnlocked, storyChapter, arcs })).map((f) => f.id);
+  const night = CHAPTERS.length;
+  const everybody = FIGHTERS.filter((f) => !f.boss).length;
   check(
     'Each boss is locked until it is beaten, and says how',
-    open(0, false) === FIGHTERS.filter((f) => !f.boss).length && open(0, true) === open(7, false) && open(7, true) === open(night, false) && open(night, true, dawn - 1) === FIGHTERS.length - 1 && open(night, true, dawn) === FIGHTERS.length && FIGHTERS.every((f) => !f.boss || BOSS_HINTS[f.id])
+    open(0, false).length === everybody && open(0, true).length === everybody + 1 && open(7, false).length === everybody + 1 && open(night, true).length === everybody + 3 && FIGHTERS.every((f) => !f.boss || BOSS_HINTS[f.id])
   );
+  // The last chapter of a story, and not the one before, gives its boss
+  const PRIZES: Partial<Record<ArcId, string>> = { night: 'nadir', day: 'alba', bruma: 'bruma', ascua: 'ascua', reves: 'reves' };
+  const unpaid = ARCS.filter((a) => {
+    const last = a.chapters.length - 1;
+    const before = last > 0 ? chapterWon(a.id, last - 1, DEFAULT_PROGRESS) : DEFAULT_PROGRESS;
+    const after = chapterWon(a.id, last, before);
+    const won = FIGHTERS.filter((f) => isUnlocked(f, after) && !isUnlocked(f, before)).map((f) => f.id);
+    return won.join() !== (PRIZES[a.id] ?? '');
+  });
+  check('Winning the last chapter of a story unlocks its boss', unpaid.length === 0, unpaid.map((a) => a.id).join(', '));
 
   // Playing them all in order, as a player would
   let p = DEFAULT_PROGRESS;
@@ -454,8 +572,9 @@ console.log('\n2. Core Fighting Mechanics');
     const to = afterChapter(a.id, last, only);
     if (to.arc === a.id || to.at !== 0) stuck.push(`${a.id} ends in ${to.arc} ${to.at + 1}`);
   }
-  check('Going on from the last chapter of a story leads to the next one', stuck.length === 0 && sameProgress(q, p) && now.arc === 'day', stuck.join(', '));
-  check('The last story waits for the first', !isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night - 1 }) && isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night }));
+  check('Going on from the last chapter of a story leads to the next one', stuck.length === 0 && sameProgress(q, p) && now.arc === ARCS[ARCS.length - 1].id, stuck.join(', '));
+  const late = ARCS.filter((a) => a.late);
+  check('The late stories wait for the first one', late.length === 3 && ARCS.every((a) => isArcOpen(a, { ...DEFAULT_PROGRESS, storyChapter: night - 1 }) === !a.late && isArcOpen(a, { ...DEFAULT_PROGRESS, storyChapter: night })));
 }
 
 // 3. Sprites, effects & arenas
@@ -477,6 +596,76 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
     `All ${FIGHTERS.length} fighters × 2 looks × ${FRAME_NAMES.length} frames paint (slowest ${worst.toFixed(0)} ms)`,
     [...sheets.values()].every((s) => FRAME_NAMES.every((n) => s.frames.has(n)) && s.height <= 2048)
   );
+
+  // The inverse form: another body for each one, painted from nothing
+  const beasts = new Map<string, AtlasData>();
+  const same: string[] = [];
+  let heavy = 0;
+  const unlike = (a: AtlasData, b: AtlasData) => {
+    let solidPx = 0;
+    let other = 0;
+    for (let i = 0; i < Math.min(a.pixels.length, b.pixels.length); i += 4) {
+      if (a.pixels[i + 3] === 0) continue;
+      solidPx++;
+      if (a.pixels[i] !== b.pixels[i] || a.pixels[i + 1] !== b.pixels[i + 1] || a.pixels[i + 2] !== b.pixels[i + 2]) other++;
+    }
+    return other / solidPx;
+  };
+  for (const f of FIGHTERS) {
+    for (const look of [0, 1] as Look[]) {
+      const usual = sheets.get(`${f.id}${look}`)!;
+      const job = phaseJob(f.id, look, usual, INVERSE_FORM);
+      const t0 = performance.now();
+      let sheet: AtlasData | null = null;
+      while (!sheet) sheet = job.step(1000);
+      heavy = Math.max(heavy, performance.now() - t0);
+      beasts.set(`${f.id}${look}`, sheet);
+      const lost = FRAME_NAMES.filter((n) => (sheet.frames.get(n)?.w ?? 0) < 8);
+      if (lost.length || sheet.height > 2048) same.push(`${f.id}${look}: ${sheet.height} high, without ${lost.join(' ') || 'nothing'}`);
+      if (unlike(sheet, usual) < 0.5) same.push(`${f.id}${look} is its usual body`);
+    }
+    const tint = unlike(beasts.get(`${f.id}0`)!, beasts.get(`${f.id}1`)!);
+    if (tint < 0.15) same.push(`${f.id}: both looks are alike (${Math.round(tint * 100)}%)`);
+  }
+  check(`${FIGHTERS.length} inverse forms × 2 looks × ${FRAME_NAMES.length} frames paint (slowest ${heavy.toFixed(0)} ms)`, same.length === 0, same.join(', '));
+  const owners = new Map<unknown, string[]>();
+  for (const f of FIGHTERS) owners.set(INVERSE_ART[f.id].head, [...(owners.get(INVERSE_ART[f.id].head) ?? []), f.id]);
+  const shared = [...owners.values()].filter((ids) => ids.length > 1);
+  check('No two inverse forms are the same', shared.length === 0, shared.map((ids) => ids.join(' = ')).join(', '));
+
+  // Its five drawings: each frame has something, and none is cut by its canvas
+  const badBeastFx: string[] = [];
+  let slowestBeastFx = 0;
+  for (const f of FIGHTERS) {
+    const job = new AwakenedFxJob(f.id, INVERSE_FORM);
+    let art: AtlasData | null = null;
+    while (!art) {
+      const t0 = performance.now();
+      art = job.step(0);
+      slowestBeastFx = Math.max(slowestBeastFx, performance.now() - t0);
+    }
+    for (const name of ['slash', 'shot', 'burst', 'fang', 'crest']) {
+      const { frames, w, h, standing, at } = artOf(f.id, name, INVERSE_FORM);
+      if (name === 'crest' && frames !== 4) badBeastFx.push(`${f.id} crest has ${frames} frames`);
+      for (let n = 0; n < frames; n++) {
+        if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 6) badBeastFx.push(`${f.id} ${name}${n} is empty`);
+        // One pixel out of each edge: a flat side of more than a few would show.
+        // What stands on the floor may go under it
+        const out = (x: number, y: number) => at(n, x - w / 2 + 0.5, y - h / 2 + 0.5) !== null;
+        const sides = {
+          top: Array.from({ length: w }, (_, x) => out(x, -1)),
+          bottom: standing ? [] : Array.from({ length: w }, (_, x) => out(x, h)),
+          left: Array.from({ length: h }, (_, y) => out(-1, y)),
+          right: Array.from({ length: h }, (_, y) => out(w, y)),
+        };
+        for (const [side, px] of Object.entries(sides)) {
+          const cut = px.filter(Boolean).length;
+          if (cut > 8) badBeastFx.push(`${f.id} ${name}${n} is cut (${side}, ${cut} px)`);
+        }
+      }
+    }
+  }
+  check(`The five effects of each inverse form paint and fit (slowest frame ${slowestBeastFx.toFixed(0)} ms)`, badBeastFx.length === 0, badBeastFx.join(', '));
 
   let slowest = 0;
   const plain: string[] = [];
@@ -540,26 +729,24 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
         for (const g of v.fighters) {
           actions.add(g.action);
           const name = frameOf(g, k);
-          if (!sheets.get(`${g.kind}0`)!.frames.has(name)) missing.add(`${g.kind}:${name}`);
+          if (!(formOf(g) === INVERSE_FORM ? beasts : sheets).get(`${g.kind}0`)!.frames.has(name)) missing.add(`${g.kind}:${name}`);
         }
       }
       clashEngine.destroy(h);
     }
   }
-  check(`${FIGHTERS.length * 2} CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && actions.has('power'), [...missing].join(', '));
+  check(`${FIGHTERS.length * 2} CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && ['power', 'ultra', 'feral', 'feral_skill', 'feral_super'].every((a) => actions.has(a)), [...missing].join(', '));
   check('The engine only asks for sounds that exist', [...events].every((e) => (ALL_SFX as string[]).includes(e)), [...events].join(', '));
 
   const solid = (px: Uint8Array) => px.some((v, i) => i % 4 === 3 && v > 0);
-  check('Portraits of both looks', FIGHTERS.every((f) => solid(paintPortrait(f.id, 0).data) && solid(paintPortrait(f.id, 1, true).data)));
+  check('Portraits of both looks, and of the inverse form', FIGHTERS.every((f) => solid(paintPortrait(f.id, 0).data) && solid(paintPortrait(f.id, 1, true).data) && solid(paintPortrait(f.id, 0, true, INVERSE_FORM).data)));
   const fx = buildFxAtlas();
   check(`Effects atlas (${fx.frames.size} frames)`, Object.entries(FX_FRAMES).every(([name, n]) => n > 0 && [...fx.frames.keys()].some((k) => k.startsWith(name))));
-  check(
-    `All ${STAGES.length} arenas paint their four layers`,
-    STAGES.every((s) => {
-      const art = paintStage(s.id);
-      return [art.sky, art.far, art.mid, art.floor].every((l) => solid(l.data));
-    })
-  );
+  const bare = STAGES.filter((s) => {
+    const art = paintStage(s.id);
+    return ![art.sky, art.far, art.mid, art.floor].every((l) => solid(l.data));
+  });
+  check(`All ${STAGES.length} arenas paint their four layers`, bare.length === 0, bare.map((s) => s.id).join(', '));
 }
 
 // 4. Chiptune Music & WAV SFX
@@ -603,7 +790,7 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 // Every text the player can read: rosters, engine banners, and each tr('...')
 // or `name`/`label` that the menus and the HUD pass on
 const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
-for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.phaseThreeName, f.airName, f.ultraName, f.quote, f.ending]) texts.add(s);
+for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.phaseThreeName, f.airName, f.ultraName, f.inverseName, f.inverseSpecial, f.inverseSkill, f.inverseSuper, f.inversePerk, f.quote, f.ending]) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
@@ -617,7 +804,7 @@ for (const a of ARCS) texts.add(a.title);
 for (const m of readFileSync('src/ui/CloudPanel.tsx', 'utf8').matchAll(/(?:text|incomplete|unknown|offline|busy): '([^']+)'/g)) texts.add(m[1]);
 for (const c of ARCS.flatMap((a) => a.chapters)) for (const s of [c.title, c.synopsis, ...[...c.before, ...c.after].map((l) => l[1])]) texts.add(s);
 for (const s of Object.values(BOSS_HINTS)) texts.add(s);
-for (const notText of ['story', 'survival', 'versus', 'arcade', 'training']) texts.delete(notText); // Compared, not shown
+for (const notText of ['story', 'survival', 'versus', 'arcade', 'training', 'feral_super']) texts.delete(notText); // Compared, not shown
 
 setLang('es');
 const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);
@@ -626,6 +813,10 @@ const dynOk =
 setLang('en');
 check(`All ${texts.size} texts translated to ES`, missingEs.length === 0, missingEs.join(' | '));
 check('Texts with numbers are translated', dynOk);
+const dashes = [...texts, ...Object.values(ES)].filter((s) => /[–—]/.test(s));
+check('No long dashes in the texts', dashes.length === 0, dashes.join(' | '));
+const voseo = Object.values(ES).filter((s) => /(^|[^\p{L}])(vos|sos|tenés|podés|querés|sabés|hacés|decís|vení|mirá)(?![\p{L}])/iu.test(s));
+check('The Spanish is neutral, with "tú"', voseo.length === 0, voseo.join(' | '));
 check(
   'First language comes from the phone',
   langFromLocales([() => ['es-CL', 'en']]) === 'es' && langFromLocales([() => 'en-US']) === 'en' && langFromLocales([() => { throw new Error('no'); }, () => 'es_MX']) === 'es' && langFromLocales([]) === 'en'
@@ -656,6 +847,25 @@ async function saves(): Promise<void> {
   const a = phone({ [MAIN]: JSON.stringify(old) });
   const kept = await loadProgress(a.store);
   check('A save from 3.3.0 keeps everything', sameProgress(kept, { ...DEFAULT_PROGRESS, ...old }), JSON.stringify(kept));
+
+  // What 4.0.1 wrote, with its four stories finished: the new ones come next, and nobody is locked again
+  const four = { ...old, storyChapter: 10, arcs: { pride: 5, ink: 5, day: 8 }, fighterWins: { alba: 2 }, bestCombo: 12 };
+  const full401 = await loadProgress(phone({ [MAIN]: JSON.stringify(four) }).store);
+  const lockedNow = FIGHTERS.filter((f) => !isUnlocked(f, full401)).map((f) => f.id);
+  const goOn = afterChapter('day', 7, full401);
+  check(
+    'A finished save from 4.0.1 keeps its fighters and goes on to a new story',
+    sameProgress(full401, { ...DEFAULT_PROGRESS, ...four }) && lockedNow.join() === 'reves,bruma,ascua' && ARCS.every((a) => isArcOpen(a, full401)) && arcToGoOn(full401) === 'bruma' && goOn.arc === 'bruma' && goOn.at === 0,
+    `${lockedNow.join()} locked, goes on to ${goOn.arc} ${goOn.at + 1}`
+  );
+  const half = await loadProgress(phone({ [MAIN]: JSON.stringify({ ...four, arcs: { pride: 5, ink: 5, day: 3 } }) }).store);
+  check('A story half told in 4.0.1 goes on where it was', arcToGoOn(half) === 'day' && wonOf('day', half) === 3 && !isUnlocked(FIGHTERS[fighterIndex('alba')], half));
+  const [mine, yours] = [
+    { ...full401, arcs: { ...full401.arcs, bruma: 6, reves: 1 } },
+    { ...full401, arcs: { bruma: 2, ascua: 4 } },
+  ];
+  const both = mergeProgress(mine, yours);
+  check('Two saves joined keep the best of the new stories', sameProgress(both, mergeProgress(yours, mine)) && JSON.stringify(readProgress(JSON.parse(JSON.stringify(both))).arcs) === JSON.stringify(both.arcs) && both.arcs.bruma === 6 && both.arcs.ascua === 4 && both.arcs.reves === 1 && both.arcs.day === 8);
 
   const later = { ...kept, arcs: { ink: 2 }, fighterWins: { mirela: 3 }, bestCombo: 9, totalWins: 44 };
   check('It is saved, and read again', (await saveProgress(later, a.store)) && sameProgress(await loadProgress(a.store), later));

@@ -9,7 +9,7 @@ import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
 import { BOSS_HINTS, isUnlocked } from '../game/story';
 import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
-import { Btn, C, Face, styles as kit, Txt } from './kit';
+import { Btn, C, Face, styles as kit, TurnedZ, Txt } from './kit';
 
 export interface Picks {
   p1: number;
@@ -67,6 +67,12 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
     <Txt size={6.5} color="#d9bcff">{`▲▼X ${tr(f.airName)}`}</Txt>
     <Txt size={6.5} color={C.gold}>{`★   ${tr(f.superName)}`}</Txt>
     <Txt size={6.5} color={C.pink}>{`Z   ${tr(f.powerName)}`}</Txt>
+    <View style={styles.inverse}>
+      <TurnedZ size={6.5} />
+      <Txt size={6.5} color={C.inverse} style={{ flex: 1 }}>
+        {tr(f.inverseName)}
+      </Txt>
+    </View>
   </View>
 );
 
@@ -203,6 +209,8 @@ const styles = StyleSheet.create({
   middle: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
   info: { width: 202, padding: 11 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 3 },
+  /** The name starts under the ones above: three letters after the Z. */
+  inverse: { flexDirection: 'row', gap: 6.5 * 3 },
   pip: { width: 17, height: 7, borderWidth: 1, borderColor: C.ink },
   strip: { position: 'absolute', bottom: 0, backgroundColor: '#12132e', borderTopWidth: 3, borderTopColor: C.gold, paddingTop: 6 },
   tabs: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, height: 22, marginBottom: 5 },

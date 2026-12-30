@@ -2,7 +2,7 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
-export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek' | 'mirela' | 'boldo' | 'alba';
+export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek' | 'mirela' | 'boldo' | 'alba' | 'reves' | 'bruma' | 'ascua';
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
@@ -18,7 +18,10 @@ export type StageId =
   | 'moonlit_savanna'
   | 'paper_garden'
   | 'elder_forest'
-  | 'crown_of_noon';
+  | 'crown_of_noon'
+  | 'overturned_lake'
+  | 'fog_moor'
+  | 'dragons_cradle';
 
 export type GameModeId = 'story' | 'arcade' | 'versus' | 'survival' | 'training';
 export type Difficulty = 0 | 1 | 2;
@@ -41,6 +44,9 @@ export type BgmTrackId =
   | 'paper_garden'
   | 'elder_forest'
   | 'crown_of_noon'
+  | 'overturned_lake'
+  | 'fog_moor'
+  | 'dragons_cradle'
   | 'story'
   | 'victory';
 
@@ -62,6 +68,9 @@ export const ALL_BGM: BgmTrackId[] = [
   'paper_garden',
   'elder_forest',
   'crown_of_noon',
+  'overturned_lake',
+  'fog_moor',
+  'dragons_cradle',
   'story',
   'victory',
 ];
@@ -158,6 +167,12 @@ export interface FighterMeta {
   phaseThreeName: string;
   /** Down + X in the air. */
   airName: string;
+  /** The inverse form (`inverse.rs`): its X, down + X, Super and what it does. */
+  inverseName: string;
+  inverseSpecial: string;
+  inverseSkill: string;
+  inverseSuper: string;
+  inversePerk: string;
   homeStage: number;
   accent: string;
   power: number; // 1..5
@@ -189,6 +204,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Falling Hawk',
     powerName: 'Storm Heart',
     powerPerk: 'Jumps again in the air',
+    inverseName: 'Hollow Vulture',
+    inverseSpecial: 'Carrion Dive',
+    inverseSkill: 'Stolen Breath',
+    inverseSuper: 'Famine Flight',
+    inversePerk: 'Every blow feeds it',
     homeStage: 0,
     accent: '#38bdf8',
     power: 3,
@@ -213,6 +233,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Meteor Hammer',
     powerName: 'White Steel',
     powerPerk: 'Heavy blows burn through blocks',
+    inverseName: 'Rust Bull',
+    inverseSpecial: 'Cold Horns',
+    inverseSkill: 'Dead Forge',
+    inverseSuper: 'Field of Nails',
+    inversePerk: 'Nothing stops its heavy blows',
     homeStage: 1,
     accent: '#f97316',
     power: 5,
@@ -237,6 +262,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Night Rain',
     powerName: 'Neon Overload',
     powerPerk: 'Throws two blades',
+    inverseName: 'Blind Colony',
+    inverseSpecial: 'Bats of Static',
+    inverseSkill: 'Hanging Fang',
+    inverseSuper: 'Nobody Turned Off the Light',
+    inversePerk: 'Jumps again in the air',
     homeStage: 2,
     accent: '#e879f9',
     power: 3,
@@ -261,6 +291,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Harpoon Dive',
     powerName: 'High Tide',
     powerPerk: 'Reaches much farther',
+    inverseName: 'Salt Scorpion',
+    inverseSpecial: 'Drought Sting',
+    inverseSkill: 'Under the Dunes',
+    inverseSuper: 'The Sea That Left',
+    inversePerk: 'Its wounds keep hurting',
     homeStage: 3,
     accent: '#2dd4bf',
     power: 4,
@@ -285,6 +320,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Falling Ember',
     powerName: 'High Noon',
     powerPerk: 'A bigger sun that burns twice',
+    inverseName: 'Eclipse Owl',
+    inverseSpecial: 'Black Corona',
+    inverseSkill: 'Moths to the Dark',
+    inverseSuper: 'Midnight at Noon',
+    inversePerk: 'Its health comes back slowly',
     homeStage: 4,
     accent: '#facc15',
     power: 4,
@@ -309,6 +349,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Broken Pendulum',
     powerName: 'Thirteenth Hour',
     powerPerk: 'Every hit gives him life',
+    inverseName: 'The Wild Hour',
+    inverseSpecial: 'Eight Hands',
+    inverseSkill: 'Between Two Seconds',
+    inverseSuper: 'Nest of Hours',
+    inversePerk: 'Its Super bar fills faster',
     homeStage: 5,
     accent: '#a78bfa',
     power: 5,
@@ -334,6 +379,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Compass Wheel',
     powerName: 'Prism Heart',
     powerPerk: 'Juggles two boomerangs',
+    inverseName: 'Lost Pangolin',
+    inverseSpecial: 'Rolling Home',
+    inverseSkill: 'Wrong Door',
+    inverseSuper: 'No Way Out',
+    inversePerk: 'Every blow hurts it less',
     homeStage: 6,
     accent: '#ff7051',
     power: 3,
@@ -358,6 +408,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Winter Spiral',
     powerName: 'First Snow',
     powerPerk: 'Raises five spires of ice',
+    inverseName: 'Cinder Swan',
+    inverseSpecial: 'Song of Embers',
+    inverseSkill: 'Burning Lake',
+    inverseSuper: 'The Last Summer',
+    inversePerk: 'Its heavy blows burn through blocks',
     homeStage: 7,
     accent: '#7fe0ff',
     power: 3,
@@ -382,6 +437,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Sky Drum',
     powerName: 'Storm Beat',
     powerPerk: 'His waves run over other shots',
+    inverseName: 'Mute Colossus',
+    inverseSpecial: 'Deaf Fists',
+    inverseSkill: 'Dead Silence',
+    inverseSuper: 'The Floor Hears It',
+    inversePerk: 'Nothing stops its heavy blows',
     homeStage: 8,
     accent: '#4ade80',
     power: 5,
@@ -406,6 +466,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Falling Glass',
     powerName: 'Silver Truth',
     powerPerk: 'Raises two mirrors at once',
+    inverseName: 'Obsidian Mantis',
+    inverseSpecial: 'Black Glass Scythes',
+    inverseSkill: 'Cut Reflection',
+    inverseSuper: 'The Mirror Prays',
+    inversePerk: 'Every blow reaches farther',
     homeStage: 9,
     accent: '#5eead4',
     power: 4,
@@ -431,6 +496,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Fallen Moon',
     powerName: 'Dying Sun',
     powerPerk: 'Nothing stops his heavy blows',
+    inverseName: 'Stag of the First Day',
+    inverseSpecial: 'Antlers of Stars',
+    inverseSkill: 'A Hungry Dawn',
+    inverseSuper: 'The Day That Eats',
+    inversePerk: 'Its health comes back slowly',
     homeStage: 10,
     accent: '#ffb545',
     power: 5,
@@ -456,6 +526,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: "King's Pounce",
     powerName: 'Wild Blood',
     powerPerk: 'Runs much faster than anybody',
+    inverseName: 'Laughing Hyena',
+    inverseSpecial: 'Borrowed Laugh',
+    inverseSkill: 'At the Throat',
+    inverseSuper: 'The Pack Eats First',
+    inversePerk: 'Hits harder when it is hurt',
     homeStage: 11,
     accent: '#f0a52e',
     power: 4,
@@ -480,6 +555,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Ink Drops',
     powerName: 'Red Seal',
     powerPerk: 'Spills two traps of ink',
+    inverseName: 'Paper Crane',
+    inverseSpecial: 'Thousand Folds',
+    inverseSkill: 'Beak That Cuts',
+    inverseSuper: 'What Was Never Written',
+    inversePerk: 'Jumps again in the air',
     homeStage: 12,
     accent: '#ff5a4a',
     power: 3,
@@ -504,6 +584,11 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'Landslide',
     powerName: 'Thick Bark',
     powerPerk: 'Every blow hurts him less',
+    inverseName: 'Rot Bear',
+    inverseSpecial: 'Cloud of Spores',
+    inverseSkill: 'Fallen Trunk',
+    inverseSuper: 'What the Forest Swallows',
+    inversePerk: 'Its wounds keep hurting',
     homeStage: 13,
     accent: '#8fd14f',
     power: 5,
@@ -528,11 +613,106 @@ export const FIGHTERS: FighterMeta[] = [
     airName: 'First Ray',
     powerName: 'Eternal Morning',
     powerPerk: 'The daylight heals her',
+    inverseName: 'Wolf of the First Night',
+    inverseSpecial: 'First Bite of Dark',
+    inverseSkill: 'Howl With No Moon',
+    inverseSuper: 'The Night Has Teeth',
+    inversePerk: 'Runs faster than its prey',
     homeStage: 14,
     accent: '#ff9fb2',
     power: 4,
     speed: 3,
     reach: 5,
+    boss: true,
+  },
+  {
+    index: 15,
+    id: 'reves',
+    name: 'REVES',
+    title: 'The Other Side',
+    style: 'Two-Faced Boss',
+    specialName: 'The Other Half',
+    skillName: 'Underfoot',
+    quote: 'You hit me with your right hand. Or was it the left?',
+    ending: 'Reves walked across the lake and nobody looked back at him from the water. It was the first time he had been alone, and he liked it.',
+    superName: 'Heads or Tails',
+    powerSuper: 'Both Sides of the Coin',
+    phaseTwoName: 'Face Up',
+    ultraName: 'The World Turns Over',
+    phaseThreeName: 'No Side at All',
+    airName: 'Coin Toss',
+    powerName: 'Open Seam',
+    powerPerk: 'Steps twice as far when he dashes',
+    inverseName: 'The Whole Beast',
+    inverseSpecial: 'Both Hands at Once',
+    inverseSkill: 'Two Mouths',
+    inverseSuper: 'Heads and Tails',
+    inversePerk: 'Hits harder when it is hurt',
+    homeStage: 15,
+    accent: '#e8b4ff',
+    power: 4,
+    speed: 4,
+    reach: 4,
+    boss: true,
+  },
+  {
+    index: 16,
+    id: 'bruma',
+    name: 'BRUMA',
+    title: 'The Fog Shepherd',
+    style: 'Patient Zoner Boss',
+    specialName: 'Lost Lantern',
+    skillName: 'Grey Flock',
+    quote: 'Do not be ashamed. Everybody gets lost in here.',
+    ending: 'Bruma counted the sheep one last time. For once there was one too many, and it was her.',
+    superName: 'The Flock Comes Down',
+    powerSuper: 'A Moor With No End',
+    phaseTwoName: 'Mother of Clouds',
+    ultraName: 'Everybody Is Asleep',
+    phaseThreeName: 'The First Mist',
+    airName: 'Low Cloud',
+    powerName: 'Thick Fog',
+    powerPerk: 'Half of the shots fade before they touch her',
+    inverseName: 'The Black Ram',
+    inverseSpecial: 'Bell That Charges',
+    inverseSkill: 'Lights of the Bog',
+    inverseSuper: 'The Flock Turns Around',
+    inversePerk: 'Every blow feeds it',
+    homeStage: 16,
+    accent: '#a9c8d8',
+    power: 4,
+    speed: 2,
+    reach: 5,
+    boss: true,
+  },
+  {
+    index: 17,
+    id: 'ascua',
+    name: 'ASCUA',
+    title: 'The Last Dragon',
+    style: 'Colossal Boss',
+    specialName: 'Ember Fangs',
+    skillName: 'Nest Fire',
+    quote: 'I was old when your mountains were sand. Sit. Get warm.',
+    ending: 'Ascua went back to the cradle and lay down around the empty shell. Something inside it knocked twice.',
+    superName: 'The Mountain Wakes',
+    powerSuper: 'Wings of Lava',
+    phaseTwoName: 'Queen of the Crater',
+    ultraName: 'It Rains Fire',
+    phaseThreeName: 'The First Flame',
+    airName: 'Broken Wing',
+    powerName: 'Blood That Boils',
+    powerPerk: 'Her fire burns whoever touches her',
+    inverseName: 'Drowned Dragon',
+    inverseSpecial: 'Tail of the Deep',
+    inverseSkill: 'Scalding Mist',
+    inverseSuper: 'The Flood of the First Age',
+    inversePerk: 'Nothing stops its heavy blows',
+    homeStage: 17,
+    accent: '#ff6a3c',
+    power: 5,
+    speed: 2,
+    reach: 4,
     boss: true,
   },
 ];
@@ -683,6 +863,33 @@ export const STAGES: StageMeta[] = [
     music: 'crown_of_noon',
     accent: '#ffc3a0',
   },
+  {
+    index: 15,
+    id: 'overturned_lake',
+    code: 'W-16',
+    name: 'OVERTURNED LAKE',
+    subtitle: 'The Sky Is Under Your Feet',
+    music: 'overturned_lake',
+    accent: '#c9a0ff',
+  },
+  {
+    index: 16,
+    id: 'fog_moor',
+    code: 'W-17',
+    name: 'FOG MOOR',
+    subtitle: 'Nobody Has Counted the Bells',
+    music: 'fog_moor',
+    accent: '#a9c8d8',
+  },
+  {
+    index: 17,
+    id: 'dragons_cradle',
+    code: 'W-18',
+    name: "DRAGON'S CRADLE",
+    subtitle: 'It Is Still Warm',
+    music: 'dragons_cradle',
+    accent: '#ff7a45',
+  },
 ];
 
 export interface InputState {
@@ -696,6 +903,8 @@ export interface InputState {
   dash: boolean;
   superMove: boolean;
   power: boolean;
+  /** The other way to spend the spirit gauge: the inverse form. */
+  invert: boolean;
 }
 
 export function packInput(i: InputState): number {
@@ -709,7 +918,8 @@ export function packInput(i: InputState): number {
     (i.special ? 1 << 6 : 0) |
     (i.dash ? 1 << 7 : 0) |
     (i.superMove ? 1 << 8 : 0) |
-    (i.power ? 1 << 9 : 0)
+    (i.power ? 1 << 9 : 0) |
+    (i.invert ? 1 << 10 : 0)
   );
 }
 
@@ -730,6 +940,14 @@ export interface FighterView {
   /** Frames left of it, and how many it lasts. */
   powerTimer: number;
   powerTotal: number;
+  /** 1 in the inverse form. */
+  inverse: number;
+  /** While it transforms, whether it is going to the inverse form. */
+  turning: number;
+  /** Which style of inverse move it is doing (`FERALS`). */
+  feral: number;
+  /** Health that its wounds will still take. */
+  venom: number;
   action: string;
   actionFrame: number;
   actionTotal: number;
@@ -765,11 +983,47 @@ export const ULTRA_PHASE = 2;
 /** The last phase of the awakening (`LEVELS` in the Rust engine). */
 export const LAST_PHASE = 3;
 
+/**
+ * The looks of a fighter that awakens: 0 is the usual one, 1 to 3 the phases, and
+ * this one the inverse form, the same body for every phase.
+ */
+export const INVERSE_FORM = 4;
+export const formOf = (f: Pick<FighterView, 'power' | 'inverse'>): number => (f.power > 0 && f.inverse ? INVERSE_FORM : f.power);
+
+/** Styles of the inverse moves, by the number that the Rust engine gives (`style_of`). */
+export const FERALS = ['', 'pounce', 'charge', 'rend', 'roar', 'inhale', 'burrow', 'breath', 'swarm', 'tail', 'sting', 'frenzy', 'beam', 'eruption', 'hunt'] as const;
+type FeralStyle = Exclude<(typeof FERALS)[number], ''>;
+/** The style of the X, the down + X and the Super of each inverse form, as in `inverse.rs`. */
+export const INVERSE_MOVES: Record<FighterId, [FeralStyle, FeralStyle, FeralStyle]> = {
+  kairo: ['pounce', 'inhale', 'frenzy'],
+  bram: ['charge', 'roar', 'eruption'],
+  vesper: ['swarm', 'pounce', 'hunt'],
+  cora: ['sting', 'burrow', 'hunt'],
+  solis: ['breath', 'swarm', 'beam'],
+  umbra: ['rend', 'burrow', 'eruption'],
+  rumbo: ['charge', 'burrow', 'hunt'],
+  niva: ['breath', 'pounce', 'beam'],
+  tambo: ['rend', 'roar', 'eruption'],
+  oriel: ['rend', 'tail', 'frenzy'],
+  nadir: ['charge', 'inhale', 'beam'],
+  zarek: ['rend', 'pounce', 'frenzy'],
+  mirela: ['swarm', 'sting', 'eruption'],
+  boldo: ['breath', 'charge', 'eruption'],
+  alba: ['pounce', 'roar', 'hunt'],
+  reves: ['rend', 'breath', 'hunt'],
+  bruma: ['charge', 'swarm', 'frenzy'],
+  ascua: ['tail', 'breath', 'beam'],
+};
+/** As in `inverse.rs`: when it is all under the floor, and when it comes out. */
+export const BURROW = { under: 10, out: 28 };
+/** The bites of a hunt: the first one, frames between them, and how long each one is up. */
+export const HUNT = { first: 12, gap: 17, up: 7 };
+
 /** What `note` says (see `note` in the Rust engine). */
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora', 'shade', 'ripple', 'wisp', 'flock', 'stampede', 'ember', 'breath', 'swarm', 'beam', 'fang'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;

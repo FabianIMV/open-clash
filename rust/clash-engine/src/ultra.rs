@@ -47,6 +47,9 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
         FighterKind::Mirela => UltraStyle::Rift(6),
         FighterKind::Boldo => UltraStyle::Rain(5, 9),
         FighterKind::Alba => UltraStyle::Rain(7, 6),
+        FighterKind::Reves => UltraStyle::Rift(5),
+        FighterKind::Bruma => UltraStyle::Rain(6, 7),
+        FighterKind::Ascua => UltraStyle::Rain(5, 9),
     }
 }
 
@@ -56,8 +59,8 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
 pub fn ultra_dmg(kind: FighterKind) -> i32 {
     match kind {
         FighterKind::Kairo => 490,
-        FighterKind::Bram | FighterKind::Boldo => 425,
-        FighterKind::Umbra | FighterKind::Tambo => 415,
+        FighterKind::Bram | FighterKind::Boldo | FighterKind::Ascua => 425,
+        FighterKind::Umbra | FighterKind::Tambo | FighterKind::Reves => 415,
         FighterKind::Cora | FighterKind::Oriel | FighterKind::Mirela => 445,
         _ => 460,
     }
