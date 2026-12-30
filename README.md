@@ -1,4 +1,4 @@
-# Open Clash (`v4.0.0`)
+# Open Clash (`v4.0.1`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -60,7 +60,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
   - *The Ink That Dreams* (5): somebody is writing warnings with the ink of Mirela, and one of them is on the back of Boldo.
   - *The Longest Day* (8): the dawn came back, and does not know how to leave. It opens when the first one is finished.
 
-  Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
+  Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again, and the end of a story leads to the next one. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
 - **Arcade**: five rivals in random order and then a boss (Umbra, and any of the four once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.

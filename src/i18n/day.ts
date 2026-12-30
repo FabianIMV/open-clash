@@ -269,6 +269,8 @@ export const ES_DAY: Record<string, string> = {
   'Ultra: from phase 2 on': 'Ultra: desde la fase 2',
   'WINS': 'VICTORIAS',
   'BEST COMBO': 'MEJOR COMBO',
+  'Story finished! This is the next one.': '¡Historia terminada! Esta es la siguiente.',
+  'You finished every story!': '¡Terminaste todas las historias!',
   'CLOUD': 'NUBE',
   'SAVED IN THE CLOUD': 'GUARDADO EN LA NUBE',
   'Your progress is on this phone. Save a copy in the cloud, and take it to any other phone with a code.': 'Tu progreso está en este teléfono. Guarda una copia en la nube y llévala a cualquier otro teléfono con un código.',

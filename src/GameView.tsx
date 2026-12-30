@@ -21,7 +21,7 @@ import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
 import { showcase } from './game/render/showcase';
 import { DEFAULT_PROGRESS, mergeProgress, sameProgress } from './game/progress';
-import { arcOf, arcToGoOn, chapterWon, fighterIndex, isUnlocked, stageIndex, rungOf, wonOf, type ArcId } from './game/story';
+import { afterChapter, arcOf, arcToGoOn, chapterWon, fighterIndex, isUnlocked, stageIndex, rungOf, wonOf, type ArcId } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
@@ -112,6 +112,8 @@ export const GameView: React.FC = () => {
   const [arc, setArc] = useState<ArcId>('night');
   const [chapter, setChapter] = useState(0);
   const [talk, setTalk] = useState<'before' | 'after'>('before');
+  /** The story that has just been finished, to say so on the list. */
+  const [finished, setFinished] = useState<ArcId | null>(null);
   const [paused, setPaused] = useState(false);
   const [dummy, setDummy] = useState(0);
   const [superReady, setSuperReady] = useState(false);
@@ -295,16 +297,19 @@ export const GameView: React.FC = () => {
 
   const openScene = (part: 'before' | 'after') => {
     setTalk(part);
+    setFinished(null);
     setResult(null);
     if (part === 'after') soundManager.playBgm('story');
     setScreen('scene');
   };
 
-  /** The conversation is over: to the match, or to the next chapter. */
+  /** The conversation is over: to the match, or to the next chapter or story. */
   const endScene = () => {
     soundManager.playSfx('menu_select');
     if (talk === 'before') return launch(picks.p1, picks.p2, picks.stage, 'story', undefined, chapter, arc);
-    openChapter(Math.min(chapter + 1, arcOf(arc).chapters.length - 1));
+    const to = afterChapter(arc, chapter, progressRef.current);
+    setFinished(chapter === arcOf(arc).chapters.length - 1 ? arc : null);
+    openChapter(to.at, to.arc);
     setScreen('story');
   };
 
@@ -539,6 +544,7 @@ export const GameView: React.FC = () => {
     setMode(m);
     if (m === 'story') {
       soundManager.playBgm('story');
+      setFinished(null);
       openArc(arcToGoOn(progress));
       return setScreen('story');
     }
@@ -570,10 +576,12 @@ export const GameView: React.FC = () => {
         <StoryScreen
           arc={arc}
           progress={progress}
+          finished={finished}
           at={chapter}
           insets={insets}
           onArc={(id) => {
             soundManager.playSfx('menu_move');
+            setFinished(null);
             openArc(id);
           }}
           onPick={(i) => {

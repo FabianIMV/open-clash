@@ -1,6 +1,6 @@
 {
   "name": "open-clash",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/press-start-2p": "^0.4.1",

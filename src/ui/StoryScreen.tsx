@@ -17,6 +17,8 @@ import { STRIP_H } from './SelectScreen';
 interface ChaptersProps {
   arc: ArcId;
   progress: SaveProgress;
+  /** The story that has just been finished. */
+  finished: ArcId | null;
   at: number;
   insets: EdgeInsets;
   onArc: (id: ArcId) => void;
@@ -54,7 +56,7 @@ const Faces: React.FC<{ chapters: Chapter[]; won: number; at: number }> = React.
   );
 });
 
-export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, at, insets, onArc, onPick, onBack, onStart }) => {
+export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, finished, at, insets, onArc, onPick, onBack, onStart }) => {
   const side = Math.max(insets.left, insets.right, 12);
   const { chapters } = arcOf(arc);
   const won = wonOf(arc, progress);
@@ -101,13 +103,25 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, at, insets
           );
         })}
       </View>
-      {hint && (
-        <View style={[kit.panel, styles.hint, { top: Math.max(insets.top, 10) + 78, right: side }]} pointerEvents="none">
-          <Txt size={7} color={C.red}>
-            {tr('Finish The Longest Night to open this story')}
-          </Txt>
-        </View>
-      )}
+      <View style={styles.news}>
+        {finished && !hint && (
+          <View style={[kit.panel, styles.hint, styles.finished]} pointerEvents="none">
+            <Txt size={9} color={C.green}>
+              {`${tr(arcOf(finished).title)} ✔`}
+            </Txt>
+            <Txt size={8} color={C.gold} style={{ marginTop: 4 }}>
+              {tr(arc === finished ? 'You finished every story!' : 'Story finished! This is the next one.')}
+            </Txt>
+          </View>
+        )}
+        {hint && (
+          <View style={[kit.panel, styles.hint]} pointerEvents="none">
+            <Txt size={7} color={C.red}>
+              {tr('Finish The Longest Night to open this story')}
+            </Txt>
+          </View>
+        )}
+      </View>
       <View style={[kit.panel, styles.synopsis]} pointerEvents="none">
         <Txt size={7} color={chapter.boss ? C.red : C.soft}>
           {`${tr(`CHAPTER ${at + 1}`)}${chapter.boss ? ` · ${tr('BOSS')}` : ''}${at < won ? ' ✔' : ''}`}
@@ -211,7 +225,10 @@ const styles = StyleSheet.create({
   arc: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: 'rgba(38, 42, 85, 0.94)' },
   arcOn: { backgroundColor: C.gold },
   synopsis: { marginTop: 8, padding: 10, width: 240 },
-  hint: { paddingHorizontal: 10, paddingVertical: 4, position: 'absolute' },
+  /** Hangs under the tabs, over the arena, and moves nothing. */
+  news: { height: 0, zIndex: 1 },
+  finished: { borderColor: C.gold, paddingVertical: 8 },
+  hint: { paddingHorizontal: 10, paddingVertical: 4, position: 'absolute', top: 6, right: 0 },
   strip: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#12132e', borderTopWidth: 3, borderTopColor: C.gold, paddingTop: 11 },
   tiles: { gap: GAP, paddingTop: 4, marginHorizontal: 'auto', alignItems: 'flex-start' },
   tile: { width: TILE_W, height: 70, borderWidth: 3, borderRadius: 5, backgroundColor: '#262a55', paddingTop: 5 },
