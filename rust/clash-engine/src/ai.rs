@@ -5,6 +5,7 @@
 // and its fighter.
 // ============================================================================
 
+use crate::air::{air_style, AirStyle};
 use crate::moves::{last_active, Level};
 use crate::sim::hit_level;
 use crate::types::*;
@@ -43,6 +44,9 @@ fn style(kind: FighterKind) -> Style {
         FighterKind::Oriel => s(38, 42, 14, 10),
         FighterKind::Nadir => s(54, 0, 10, 20),
         FighterKind::Zarek => s(60, 0, 18, 16),
+        FighterKind::Mirela => s(44, 38, 14, 8),
+        FighterKind::Boldo => s(58, 0, 9, 24),
+        FighterKind::Alba => s(42, 40, 16, 10),
     }
 }
 
@@ -113,6 +117,20 @@ impl MatchWorld {
         // --- In the air: attack on the way down
         if my.action == Action::Jump {
             let mut bits = 0;
+            // Its air power, once in a while and from where it can reach
+            if b.jump_attack && !my.air_used && my.special_cool == 0 && my.vy > -2.0 && my.y < GROUND_Y - 60.0 {
+                let fits = match air_style(my.kind) {
+                    AirStyle::Dive(..) => (60.0..210.0).contains(&dist),
+                    AirStyle::Drop => dist < 120.0,
+                    AirStyle::Spin(_) => dist < 110.0,
+                    AirStyle::Cast(_) => dist > 90.0,
+                };
+                if fits && r < 3 + lv as u32 / 2 {
+                    b.jump_attack = false;
+                    self.brains[me] = b;
+                    return IN_DOWN | IN_SPECIAL;
+                }
+            }
             if b.jump_attack && !my.air_used && my.vy > 1.0 && dist < spec.heavy_range + 24.0 && my.y > GROUND_Y - 92.0 {
                 b.jump_attack = false;
                 bits = if r < 65 { IN_HEAVY } else { IN_LIGHT };
@@ -127,6 +145,15 @@ impl MatchWorld {
         if foe.is_attacking() && threat && b.seen_attack != foe.serial && foe.action_frame >= REACT[lv] / 2 {
             b.seen_attack = foe.serial;
             let left = last_active(foe.kind, foe.action).saturating_sub(foe.action_frame);
+            if hit_level(&foe) == Level::Grab {
+                // Guarding does not help: over it, or away
+                if left > 0 && r < GUARD[lv] {
+                    self.brains[me] = b;
+                    return IN_UP | if r2 < 50 { away } else { 0 };
+                }
+                self.brains[me] = b;
+                return 0;
+            }
             if left > 0 && r < GUARD[lv] {
                 b.guard_timer = left + 6;
                 // The better it plays, the less it guesses the height wrong
@@ -252,7 +279,7 @@ impl MatchWorld {
             Action::Heavy if my.special_cool == 0 && (safe || r < 40) => {
                 let melee_skill = matches!(
                     my.kind,
-                    FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora | FighterKind::Niva | FighterKind::Tambo
+                    FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora | FighterKind::Niva | FighterKind::Tambo | FighterKind::Boldo
                 );
                 if melee_skill && r % 5 < 2 {
                     IN_DOWN | IN_SPECIAL
@@ -316,6 +343,9 @@ impl MatchWorld {
                         FighterKind::Bram | FighterKind::Vesper | FighterKind::Zarek if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Tambo if dist < 112.0 => IN_DOWN | IN_SPECIAL,
+                        FighterKind::Boldo if dist < 125.0 => if r % 2 == 0 { IN_SPECIAL } else { IN_DOWN | IN_SPECIAL },
+                        FighterKind::Boldo => toward,
+                        FighterKind::Mirela | FighterKind::Alba if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,
                         _ if !spec.special_projectile && dist > 175.0 => toward,
                         _ => IN_SPECIAL,

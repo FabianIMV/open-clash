@@ -1,4 +1,4 @@
-# Open Clash (`v3.3.0`)
+# Open Clash (`v4.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -26,13 +26,19 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 | 9 | **TAMBO** | Thunder Drummer | Heavy Zoner | Boom Wave | Quake Step | Three Thunders | **W-9 Storm Festival** |
 | 10 | **ORIEL** *(Boss)* | Mirror Queen | Trickster Boss | Mirror Shard | Looking Glass | Great Prism | **W-10 Mirror Palace** |
 | 11 | **NADIR** *(Boss)* | The Last Night | Colossal Boss | Comet Fist | Falling Stars | Fall of Constellations | **W-11 Edge of Night** |
-| 12 | **ZAREK** | Silver Mane | Savage Brawler | Royal Claws | Lion's Leap | Fury of the Pride | W-5 Amber Observatory (a guest) |
+| 12 | **ZAREK** | Silver Mane | Savage Brawler | Royal Claws | Lion's Leap | Fury of the Pride | **W-12 Moonlit Savanna** |
+| 13 | **MIRELA** | Ink Poet | Tricky Zoner | Ink Swallow | Wet Ink | Last Verse | **W-13 Paper Garden** |
+| 14 | **BOLDO** | Forest Giant | Colossal Grappler | Old Embrace | Thorn Wall | The Forest Walks | **W-14 Elder Forest** |
+| 15 | **ALBA** *(Boss)* | The Endless Day | Radiant Boss | First Light | Three Sunrises | Crown of Dawn | **W-15 Crown of Noon** |
+
+![Alba and Boldo at the Crown of Noon](docs/alba.png)
 
 Bosses have to be earned (Training always has them):
 
 - **UMBRA**: beat Arcade once.
 - **ORIEL**: beat her in chapter 7 of the story.
-- **NADIR**: finish the story.
+- **NADIR**: finish *The Longest Night*.
+- **ALBA**: finish *The Longest Day*.
 
 ## Vibration
 
@@ -48,8 +54,14 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
 ## Game Modes
 
-- **Story**: *The Longest Night*, in ten chapters. The great clock has stopped and the night forgot to end. Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
-- **Arcade**: five rivals in random order and then a boss (Umbra, and any of the three once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
+- **Story**: four stories, 28 chapters.
+  - *The Longest Night* (10): the great clock has stopped and the night forgot to end.
+  - *The King Without a Pride* (5): Zarek wakes up alone and follows nine lions across the worlds.
+  - *The Ink That Dreams* (5): somebody is writing warnings with the ink of Mirela, and one of them is on the back of Boldo.
+  - *The Longest Day* (8): the dawn came back, and does not know how to leave. It opens when the first one is finished.
+
+  Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first.
+- **Arcade**: five rivals in random order and then a boss (Umbra, and any of the four once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
@@ -61,6 +73,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 - **`B` (Heavy)**: big damage, cancels into specials. `▼`+`B` sweeps the rival to the floor.
 - **`◀`/`▶` + `B` up close**: **throw**, which beats blocking. Press `B` to escape one.
 - **`X` (Special)** and **`▼`+`X` (Skill)**: two signature moves per fighter.
+- **`▼`+`X` in the air**: a third one, only from a jump.
 - **`Y`**: **parry** without a direction (no damage and more meter), **dash** with one.
 - **`★ SUPER`**: with the bar full, a cinematic freeze-frame and your fighter's Super move.
 - Hitting a rival in the middle of an attack is a **counter**: more damage and more stun.
@@ -83,6 +96,9 @@ The thin bar under the Super meter is the **spirit gauge**. It fills by fighting
 | ORIEL | Silver Truth | Raises two mirrors at once |
 | NADIR | Dying Sun | Nothing stops his heavy blows |
 | ZAREK | Wild Blood | Runs much faster than anybody |
+| MIRELA | Red Seal | Spills two traps of ink |
+| BOLDO | Thick Bark | Every blow hurts him less |
+| ALBA | Eternal Morning | The daylight heals her |
 
 Specials and Supers also look different while awakened, and the Super gets a new name. They hit the same way, with one difference: the Supers that rush (Kairo, Vesper, Umbra, Rumbo, Niva, Nadir and Zarek) go after the rival, however far it is.
 
@@ -107,7 +123,7 @@ Specials and Supers also look different while awakened, and the Super gets a new
 
 While awakened, the spirit gauge fills again, twice as fast. Press `Z` with it full and the fighter goes up to **phase 2** for another 12 seconds: +40% damage, +22% speed, the Super bar full, and a different fighter to look at, with other colors, a crest that floats behind them and lightning around. Their specials, skill and Super come back bigger and in the colors of the new form.
 
-Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the rival wherever it is and takes around 40% of its health. It can be blocked.
+From phase 2 on, `▼ + ★` is an **Ultra**, a second Super that reaches the rival wherever it is and takes around 40% of its health. It can be blocked.
 
 | Fighter | Phase 2 | Ultra | What it does |
 |---|---|---|---|
@@ -123,6 +139,9 @@ Only in phase 2, `▼ + ★` is an **Ultra**, a second Super that reaches the ri
 | ORIEL | Broken Reflection | Endless Gallery | Shuts the rival in a gallery of mirrors that crack with every hit |
 | NADIR | Starless Sky | The Day That Never Came | Hands made of night close on the rival, the last one from the sky |
 | ZAREK | Golden Beast | The King Is Hungry | Lions of fire jump across the rival, and the biggest one bites |
+| MIRELA | Ink Dragon | The Page Closes | Shuts the rival inside a page |
+| BOLDO | Living Mountain | The Mountain Comes Down | A mountain falls where the rival stands |
+| ALBA | Midday Queen | The Day Without End | Rays of light fall where the rival stands |
 
 Zarek goes one step further: in phase 2 he has another body, the one of a golden lion.
 
@@ -130,16 +149,45 @@ Zarek goes one step further: in phase 2 he has another body, the one of a golden
 
 ![Jaws of the Deep, the Ultra of Cora](docs/ultra.png)
 
-The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, and the Ultras live in `ultra.rs`.
+### Phase 3
+
+Fill the gauge once more during phase 2 and press `Z`: the last form, hotter and with a crown over the head. It lasts 10 seconds: +52% damage, +28% speed, and a Super bar that fills on its own.
+
+| Fighter | Phase 3 | Power in the air |
+|---|---|---|
+| KAIRO | Eye of the Storm | Falling Hawk |
+| BRAM | Heart of the World | Meteor Hammer |
+| VESPER | White Signal | Night Rain |
+| CORA | Mother of Tides | Harpoon Dive |
+| SOLIS | White Zenith | Falling Ember |
+| UMBRA | Hour Zero | Broken Pendulum |
+| RUMBO | The Open Realm | Compass Wheel |
+| NIVA | Eternal Aurora | Winter Spiral |
+| TAMBO | First Thunder | Sky Drum |
+| ORIEL | Unbroken Mirror | Falling Glass |
+| NADIR | Birth of a Star | Fallen Moon |
+| ZAREK | Moon Lion | King's Pounce |
+| MIRELA | Blank Page | Ink Drops |
+| BOLDO | The First Forest | Landslide |
+| ALBA | Light Without Shadow | First Ray |
+
+The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, the Ultras live in `ultra.rs` and the powers in the air in `air.rs`.
+
+## Saved Progress
+
+The phone keeps the progress twice, so a damaged copy costs nothing, and a save is always joined with what was already there: it never goes back.
+
+From the first win there is also a copy in the cloud (Supabase), with no account and no personal data: chapters, bosses, records and wins. Its **code** is under *Cloud* on the title screen; writing it on another phone joins both games. Without a connection everything works the same, and it is sent later. The game carries only the publishable key, the table is out of reach of the API, and the two functions that are not (`supabase/migrations`) only touch the copy whose code you already know, stored as a hash.
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 74 frames per fighter and look while the versus screen is up; effects and eleven arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up; effects and fifteen arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
-  - `src/game/story.ts`: the chapters of the story and what everybody says in them.
-  - `src/audio/`: 15 original 4-channel chiptune tracks + 32 synthesized combat SFX.
+  - `src/game/story.ts`, `storyDay.ts`: the chapters of the stories and what everybody says in them.
+  - `src/storage/`: the save on the phone and its copy in the cloud.
+  - `src/audio/`: 19 original 4-channel chiptune tracks + 32 synthesized combat SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI

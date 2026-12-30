@@ -1,5 +1,5 @@
 // ============================================================================
-// Ultras: the second Super, only for whoever is at phase 2 of the awakening
+// Ultras: the second Super, only for whoever is at phase 2 of the awakening or above
 // (▼ + ★ with the bar full). Each fighter has one of three kinds, and its own
 // numbers and looks:
 //   Rush: goes for the rival, wherever it is, and hits many times.
@@ -44,6 +44,9 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
         FighterKind::Oriel => UltraStyle::Rift(6),
         FighterKind::Nadir => UltraStyle::Rush(6, 8),
         FighterKind::Zarek => UltraStyle::Rush(7, 7),
+        FighterKind::Mirela => UltraStyle::Rift(6),
+        FighterKind::Boldo => UltraStyle::Rain(5, 9),
+        FighterKind::Alba => UltraStyle::Rain(7, 6),
     }
 }
 
@@ -53,9 +56,9 @@ pub fn ultra_style(kind: FighterKind) -> UltraStyle {
 pub fn ultra_dmg(kind: FighterKind) -> i32 {
     match kind {
         FighterKind::Kairo => 490,
-        FighterKind::Bram => 425,
+        FighterKind::Bram | FighterKind::Boldo => 425,
         FighterKind::Umbra | FighterKind::Tambo => 415,
-        FighterKind::Cora | FighterKind::Oriel => 445,
+        FighterKind::Cora | FighterKind::Oriel | FighterKind::Mirela => 445,
         _ => 460,
     }
 }

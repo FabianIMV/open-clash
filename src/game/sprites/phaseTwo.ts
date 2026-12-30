@@ -1,13 +1,14 @@
 // ============================================================================
 // Phase 2 of the awakening: what only it has. Every fighter gets a crest that
 // floats behind them and the art of their Ultra; the effects of phase 1 come
-// back in the colors of `tones`, from the brightest to the darkest.
+// back in the colors of `tones`, from the brightest to the darkest. Phase 3 is
+// all of that once more, in the colors of its own light.
 // ============================================================================
 
 import type { FighterId } from '../types';
 import { AtlasBuilder, type AtlasData } from './atlas';
 import { AWAKENED_FX, beastHead, zig, type FxArt } from './awakenedFx';
-import { PRISM } from './awakening';
+import { auraOf, lineOf, PRISM } from './awakening';
 import { paint, steps } from './fxArt';
 import { hash2, hex, mix, type RGBA } from './pixels';
 
@@ -47,6 +48,9 @@ const TONES: Record<FighterId, PhaseTwo['tones']> = {
   oriel: ['#ffffff', '#ffe9b8', '#ff7ab8', '#c02f8a', '#3a1048'],
   nadir: ['#ffffff', '#dfe6ff', '#8fa8ff', '#3f5cff', '#101a5c'],
   zarek: ['#ffffff', '#fff0b4', '#ffc02e', '#dc5a1c', '#4a1410'],
+  mirela: ['#ffffff', '#fff0b8', '#ffc83d', '#6a4fe0', '#150c3f'],
+  boldo: ['#ffffff', '#fff0a8', '#ff9a2e', '#7f95b8', '#1a2136'],
+  alba: ['#ffffff', '#fff4b8', '#ffc21f', '#3fa8ff', '#8a4a00'],
 };
 
 const tone = (id: FighterId) => TONES[id].map((c) => hex(c));
@@ -62,6 +66,9 @@ const T = tone('tambo');
 const O = tone('oriel');
 const D = tone('nadir');
 const Z = tone('zarek');
+const M = tone('mirela');
+const F = tone('boldo');
+const A = tone('alba');
 
 export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
   kairo: {
@@ -618,6 +625,165 @@ export const PHASE_TWO: Record<FighterId, PhaseTwo> = {
       at: (n, x, y) => beastHead(n, (x - 17) / 4.2, y / 4.2, Z),
     },
   },
+  mirela: {
+    tones: TONES.mirela,
+    // A dragon of ink that bites its own tail
+    crest: {
+      frames: 4,
+      w: 112,
+      h: 108,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) - (n / 4) * (TAU / 14) + 0.9, TAU);
+        const u = a / TAU; // 0 the head, 1 the tip of the tail
+        const r = 38 + Math.sin(a * 3) * 2.4;
+        const body = 7.4 * (1 - u * 0.72);
+        const off = d - r;
+        // The head, with whiskers and horns
+        const [hx, hy] = [Math.cos(u * TAU) * d - 39, Math.sin(u * TAU) * d];
+        if (hx > -12 && hx < 13 && hy > -14 && hy < 6 && u < 0.1 + (u > 0.9 ? 1 : 0)) {
+          if (Math.hypot(hx / 9, (hy + 4) / 8.6) < 1) return Math.hypot(hx - 3, hy + 3) < 2.2 ? W : hy < -9 ? M[3] : M[2];
+        }
+        if (Math.abs(off) < body) {
+          const scale = wrap(u * 42 + off * 0.12, 1);
+          return Math.abs(off) > body - 1.4 ? M[2] : scale < 0.16 && off > -body * 0.3 ? M[2] : off < -body * 0.35 ? M[1] : off < body * 0.3 ? M[3] : M[4];
+        }
+        // A mane of fire on the outside
+        const spike = 6.4 * (1 - u) * (1 - Math.abs(wrap(u * 26, 1) - 0.5) * 2);
+        return off > 0 && off < body + spike ? M[2] : null;
+      },
+    },
+    // A page that comes down: every frame has more written on it
+    ultra: {
+      frames: 4,
+      w: 104,
+      h: 128,
+      standing: true,
+      at: (n, x, y) => {
+        const px = Math.abs(x);
+        // The rollers
+        for (const cy of [-57, 57]) {
+          const e = Math.abs(y - cy);
+          if (px < 46 && e < 5.4) return e > 4 ? M[4] : y - cy < -1.4 ? hex('#ff7a5c') : hex('#c22f2a');
+          if (px >= 46 && px < 51 && e < 4) return M[2];
+        }
+        if (px > 41 || Math.abs(y) > 53) return null;
+        if (px > 38.6) return M[2];
+        // Lines of a poem from right to left, in columns
+        const col = Math.floor((x + 40) / 13);
+        const inCol = wrap(x + 40, 13) - 6.5;
+        const row = Math.floor((y + 50) / 12);
+        const inRow = wrap(y + 50, 12) - 6;
+        const order = (5 - col) * 9 + row;
+        const written = [12, 27, 41, 54][n];
+        if (order < written && row < 9 && Math.abs(inCol) < 4.6 && Math.abs(inRow) < 4.6) {
+          const k = Math.floor(hash2(col, row, 3) * 4);
+          const ink =
+            Math.abs(inRow + 3) < 1 || Math.abs(inCol - (k - 1.5) * 1.4) < 1.1 || (k % 2 === 0 && Math.abs(inRow - 2.6) < 1) || (k > 1 && Math.abs(inCol + inRow * 0.8) < 1.1);
+          if (ink) return M[4];
+        }
+        if (n === 3 && Math.max(Math.abs(x + 26), Math.abs(y - 38)) < 9) return Math.hypot(x + 26, y - 38) < 4 ? W : hex('#e8432e');
+        return soft(M[0], 92);
+      },
+    },
+  },
+  boldo: {
+    tones: TONES.boldo,
+    // Peaks behind him, and the sun that sets between them
+    crest: {
+      frames: 4,
+      w: 120,
+      h: 100,
+      at: (n, x, y) => {
+        for (const [px, top, wide, k] of [[-36, -16, 24, 1], [34, -24, 26, 2], [0, -40, 34, 0]]) {
+          const v = (y - top) / (34 - top);
+          if (v < 0 || v > 1) continue;
+          const jag = (hash2(Math.floor(y / 4), k, 5) - 0.5) * 5;
+          const off = x - px - jag * 0.5;
+          const w = wide * v;
+          if (Math.abs(off) > w) continue;
+          // Snow at the top, and fire in the cracks
+          if (Math.abs(off) > w - 1.5) return F[4];
+          if (v < 0.28 + hash2(Math.floor(off / 4), k, 6) * 0.14) return off < 0 ? W : hex('#c4d2ec');
+          const crack = Math.abs(off - Math.sin(v * 9 + k * 2) * w * 0.45);
+          if (crack < 1.3 && v > 0.36) return hash2(Math.floor(y / 5), n, k) > 0.3 ? F[1] : F[2];
+          return off < -w * 0.1 ? F[3] : hex('#4c5c7c');
+        }
+        const d = Math.hypot(x, y + 14);
+        if (d < 33) return d > 30.6 ? W : wrap(y + n * 1.5, 7) < 2 && y > -20 ? null : d > 24 ? F[2] : F[1];
+        const ray = Math.abs(wrap((Math.atan2(y + 14, x) / TAU) * 20 + n / 4, 1) - 0.5) * 2;
+        return d < 36 + ray * 12 && ray > 0.5 ? F[2] : null;
+      },
+    },
+    // A whole hill, with its trees still on top
+    ultra: {
+      frames: 2,
+      w: 104,
+      h: 116,
+      standing: true,
+      at: (n, x, y) => {
+        // The trees
+        for (const [tx, ty, r] of [[-24, -36, 11], [-4, -44, 13], [18, -38, 12], [32, -30, 8]]) {
+          const d = Math.hypot(x - tx, y - ty);
+          if (d < r) return d > r - 1.4 ? F[4] : x - tx + y - ty < -2 ? hex('#8fe06a') : hex('#3f8a4a');
+          if (Math.abs(x - tx) < 2 && y > ty && y < ty + r + 8) return hex('#4a2f22');
+        }
+        const v = (y + 26) / 82; // 0 the grass, 1 the point below
+        if (v < 0 || v > 1) return null;
+        const w = 46 * Math.pow(1 - v, 0.62) + (hash2(Math.floor(y / 5), x < 0 ? 1 : 2, 7) - 0.5) * 7;
+        const px = Math.abs(x);
+        if (px > w) return null;
+        if (px > w - 1.8) return F[4];
+        if (v < 0.1 + hash2(Math.floor(x / 4), 1, 8) * 0.06) return hex('#7fd05a');
+        const crack = Math.abs(x - Math.sin(y * 0.13 + 1) * 13 - (hash2(Math.floor(y / 6), 3, 3) - 0.5) * 9);
+        if (crack < 1.7) return n ? F[1] : F[2];
+        return wrap(x * 0.7 + y + hash2(Math.floor(x / 9), Math.floor(y / 9), 4) * 9, 21) < 2 ? F[4] : x < -w * 0.2 ? F[3] : hex('#53658a');
+      },
+    },
+  },
+  alba: {
+    tones: TONES.alba,
+    // The sun at its highest: long rays, short ones, and a ring that never closes
+    crest: {
+      frames: 4,
+      w: 128,
+      h: 124,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y);
+        const a = wrap(Math.atan2(y, x) + (n / 4) * (TAU / 16), TAU);
+        if (d < 26) return null;
+        if (d < 28.4) return W;
+        if (d < 32) return Math.floor((a / TAU) * 48) % 2 ? A[2] : A[1];
+        if (d < 34) return A[4];
+        const k = Math.floor((a / TAU) * 16);
+        const u = (wrap((a / TAU) * 16, 1) - 0.5) * 2;
+        const long = k % 4 === 0 ? 61 : k % 2 ? 47 : 53;
+        const t = (d - 34) / (long - 34);
+        if (t < 1 && Math.abs(u) < 0.72 * (1 - t)) return Math.abs(u) < 0.2 * (1 - t) ? W : k % 2 ? A[3] : u < 0 ? A[1] : A[2];
+        return Math.abs(d - 50) < 0.9 && wrap(a * 9, 2) < 1.2 ? A[1] : null;
+      },
+    },
+    // A piece of the sun that falls
+    ultra: {
+      frames: 3,
+      w: 88,
+      h: 132,
+      standing: true,
+      at: (n, x, y) => {
+        const d = Math.hypot(x, y - 30);
+        const a = Math.atan2(y - 30, x);
+        if (d < 26) return d < 12 ? W : d < 18 ? A[1] : Math.sin(a * 7 + n * 2 + d) > 0.5 ? A[1] : A[2];
+        const flare = 28 + Math.sin(a * 9 + n * 2.1) * 3 + Math.sin(a * 5 - n * 1.6) * 2.4;
+        if (d < flare) return hex('#ff8a2e');
+        const v = (30 - y) / 94;
+        if (v < 0 || v > 1) return null;
+        // The sky it takes with it
+        const w = 27 * Math.pow(1 - v, 0.7) + Math.sin(y * 0.24 + n * 2.1) * 3 * v;
+        const k = Math.abs(x + Math.sin(y * 0.12 + n * 2.1) * 4 * v) / Math.max(0.5, w);
+        return k > 1 ? null : k < 0.26 ? W : k < 0.5 ? A[1] : k < 0.78 ? A[2] : v > 0.4 ? A[3] : hex('#ff8a2e');
+      },
+    },
+  },
 };
 
 /** The two effects that only phase 2 has. */
@@ -628,19 +794,34 @@ export function artOf(id: FighterId, name: string): FxArt {
   return AWAKENED_FX[id][name] ?? PHASE_TWO[id][name as (typeof PHASE_TWO_ONLY)[number]];
 }
 
-/** The colors of phase 1, turned into those of phase 2. */
-export function phaseTwoColor(id: FighterId): (c: RGBA) => RGBA {
-  const { tones, prismatic } = PHASE_TWO[id];
-  const ramp = tones.map((c) => hex(c));
+/** The five colors of a phase, from the brightest to the darkest. */
+export function tonesOf(id: FighterId, phase: number): PhaseTwo['tones'] {
+  if (phase < 3) return TONES[id];
+  let to = THIRD.get(id);
+  if (!to) {
+    const [glow, line] = [hex(auraOf(id, 0, 3)[0]), hex(lineOf(id, 0, 3))];
+    const css = (c: RGBA) => `#${[c[0], c[1], c[2]].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    to = ['#ffffff', css(mix(glow, W, 0.6)), css(glow), css(mix(glow, line, 0.5)), css(line)];
+    THIRD.set(id, to);
+  }
+  return to;
+}
+
+const THIRD = new Map<FighterId, PhaseTwo['tones']>();
+
+/** The colors of the phase before, turned into those of `phase`. */
+export function phaseColor(id: FighterId, phase: number): (c: RGBA) => RGBA {
+  const { prismatic } = PHASE_TWO[id];
+  const ramp = tonesOf(id, phase).map((c) => hex(c));
   const seen = new Map<number, RGBA>();
   return (c) => {
     const key = (c[0] << 16) | (c[1] << 8) | c[2];
     let to = seen.get(key);
     if (!to) {
       const light = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255;
-      if (prismatic) to = light < 0.2 ? W : light > 0.97 ? ramp[2] : mix(c, W, 0.12);
+      if (prismatic) to = phase > 2 ? mix(c, W, 0.34) : light < 0.2 ? W : light > 0.97 ? ramp[2] : mix(c, W, 0.12);
       else {
-        const at = clamp((1 - light) * 1.15, 0, 0.999) * (ramp.length - 1);
+        const at = clamp((1 - light) * (phase > 2 ? 1.5 : 1.15), 0, 0.999) * (ramp.length - 1);
         to = mix(ramp[Math.floor(at)], ramp[Math.floor(at) + 1], Math.round((at % 1) * 2) / 2);
       }
       seen.set(key, to);
@@ -660,7 +841,7 @@ export function arc(x0: number, y0: number, x1: number, y1: number, seed: number
   return out;
 }
 
-/** Paints the effects of a fighter for one phase, a frame at a time. */
+/** Paints the effects of a fighter for phase 1 or 2, a frame at a time. Phase 3 is `RecolorJob`. */
 export class AwakenedFxJob {
   private ab = new AtlasBuilder();
   private todo: Array<[string, FxArt, number]> = [];
@@ -677,7 +858,7 @@ export class AwakenedFxJob {
     for (const [name, art] of Object.entries(AWAKENED_FX[id])) add(name, art);
     if (phase === 2) for (const name of PHASE_TWO_ONLY) add(name, PHASE_TWO[id][name]);
     this.total = this.todo.length;
-    this.recolor = phase === 2 ? phaseTwoColor(id) : null;
+    this.recolor = phase === 2 ? phaseColor(id, 2) : null;
   }
 
   get progress(): number {
@@ -698,5 +879,41 @@ export class AwakenedFxJob {
       this.ab.add(`${name}${n}`, pc, pc.w / 2, art.standing ? pc.h : pc.h / 2);
     } while (Date.now() < end);
     return this.todo.length ? null : this.ab.build(512);
+  }
+}
+
+/** The effects of phase 2 in the colors of phase 3: nothing is painted again. */
+export class RecolorJob {
+  private out: Uint8Array;
+  private at = 0;
+  private color: (c: RGBA) => RGBA;
+
+  constructor(
+    id: FighterId,
+    private data: AtlasData
+  ) {
+    this.out = data.pixels.slice();
+    this.color = phaseColor(id, 3);
+  }
+
+  get progress(): number {
+    return this.at / this.out.length;
+  }
+
+  step(ms: number): AtlasData | null {
+    const end = Date.now() + ms;
+    const px = this.out;
+    const row = this.data.width * 4;
+    while (this.at < px.length) {
+      for (const stop = this.at + row; this.at < stop; this.at += 4) {
+        if (px[this.at + 3] === 0) continue;
+        const c = this.color([px[this.at], px[this.at + 1], px[this.at + 2], 255]);
+        px[this.at] = c[0];
+        px[this.at + 1] = c[1];
+        px[this.at + 2] = c[2];
+      }
+      if (Date.now() >= end && this.at < px.length) return null;
+    }
+    return { ...this.data, pixels: px };
   }
 }

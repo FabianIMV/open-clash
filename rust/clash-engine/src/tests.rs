@@ -2,20 +2,7 @@ use crate::moves::{hit_at, last_active, total, Level};
 use crate::power::{LEVELS, POWER_BURST, POWER_FRAMES, SPIRIT_MAX};
 use crate::types::*;
 
-const ALL: [FighterKind; 12] = [
-    FighterKind::Kairo,
-    FighterKind::Bram,
-    FighterKind::Vesper,
-    FighterKind::Cora,
-    FighterKind::Solis,
-    FighterKind::Umbra,
-    FighterKind::Rumbo,
-    FighterKind::Niva,
-    FighterKind::Tambo,
-    FighterKind::Oriel,
-    FighterKind::Nadir,
-    FighterKind::Zarek,
-];
+const ALL: [FighterKind; FighterKind::COUNT] = FighterKind::ALL;
 
 fn fight(p1: FighterKind, p2: FighterKind, mode: GameMode, difficulty: u8) -> MatchWorld {
     let mut w = MatchWorld::new(p1, p2, StageKind::SkyPagoda, mode, difficulty);
@@ -64,7 +51,7 @@ fn every_fighter_has_valid_moves_and_json() {
         assert!(j.contains(f.id_str()) && j.contains(s.id_str()));
         for a in [
             Action::Light, Action::Heavy, Action::Low, Action::Sweep, Action::AirLight,
-            Action::AirHeavy, Action::Special, Action::Skill, Action::Super,
+            Action::AirHeavy, Action::Special, Action::Skill, Action::Super, Action::AirPower,
         ] {
             assert!(total(f, a) > last_active(f, a), "{f:?} {a:?} has recovery");
         }
@@ -218,7 +205,7 @@ fn both_hit_at_once_and_nobody_has_priority() {
 
 #[test]
 fn projectiles_cross_the_screen_and_the_boomerang_comes_back() {
-    for f in [FighterKind::Vesper, FighterKind::Solis, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Tambo, FighterKind::Oriel] {
+    for f in [FighterKind::Vesper, FighterKind::Solis, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Tambo, FighterKind::Oriel, FighterKind::Mirela, FighterKind::Alba] {
         let mut w = close(f, FighterKind::Bram, 240.0);
         let hp = w.fighters[1].hp;
         tap(&mut w, IN_SPECIAL, 0, 80);
@@ -371,7 +358,7 @@ fn a_story_boss_is_a_fair_fight_and_awakens() {
 /// The rushes miss from afar, and awakened they go after the rival.
 #[test]
 fn awakened_rush_supers_go_after_the_rival() {
-    for f in [FighterKind::Kairo, FighterKind::Vesper, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Niva, FighterKind::Nadir, FighterKind::Zarek] {
+    for f in [FighterKind::Kairo, FighterKind::Vesper, FighterKind::Umbra, FighterKind::Rumbo, FighterKind::Niva, FighterKind::Nadir, FighterKind::Zarek, FighterKind::Mirela] {
         let cast = |power: u8, guard: u32| {
             let mut w = awakened(f, FighterKind::Bram, 300.0);
             w.fighters[0].power = power;
@@ -454,7 +441,7 @@ fn a_ko_ends_the_round_and_two_rounds_the_match() {
 #[test]
 fn the_cpu_plays_both_sides_and_matches_always_end() {
     for (i, a) in ALL.into_iter().enumerate() {
-        let b = ALL[(i + 2) % 12];
+        let b = ALL[(i + 2) % ALL.len()];
         let mut w = MatchWorld::with_options(a, b, StageKind::RootVillage, GameMode::Versus, 1, 4, i as u32 + 7);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd {
@@ -473,7 +460,7 @@ fn the_cpu_plays_both_sides_and_matches_always_end() {
 fn a_better_cpu_wins_more() {
     let mut wins = 0;
     for seed in 0..24u32 {
-        let f = ALL[seed as usize % 12];
+        let f = ALL[seed as usize % ALL.len()];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 0, 0, seed);
         let mut frames = 0;
         while w.phase != MatchPhase::MatchEnd && frames < 60 * 120 {
@@ -525,10 +512,18 @@ fn the_awakening_needs_a_full_gauge_and_wears_off() {
         tap(&mut w, IN_POWER, 0, (POWER_FRAMES + 12) as u32);
         assert_eq!((w.fighters[0].power, w.fighters[0].spirit, w.fighters[0].meter), (2, 0, 100), "{f:?}");
 
+        // Once more: the last form, whose Super bar fills by itself
+        w.fighters[0].add_spirit(SPIRIT_MAX);
+        tap(&mut w, IN_POWER, 0, (POWER_FRAMES + 12) as u32);
+        assert_eq!((w.fighters[0].power, w.fighters[0].spirit, w.fighters[0].meter), (3, 0, 100), "{f:?}");
+        w.fighters[0].meter = 0;
+        run(&mut w, 120, 0, 0);
+        assert!((15..=25).contains(&w.fighters[0].meter), "{f:?}: {}", w.fighters[0].meter);
+
         // At the last level the gauge rests, and the button does nothing
         w.fighters[0].add_spirit(SPIRIT_MAX);
         assert_eq!(w.fighters[0].spirit, 0);
-        let seen = run(&mut w, LEVELS[1].frames as u32, 0, 0);
+        let seen = run(&mut w, LEVELS[2].frames as u32, 0, 0);
         assert!(seen.contains(&"power_down"));
         assert_eq!(w.fighters[0].power, 0);
     }
@@ -708,7 +703,7 @@ fn the_ultra_is_only_for_phase_two_and_it_reaches_everywhere() {
 fn an_awakened_fighter_has_no_endless_combo() {
     for f in ALL {
         for (n, input) in [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_RIGHT | IN_SPECIAL].into_iter().enumerate() {
-            for (gap, power) in [(50.0, 1), (120.0, 1), (220.0, 1), (50.0, 2), (120.0, 2), (220.0, 2)] {
+            for (gap, power) in [(50.0, 1), (120.0, 1), (220.0, 1), (50.0, 2), (120.0, 2), (220.0, 2), (50.0, 3), (120.0, 3), (220.0, 3)] {
                 for beat in [2, 5, 9, 14] {
                     let mut w = awakened(f, FighterKind::Bram, gap);
                     w.fighters[0].power = power;
@@ -732,13 +727,13 @@ fn an_awakened_fighter_has_no_endless_combo() {
 fn the_cpu_awakens_too() {
     let mut used = 0;
     for (i, a) in ALL.into_iter().enumerate() {
-        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % 12], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
+        let mut w = MatchWorld::with_options(a, ALL[(i + 3) % ALL.len()], StageKind::SkyPagoda, GameMode::Versus, 1, 4, 11);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);
             used += w.fighters.iter().filter(|f| f.action == Action::Power && f.action_frame == POWER_BURST && w.hitstop == 9).count();
         }
     }
-    assert!((12..=72).contains(&used), "{used} awakenings in 12 matches");
+    assert!((15..=100).contains(&used), "{used} awakenings in {} matches", ALL.len());
 }
 
 /// `cargo test --release balance -- --ignored --nocapture`: every pair of
@@ -746,7 +741,7 @@ fn the_cpu_awakens_too() {
 #[test]
 #[ignore]
 fn balance() {
-    let mut rate = [0u32; 12];
+    let mut rate = [0u32; ALL.len()];
     let (mut frames, mut rounds) = (0u64, 0u64);
     const N: u32 = 60;
     for a in ALL {
@@ -771,7 +766,7 @@ fn balance() {
         println!("{:8}{line}", a.id_str());
     }
     for a in ALL {
-        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (22 * N));
+        println!("{:8} {}%", a.id_str(), rate[a as usize] * 100 / (2 * (ALL.len() as u32 - 1) * N));
     }
     println!("{:.1} s per round", frames as f64 / rounds as f64 / 60.0);
 }
@@ -781,7 +776,7 @@ fn balance() {
 fn neither_side_has_an_advantage() {
     let (mut p1, mut n) = (0, 0);
     for seed in 0..700u32 {
-        let f = ALL[seed as usize % 12];
+        let f = ALL[seed as usize % ALL.len()];
         let mut w = MatchWorld::with_options(f, f, StageKind::SkyPagoda, GameMode::Survival, 1, 4, seed + 1);
         while w.phase != MatchPhase::MatchEnd {
             w.step(None, None);
@@ -835,4 +830,146 @@ fn zarek_leaps_on_the_rival() {
         assert!(low > 90, "at {gap}: {low} on a low guard");
         assert!(high < 30, "at {gap}: {high} on a high guard");
     }
+}
+
+// ---------------------------------------------------- 4.0: new fighters, air powers
+
+/// A grab cannot be blocked; a jump, a parry or some distance beat it.
+#[test]
+fn boldo_grabs_whoever_blocks() {
+    let grabbed = |gap: f32, foe: &dyn Fn(u32) -> u32| {
+        let mut w = close(FighterKind::Boldo, FighterKind::Kairo, gap);
+        let hp = w.fighters[1].hp;
+        for k in 0..34 {
+            w.step(Some(if k == 0 { IN_SPECIAL } else { 0 }), Some(foe(k)));
+        }
+        hp - w.fighters[1].hp > 100
+    };
+    assert!(grabbed(60.0, &|_| 0));
+    assert!(grabbed(60.0, &|k| if k > 6 { IN_RIGHT | IN_DOWN } else { 0 }), "a block does not help");
+    assert!(!grabbed(60.0, &|k| if k == 4 { IN_UP } else { 0 }), "a jump does");
+    assert!(!grabbed(60.0, &|k| if k == 10 { IN_DASH } else { 0 }), "and a parry");
+    assert!(!grabbed(170.0, &|_| 0), "it does not reach that far");
+    // On easy too: it is the one thing the player's guard does not cover
+    let mut w = fight(FighterKind::Kairo, FighterKind::Boldo, GameMode::Versus, 0);
+    w.fighters[0].x = 500.0;
+    w.fighters[1].x = 556.0;
+    let hp = w.fighters[0].hp;
+    w.step(Some(0), Some(IN_SPECIAL));
+    run(&mut w, 30, 0, 0);
+    assert!(w.fighters[0].hp < hp);
+}
+
+#[test]
+fn the_newest_skills_do_their_thing() {
+    let skill = IN_DOWN | IN_SPECIAL;
+    // Wet Ink: waits on the floor for whoever steps on it, and dries
+    let mut w = close(FighterKind::Mirela, FighterKind::Kairo, 300.0);
+    let hp = w.fighters[1].hp;
+    tap(&mut w, skill, 0, 40);
+    assert_eq!((w.projectiles.len(), w.fighters[1].hp), (1, hp));
+    run(&mut w, 45, 0, IN_LEFT);
+    assert!(w.fighters[1].hp < hp, "stepped on it");
+    let mut w = close(FighterKind::Mirela, FighterKind::Kairo, 300.0);
+    tap(&mut w, skill, 0, 140);
+    assert!(w.projectiles.is_empty(), "dry");
+    // ...and a jump goes over it
+    let mut w = close(FighterKind::Mirela, FighterKind::Kairo, 170.0);
+    tap(&mut w, skill, 0, 26);
+    let hp = w.fighters[1].hp;
+    run(&mut w, 24, 0, IN_UP | IN_LEFT);
+    assert_eq!(w.fighters[1].hp, hp);
+
+    // Thorn Wall: goes through a jab, near and a little farther
+    for gap in [60.0, 110.0] {
+        let mut w = close(FighterKind::Boldo, FighterKind::Bram, gap);
+        let hp = w.fighters[1].hp;
+        tap(&mut w, skill, 0, 40);
+        assert!(w.fighters[1].hp < hp, "at {gap}");
+    }
+    let mut w = close(FighterKind::Boldo, FighterKind::Kairo, 56.0);
+    run(&mut w, 1, skill, 0);
+    let seen = run(&mut w, 30, 0, IN_LIGHT);
+    assert!(seen.contains(&"armor"), "{seen:?}");
+
+    // Three Sunrises: close, in the middle and far
+    for gap in [70.0, 142.0, 214.0] {
+        let mut w = close(FighterKind::Alba, FighterKind::Bram, gap);
+        let hp = w.fighters[1].hp;
+        tap(&mut w, skill, 0, 50);
+        assert!(w.fighters[1].hp < hp, "at {gap}");
+    }
+
+    // Awakened: two blots, thicker bark, and daylight that heals
+    let mut w = awakened(FighterKind::Mirela, FighterKind::Bram, 500.0);
+    tap(&mut w, skill, 0, 12);
+    assert_eq!(w.projectiles.len(), 2);
+    let hurt = |mut w: MatchWorld| {
+        let hp = w.fighters[0].hp;
+        tap(&mut w, 0, IN_HEAVY, 20);
+        hp - w.fighters[0].hp
+    };
+    let (soft, bark) = (hurt(close(FighterKind::Boldo, FighterKind::Bram, 50.0)), hurt(awakened(FighterKind::Boldo, FighterKind::Bram, 50.0)));
+    assert!(bark < soft * 9 / 10 && bark > soft * 7 / 10, "{bark} {soft}");
+    let mut w = awakened(FighterKind::Alba, FighterKind::Bram, 400.0);
+    w.fighters[0].hp = 500;
+    run(&mut w, 240, 0, 0);
+    assert!((525..=535).contains(&w.fighters[0].hp), "{}", w.fighters[0].hp);
+}
+
+/// From the top of a jump, straight at the rival or from as far as it needs.
+#[test]
+fn everybody_has_an_air_power() {
+    use crate::air::{air_style, AirStyle};
+    for f in ALL {
+        let style = air_style(f);
+        let gap = match style {
+            AirStyle::Dive(..) => 130.0,
+            AirStyle::Cast(_) => 170.0,
+            _ => 40.0,
+        };
+        let from_the_air = |guard: u32, buttons: u32| {
+            let mut w = close(f, FighterKind::Bram, gap);
+            let hp = w.fighters[1].hp;
+            w.step(Some(IN_UP), Some(guard));
+            // Those who spin do it on the way down
+            let wait = if matches!(style, AirStyle::Spin(_)) { 26 } else { 14 };
+            run(&mut w, wait, 0, guard);
+            w.step(Some(buttons), Some(guard));
+            let done = w.fighters[0].action;
+            let mut again = 0;
+            let mut was = done;
+            for k in 0..110u32 {
+                // Mashing does not bring a second one in the same jump
+                w.step(Some(if k % 3 == 0 { buttons } else { 0 }), Some(guard));
+                let now = w.fighters[0].action;
+                again += (now == Action::AirPower && was != Action::AirPower && !w.fighters[0].on_ground()) as u32;
+                was = now;
+                if w.fighters[0].can_act() && w.fighters[0].on_ground() {
+                    break;
+                }
+            }
+            assert!(w.fighters[0].on_ground(), "{f:?} came down");
+            assert_eq!(again, 0, "{f:?}");
+            run(&mut w, 40, 0, guard);
+            (done, hp - w.fighters[1].hp)
+        };
+        let (done, dealt) = from_the_air(0, IN_DOWN | IN_SPECIAL);
+        assert_eq!(done, Action::AirPower, "{f:?}");
+        assert!((60..=230).contains(&dealt), "{f:?} takes {dealt}");
+        let blocked = from_the_air(IN_RIGHT, IN_DOWN | IN_SPECIAL).1;
+        assert!(blocked < dealt / 2, "{f:?}: {blocked} through a block");
+        // Without down, only those who have no shot
+        let plain = from_the_air(0, IN_SPECIAL).0;
+        assert_eq!(plain == Action::AirPower, !f.spec().special_projectile, "{f:?}");
+    }
+    // Whoever misses pays for it
+    let mut w = close(FighterKind::Bram, FighterKind::Kairo, 90.0);
+    w.step(Some(IN_UP), Some(0));
+    run(&mut w, 14, 0, 0);
+    w.step(Some(IN_DOWN | IN_SPECIAL), Some(0));
+    while !w.fighters[0].on_ground() {
+        w.step(Some(0), Some(IN_RIGHT));
+    }
+    assert!(!w.fighters[0].can_act());
 }

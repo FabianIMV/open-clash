@@ -6,13 +6,16 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
-import { CHAPTERS } from '../game/story';
+import { ALL_CHAPTERS, ARCS, wonOf } from '../game/story';
 import type { GameModeId, GameSettings, SaveProgress } from '../game/types';
+import type { Cloud } from '../storage/useCloud';
+import { CloudPanel } from './CloudPanel';
 import { Btn, C, Chip, styles as kit, Txt } from './kit';
 import { MoveList } from './MoveList';
 
 interface Props {
   progress: SaveProgress;
+  cloud: Cloud;
   settings: GameSettings;
   insets: EdgeInsets;
   width: number;
@@ -27,15 +30,17 @@ export const TITLE_STRIP_H = 100;
 const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'] as const;
 
 const MODES: Array<{ id: GameModeId; name: string; sub: string; color: string; edge: string }> = [
-  { id: 'story', name: 'STORY', sub: 'The Longest Night', color: '#4a3aa8', edge: '#c4b0ff' },
+  { id: 'story', name: 'STORY', sub: 'Four stories', color: '#4a3aa8', edge: '#c4b0ff' },
   { id: 'arcade', name: 'ARCADE', sub: 'Five rivals and a boss', color: '#c4431f', edge: '#ffb347' },
   { id: 'versus', name: 'VERSUS CPU', sub: 'Pick rival and world', color: '#1f6fc4', edge: '#8fd0ff' },
   { id: 'survival', name: 'SURVIVAL', sub: 'One life, no rest', color: '#8a2468', edge: '#ff8fc4' },
   { id: 'training', name: 'TRAINING', sub: 'Practice every move', color: '#1f7f56', edge: '#8ff0b8' },
 ];
 
-export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width, height, onSelectMode, onUpdateSettings }) => {
+export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets, width, height, onSelectMode, onUpdateSettings }) => {
   const [help, setHelp] = useState(false);
+  const [clouds, setClouds] = useState(false);
+  const chapters = ARCS.reduce((n, a) => n + wonOf(a.id, progress), 0);
   const onOff = (v: boolean) => tr(v ? 'ON' : 'OFF');
   const side = Math.max(insets.left, insets.right, 14);
   // The longest name has to fit in its button
@@ -50,7 +55,7 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width
         </Txt>
         <View style={styles.sub}>
           <Txt size={8} color={C.cream}>
-            {tr('12 fighters, one endless night')}
+            {tr('15 fighters, one endless day')}
           </Txt>
         </View>
       </View>
@@ -72,13 +77,15 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width
                 {tr(m.sub)}
               </Txt>
               <Txt size={7} color={C.cream} style={{ marginTop: 6 }}>
-                {m.id === 'story' && progress.storyChapter > 0
-                  ? `${Math.min(progress.storyChapter, CHAPTERS.length)}/${CHAPTERS.length}`
+                {m.id === 'story' && chapters > 0
+                  ? `${chapters}/${ALL_CHAPTERS}`
                   : m.id === 'arcade' && progress.bestArcadeScore > 0
                   ? `${tr('BEST')}: ${progress.bestArcadeScore}`
                   : m.id === 'survival' && progress.bestSurvivalStreak > 0
                     ? `${tr('BEST STREAK')}: ${progress.bestSurvivalStreak}`
-                    : ' '}
+                    : m.id === 'versus' && progress.bestCombo > 1
+                      ? `${tr('BEST COMBO')}: ${progress.bestCombo}`
+                      : ' '}
               </Txt>
             </Pressable>
           ))}
@@ -89,9 +96,12 @@ export const TitleScreen: React.FC<Props> = ({ progress, settings, insets, width
           <Chip label={tr('MUSIC')} value={onOff(settings.musicEnabled)} on={settings.musicEnabled} onPress={() => onUpdateSettings({ musicEnabled: !settings.musicEnabled })} />
           <Chip label={tr('SOUND')} value={onOff(settings.soundEnabled)} on={settings.soundEnabled} onPress={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })} />
           <Chip label={tr('VIBRATION')} value={onOff(settings.hapticsEnabled)} on={settings.hapticsEnabled} onPress={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })} />
+          <Chip label={tr('CLOUD')} value={cloud.state === 'saved' || cloud.state === 'saving' ? '✔' : cloud.state === 'off' ? tr('OFF') : '...'} on={cloud.state === 'saved'} onPress={() => setClouds(true)} />
           <Chip label={settings.language === 'es' ? 'ESPAÑOL' : 'ENGLISH'} onPress={() => onUpdateSettings({ language: settings.language === 'en' ? 'es' : 'en' })} />
         </View>
       </View>
+
+      {clouds && <CloudPanel cloud={cloud} onClose={() => setClouds(false)} />}
 
       {help && (
         <View style={[kit.cover, styles.help]}>

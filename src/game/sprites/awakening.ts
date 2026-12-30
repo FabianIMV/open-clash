@@ -2,8 +2,8 @@
 // How every fighter looks once awakened: the colors that change (hair, cloth,
 // metal) and the two colors of the aura. The sheet is not painted again: the
 // colors of the normal one are swapped, a few rows at a time.
-// `LOOKS` is phase 1 and `HIGHER` phase 2, which also lights up the outline.
-// What else phase 2 has is in `phaseTwo.ts`.
+// `LOOKS` is phase 1; `HIGHER` is phase 2 and `HIGHEST` phase 3, which also
+// light up the outline. What else those have is in `phaseTwo.ts`.
 // ============================================================================
 
 import type { FighterId } from '../types';
@@ -84,6 +84,21 @@ const LOOKS: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#ffffff', primary: '#e0284a', secondary: '#4a2468', accent: '#ffd23f', metal: '#ffe9a0', boot: '#8a2f3a' }, aura: ['#f03a62', '#f4f6ff'] },
     { colors: { hair: '#8f7dff', primary: '#1fc0b0', secondary: '#2f4a86', accent: '#ffffff', metal: '#c4dcff', boot: '#3a5a8a' }, aura: ['#7a6bff', '#d8f6ff'] },
   ],
+  // Red Seal: the ink turns to vermilion
+  mirela: [
+    { colors: { hair: '#ff5a3a', primary: '#fff6e0', secondary: '#b81f2f', accent: '#ffc23a', metal: '#ffe9a0' }, aura: ['#ff4a2e', '#ffe9c2'] },
+    { colors: { hair: '#ffd25a', primary: '#3f7dd6', secondary: '#fff6d0', accent: '#ff7a3a', metal: '#ffffff' }, aura: ['#4f9dff', '#fff2b8'] },
+  ],
+  // Thick Bark: the sap lights up
+  boldo: [
+    { colors: { hair: '#a8e04a', primary: '#8a5a2a', secondary: '#c9b45a', accent: '#fff07a', metal: '#cfd6a0', boot: '#6b4a20' }, aura: ['#8fd13a', '#f6ffc2'] },
+    { colors: { hair: '#ffb03a', primary: '#7a3f6b', secondary: '#c08fd0', accent: '#8afff0', metal: '#d8c0ec', boot: '#5a2f5c' }, aura: ['#ff9a3a', '#ffeec2'] },
+  ],
+  // Eternal Morning: every color warmer
+  alba: [
+    { colors: { hair: '#ffffff', primary: '#ffe3c2', secondary: '#ff6f8f', accent: '#ffd23f', metal: '#fff0a8', boot: '#ff7a5c' }, aura: ['#ff8fa6', '#fff4c2'] },
+    { colors: { hair: '#eaf4ff', primary: '#8fe0ff', secondary: '#5a7dff', accent: '#ffffff', metal: '#ffffff', boot: '#3f6be0' }, aura: ['#6fb8ff', '#ffffff'] },
+  ],
 };
 
 /** Phase 2: no longer the same clothes with more light, but somebody else. */
@@ -148,13 +163,110 @@ const HIGHER: Record<FighterId, [AwakeLook, AwakeLook]> = {
     { colors: { hair: '#ffd23c', primary: '#d4203a', secondary: '#e08a2a', accent: '#c02f3f', metal: '#ffe6ac', boot: '#9c5420' }, aura: ['#ffa51f', '#fff6c8'], line: '#4a1a10' },
     { colors: { hair: '#f4f8ff', primary: '#2f6fe8', secondary: '#8fa6cc', accent: '#3f55c8', metal: '#e8f0ff', boot: '#55688f' }, aura: ['#5fb0ff', '#ffffff'], line: '#101f4c' },
   ],
+  // Ink Dragon: black paper, white strokes and gold scales
+  mirela: [
+    { colors: { hair: '#f6f2ff', primary: '#2a2350', secondary: '#ffd05a', accent: '#ff3f2a', metal: '#ffe9a8', boot: '#ffb01f' }, aura: ['#5a3fd6', '#ffd86b'], line: '#120a3a' },
+    { colors: { hair: '#c9fff0', primary: '#0f4a52', secondary: '#ffe0f0', accent: '#ff5fa0', metal: '#ffffff', boot: '#1fb8a0' }, aura: ['#1fd0b8', '#ffe0f0'], line: '#032f36' },
+  ],
+  // Living Mountain: stone outside, fire inside
+  boldo: [
+    { colors: { hair: '#ff8f2a', primary: '#3f4a5c', secondary: '#5f6f86', accent: '#ffe45c', metal: '#8fa4c0', boot: '#2f3a4c' }, aura: ['#ff7a1f', '#ffeaa0'], line: '#1a2136' },
+    { colors: { hair: '#6ff0ff', primary: '#e4e9f4', secondary: '#b8c4dc', accent: '#3f7dff', metal: '#ffffff', boot: '#a4b2d0' }, aura: ['#5fc8ff', '#ffffff'], line: '#1f3a6b' },
+  ],
+  // Midday Queen: gold on gold, with the blue of a sky with no clouds
+  alba: [
+    { colors: { hair: '#fff2b0', primary: '#ffc21f', secondary: '#3fb0ff', accent: '#ffffff', metal: '#fff6d0', boot: '#1f8fe0' }, aura: ['#ffbe1f', '#dff6ff'], line: '#8a4a00' },
+    { colors: { hair: '#ffe0f4', primary: '#ff5f9f', secondary: '#ffe95c', accent: '#ffffff', metal: '#fff0fa', boot: '#ffb81f' }, aura: ['#ff5fa8', '#fff6b0'], line: '#7a0f4a' },
+  ],
 };
 
-const lookOf = (id: FighterId, look: 0 | 1, phase: number) => (phase > 1 ? HIGHER : LOOKS)[id][look];
+/** Phase 3: hardly a body any more. Each one is almost a single light. */
+const HIGHEST: Record<FighterId, [AwakeLook, AwakeLook]> = {
+  // Eye of the Storm: the calm in the middle, white and clear blue
+  kairo: [
+    { colors: { hair: '#ffffff', primary: '#8fe8ff', secondary: '#ffffff', accent: '#2f6bff', boot: '#c4f2ff' }, aura: ['#7ae4ff', '#ffffff'], line: '#0f4fae' },
+    { colors: { hair: '#ffffff', primary: '#b8ffc4', secondary: '#ffffff', accent: '#12a86b', boot: '#dcffe2' }, aura: ['#8affa8', '#ffffff'], line: '#0a6b45' },
+  ],
+  // Heart of the World: molten gold in a white-hot armor
+  bram: [
+    { colors: { hair: '#ffffff', metal: '#ffd84a', primary: '#fff3c4', secondary: '#ff7a1f', accent: '#ff2f1f', boot: '#ffb01f' }, aura: ['#ffc21f', '#ffffff'], line: '#a32a00' },
+    { colors: { hair: '#ffffff', metal: '#b0f4ff', primary: '#f0ffff', secondary: '#4f8dff', accent: '#7a4dff', boot: '#7fd8ff' }, aura: ['#7ae0ff', '#ffffff'], line: '#1f3fae' },
+  ],
+  // White Signal: every channel at the same time
+  vesper: [
+    { colors: { hair: '#ff6bf0', primary: '#ffffff', secondary: '#c4b0ff', accent: '#19e4ff', boot: '#8f6bff' }, aura: ['#c46bff', '#ffffff'], line: '#5a1fc0' },
+    { colors: { hair: '#5cffc4', primary: '#ffffff', secondary: '#ffc4b0', accent: '#ff3f6b', boot: '#ff8a5c' }, aura: ['#ff8a6b', '#ffffff'], line: '#b01f3f' },
+  ],
+  // Mother of Tides: pearl and foam
+  cora: [
+    { colors: { hair: '#ffffff', primary: '#c4fff4', secondary: '#ffd8ec', accent: '#ff9fc8', boot: '#8fe8e0', metal: '#ffffff' }, aura: ['#8ffff0', '#fff0f8'], line: '#0f7a8a' },
+    { colors: { hair: '#fff6d8', primary: '#e0d8ff', secondary: '#ffffff', accent: '#8f7aff', boot: '#b8a8ff', metal: '#ffffff' }, aura: ['#b0a0ff', '#ffffff'], line: '#4a35b0' },
+  ],
+  // White Zenith
+  solis: [
+    { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#ffe27a', accent: '#ffc21f', metal: '#fffbe0' }, aura: ['#fff07a', '#ffffff'], line: '#b87a00' },
+    { colors: { hair: '#ffffff', primary: '#eaf0ff', secondary: '#9fd0ff', accent: '#5fa8ff', metal: '#ffffff' }, aura: ['#a8d4ff', '#ffffff'], line: '#2f5fc0' },
+  ],
+  // Hour Zero: the clock before the first tick
+  umbra: [
+    { colors: { primary: '#e8dcff', secondary: '#a88fff', accent: '#ffffff', metal: '#fff4d0' }, aura: ['#b48aff', '#ffffff'], line: '#4a1fa0' },
+    { colors: { primary: '#141020', secondary: '#0a0814', accent: '#ffffff', metal: '#f43f5e' }, aura: ['#f43f5e', '#ffffff'], line: '#7a0f2a' },
+  ],
+  // The Open Realm: all the doors, open
+  rumbo: [
+    { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#7ff0c0', accent: '#ff7fd0', boot: '#ffe27a' }, aura: ['#7ff0e0', '#ffffff'], line: '#1f8a7a' },
+    { colors: { hair: '#ffffff', primary: '#ffe9f8', secondary: '#8fb8ff', accent: '#ffb03a', boot: '#c4a8ff' }, aura: ['#c49fff', '#ffffff'], line: '#6a3fc0' },
+  ],
+  // Eternal Aurora
+  niva: [
+    { colors: { hair: '#d8fff0', primary: '#ffffff', secondary: '#c4e8ff', accent: '#4fe0d0', metal: '#ffffff', boot: '#a8f0ff' }, aura: ['#7affd8', '#f0e0ff'], line: '#1f7ab0' },
+    { colors: { hair: '#ffe0f4', primary: '#ffffff', secondary: '#ffd8b8', accent: '#ff8fb8', metal: '#ffffff', boot: '#ffc4a8' }, aura: ['#ffb0c8', '#ffffff'], line: '#b03f6b' },
+  ],
+  // First Thunder: the one that woke up all the others
+  tambo: [
+    { colors: { hair: '#fff27a', primary: '#ffffff', secondary: '#ffd23f', accent: '#5a7dff', metal: '#ffffff', boot: '#ffe9a0' }, aura: ['#ffe93f', '#ffffff'], line: '#8a6a00' },
+    { colors: { hair: '#8affe8', primary: '#ffffff', secondary: '#5ce0c8', accent: '#ff5a7a', metal: '#ffffff', boot: '#b8fff0' }, aura: ['#5cffd8', '#ffffff'], line: '#0f8a78' },
+  ],
+  // Unbroken Mirror: only what is in front of it
+  oriel: [
+    { colors: { hair: '#ffffff', primary: '#e8f8ff', secondary: '#b0e0ff', accent: '#7ac8ff', metal: '#ffffff', boot: '#c4ecff' }, aura: ['#74d8ff', '#ffffff'], line: '#2a4fa0' },
+    { colors: { hair: '#fff0d0', primary: '#fffaf0', secondary: '#ffd0b8', accent: '#ffb08a', metal: '#ffffff', boot: '#ffe0c4' }, aura: ['#ffba7a', '#ffffff'], line: '#8a4520' },
+  ],
+  // Birth of a Star: after the last night, this
+  nadir: [
+    { colors: { hair: '#ffffff', primary: '#ffd8a0', secondary: '#ff8fb0', accent: '#ffffff', metal: '#fff4d0', boot: '#ffb87a' }, aura: ['#ffb07a', '#fff0ff'], line: '#a0306b' },
+    { colors: { hair: '#ffffff', primary: '#a0ffe8', secondary: '#7ab0ff', accent: '#ffffff', metal: '#e0fff8', boot: '#8ae0ff' }, aura: ['#8affe8', '#ffffff'], line: '#1f6ba0' },
+  ],
+  // Moon Lion: silver fur and a mane of night light
+  zarek: [
+    { colors: { hair: '#ffffff', primary: '#7a5cff', secondary: '#c4d0f4', accent: '#8f7aff', metal: '#ffffff', boot: '#8fa0d8' }, aura: ['#a8b8ff', '#ffffff'], line: '#2f2a8a' },
+    { colors: { hair: '#ffe9b0', primary: '#ff5a4a', secondary: '#fff0d8', accent: '#ff8a5c', metal: '#ffffff', boot: '#ffc49a' }, aura: ['#ffd08a', '#ffffff'], line: '#a0401f' },
+  ],
+  // Blank Page: nothing is written yet
+  mirela: [
+    { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#ffc4b8', accent: '#ff3f2a', metal: '#fff0d8', boot: '#ffd8d0' }, aura: ['#ff8a70', '#fff4e4'], line: '#8a1226' },
+    { colors: { hair: '#ffffff', primary: '#e8f4ff', secondary: '#ffe27a', accent: '#2f6bff', metal: '#ffffff', boot: '#c4dcff' }, aura: ['#8ab8ff', '#fff2c0'], line: '#1a3a8a' },
+  ],
+  // The First Forest: green like the first day
+  boldo: [
+    { colors: { hair: '#eaff9a', primary: '#5fe08a', secondary: '#b8ffd0', accent: '#ffffff', metal: '#f0fff0', boot: '#8affb0' }, aura: ['#7aff9a', '#fbffe0'], line: '#0f7a4a' },
+    { colors: { hair: '#ffd0ec', primary: '#ffa0c8', secondary: '#ffe0f0', accent: '#ffffff', metal: '#fff4fa', boot: '#ffb8d8' }, aura: ['#ff9fd0', '#ffffff'], line: '#b02f7a' },
+  ],
+  // Light Without Shadow
+  alba: [
+    { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#ffe4f0', accent: '#ff9fd0', metal: '#ffffff', boot: '#ffd0e0' }, aura: ['#ff8fc4', '#fff0c8'], line: '#a01f5a' },
+    { colors: { hair: '#ffffff', primary: '#ffffff', secondary: '#d8ecff', accent: '#8fc8ff', metal: '#ffffff', boot: '#c4e4ff' }, aura: ['#8fc0ff', '#fff6d0'], line: '#2a4fb0' },
+  ],
+};
+
+const lookOf = (id: FighterId, look: 0 | 1, phase: number) => (phase > 2 ? HIGHEST : phase > 1 ? HIGHER : LOOKS)[id][look];
 
 export function auraOf(id: FighterId, look: 0 | 1, phase = 1): [string, string] {
   return lookOf(id, look, phase).aura;
 }
+
+/** Color of the outline of a phase. */
+export const lineOf = (id: FighterId, look: 0 | 1, phase: number): string => (phase ? lookOf(id, look, phase).line : undefined) ?? '#0c0a14';
 
 export function awakenedColors(id: FighterId, look: 0 | 1, phase = 1): Colors {
   return { ...COLORS[id][look], ...lookOf(id, look, phase).colors };
@@ -174,15 +286,18 @@ export class AwakenJob {
     private data: AtlasData,
     phase = 1,
     /** The sheet already has the colors: only the outline changes. */
-    onlyLine = false
+    onlyLine = false,
+    /** The phase of the sheet it starts from. */
+    fromPhase = 0
   ) {
     this.out = data.pixels.slice();
-    const from = COLORS[id][look];
-    const { colors: to, line } = lookOf(id, look, phase);
-    if (line) this.swaps.set(pack(OUTLINE), hex(line));
+    const from = fromPhase ? awakenedColors(id, look, fromPhase) : COLORS[id][look];
+    const to = awakenedColors(id, look, phase);
+    this.swaps.set(pack(fromPhase ? hex(lineOf(id, look, fromPhase)) : OUTLINE), hex(lineOf(id, look, phase)));
     if (onlyLine) return;
-    for (const key of Object.keys(to) as Array<keyof typeof to>) {
-      const [a, b] = [ramp(from[key]), ramp(to[key]!)];
+    for (const key of Object.keys(to) as Array<keyof Colors>) {
+      if (from[key] === to[key]) continue;
+      const [a, b] = [ramp(from[key]), ramp(to[key])];
       const [da, db] = [dark(a), dark(b)];
       for (let i = 0; i < 3; i++) {
         this.swaps.set(pack(a[i]), b[i]);

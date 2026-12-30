@@ -2,7 +2,9 @@
 // Awakening: with the spirit gauge full, a fighter transforms for a while.
 // Every level is a row of `LEVELS`. The gauge keeps filling during phase 1,
 // faster, and the same button goes up to phase 2: stronger, with the Super bar
-// full, and with an Ultra (see `ultra.rs`). A phase 3 would be another row.
+// full, and with an Ultra (see `ultra.rs`). In phase 2 it fills even faster, and
+// phase 3 is the last form: the Super bar fills by itself while it lasts. A
+// phase 4 would be another row.
 // What only one fighter does while awakened is asked with `awakened_as`.
 // ============================================================================
 
@@ -18,12 +20,15 @@ pub struct PowerLevel {
     pub speed: f32,
 }
 
-pub const LEVELS: [PowerLevel; 2] = [
+pub const LEVELS: [PowerLevel; 3] = [
     PowerLevel { frames: 720, damage: 125, speed: 1.14 },
     PowerLevel { frames: 720, damage: 140, speed: 1.22 },
+    PowerLevel { frames: 600, damage: 152, speed: 1.28 },
 ];
-/// Times faster the gauge fills once awakened.
-const HOTTER: i32 = 2;
+/// Times faster the gauge fills at each phase.
+const HOTTER: [i32; 3] = [1, 2, 3];
+/// The last form gets one point of the Super bar back every so many frames.
+const LAST_FORM_METER: u16 = 6;
 pub const MAX_POWER: u8 = LEVELS.len() as u8;
 
 /// A full spirit gauge.
@@ -39,6 +44,10 @@ pub const CORA_REACH: f32 = 1.3;
 const UMBRA_DRAIN: i32 = 10;
 /// Zarek, awakened, runs like a beast.
 const ZAREK_HUNT: f32 = 1.22;
+/// Boldo, awakened: percent of the damage that gets through his bark.
+const BOLDO_BARK: i32 = 82;
+/// Alba, awakened, gets a point of health back every so many frames.
+const ALBA_DAYLIGHT: u16 = 8;
 /// Bram, awakened: half of a heavy blow burns through a block.
 const BRAM_BURN: i32 = 2;
 
@@ -65,6 +74,15 @@ impl Fighter {
         self.level().map_or(0, |l| l.frames)
     }
 
+    /// What is left of a blow once it goes through whoever takes it.
+    pub fn power_guard(&self, dmg: i32) -> i32 {
+        if self.awakened_as(FighterKind::Boldo) {
+            dmg * BOLDO_BARK / 100
+        } else {
+            dmg
+        }
+    }
+
     /// Part of a heavy blow that goes through a block, as a divisor.
     pub fn chip_of(&self) -> i32 {
         if self.awakened_as(FighterKind::Bram) {
@@ -77,7 +95,7 @@ impl Fighter {
     pub fn add_spirit(&mut self, delta: i32) {
         // At the last level there is nothing to fill it for
         if self.power < MAX_POWER {
-            let delta = if self.power > 0 { delta * HOTTER } else { delta };
+            let delta = delta * HOTTER[self.power as usize];
             self.spirit = (self.spirit + delta).clamp(0, SPIRIT_MAX);
         }
     }
@@ -149,6 +167,12 @@ impl MatchWorld {
             return;
         }
         f.power_timer = f.power_timer.saturating_sub(1);
+        if f.power == MAX_POWER && f.power_timer % LAST_FORM_METER == 0 {
+            f.add_meter(1);
+        }
+        if f.kind == FighterKind::Alba && f.hp > 0 && f.power_timer % ALBA_DAYLIGHT == 0 {
+            f.hp = (f.hp + 1).min(f.max_hp);
+        }
         if f.power_timer == 0 {
             f.power = 0;
             self.emit("power_down");

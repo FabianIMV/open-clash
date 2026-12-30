@@ -17,9 +17,10 @@ import {
 } from '@shopify/react-native-skia';
 import type { AtlasData } from '../sprites/atlas';
 import type { AwakenJob } from '../sprites/awakening';
-import { FighterSheetJob, paintPortrait, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
+import { TRANSFORMS } from '../sprites/costumes';
+import { FighterSheetJob, lastPhaseJob, paintPortrait, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
-import { AwakenedFxJob } from '../sprites/phaseTwo';
+import { AwakenedFxJob, RecolorJob } from '../sprites/phaseTwo';
 import { paintStage } from '../sprites/stageArt';
 import type { PixelCanvas } from '../sprites/pixels';
 import type { FighterId, StageId } from '../types';
@@ -95,20 +96,30 @@ class Recent<T> {
   }
 }
 
-const sheets = new Recent<Sheet>(5);
+const PHASES = [1, 2, 3] as const;
+export type AwakePhase = (typeof PHASES)[number];
+
+/** A fighter in its own colors, and in those of every phase as they are ready. */
+interface Cast {
+  base: Sheet;
+  forms: Partial<Record<AwakePhase, Sheet>>;
+}
+
+const casts = new Recent<Cast>(4);
 const stages = new Recent<StageImages>(3);
-const pictures = new Recent<Picture2D>(40);
+const pictures = new Recent<Picture2D>(44);
 const jobs = new Map<string, FighterSheetJob>();
-/** Of both phases: the last part of the key is the phase. */
-const awakened = new Recent<Sheet>(10);
+/** The last part of the key is the phase. */
 const awakenJobs = new Map<string, AwakenJob | TransformJob>();
-const awakenedFx = new Recent<Sheet>(10);
-const awakenedFxJobs = new Map<string, AwakenedFxJob>();
+const awakenedFx = new Recent<Partial<Record<AwakePhase, Sheet>>>(4);
+const awakenedFxJobs = new Map<string, AwakenedFxJob | RecolorJob>();
 let fx: Sheet | null = null;
 
 /** Shares of the work: painting, then swapping colors. The rest, its awakened effects. */
 const PAINTING = 0.82;
-const SWAPPING = 0.05;
+const SWAPPING = 0.06;
+
+const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 const keyOf = (id: FighterId, look: Look) => `${id}${look}`;
 
@@ -129,8 +140,8 @@ export function getStage(id: StageId): StageImages {
 
 /** The sheet of a fighter, or null while it is still being painted. */
 export function getSheet(id: FighterId, look: Look, phase = 0): Sheet | null {
-  const key = keyOf(id, look);
-  return (phase ? awakened.get(`${key}${phase}`) : undefined) ?? sheets.get(key) ?? null;
+  const cast = casts.get(keyOf(id, look));
+  return cast ? (phase ? cast.forms[phase as AwakePhase] : undefined) ?? cast.base : null;
 }
 
 /**
@@ -143,12 +154,13 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
   const total = cast.length + 1;
   for (const [id, look] of cast) {
     const key = keyOf(id, look);
-    if (sheets.get(key)) {
+    const ready = casts.get(key);
+    if (ready) {
       // Painted: now its awakened colors
       done += PAINTING;
-      const swaps = [1, 2].map((phase) => prepareSwap(`${key}${phase}`, end));
-      done += (SWAPPING * (swaps[0] + swaps[1])) / 2;
-      if (swaps[0] + swaps[1] === 2) done += ((1 - PAINTING - SWAPPING) * (prepareFx(id, 1, end) + prepareFx(id, 2, end))) / 2;
+      const swaps = sum(PHASES.map((phase) => prepareSwap(ready, id, look, phase, end))) / PHASES.length;
+      done += SWAPPING * swaps;
+      if (swaps > 1 - 1e-6) done += ((1 - PAINTING - SWAPPING) * sum(PHASES.map((phase) => prepareFx(id, phase, end)))) / PHASES.length;
       continue;
     }
     if (Date.now() >= end) {
@@ -162,9 +174,10 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     }
     const data = job.step(Math.max(1, end - Date.now()));
     if (data) {
-      sheets.set(key, toSheet(data));
+      casts.set(key, { base: toSheet(data), forms: {} });
       jobs.delete(key);
-      for (const phase of [1, 2]) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
+      // The third form of who changes of body comes out of the second one
+      for (const phase of PHASES) if (phase < 3 || !TRANSFORMS.includes(id)) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
       done += PAINTING;
     } else {
       done += job.progress * PAINTING;
@@ -180,29 +193,38 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
 }
 
 /** Effects of an awakened fighter, or null while they are being painted. */
-export function getAwakenedFx(id: FighterId, phase: 1 | 2): Sheet | null {
-  return awakenedFx.get(`${id}${phase}`) ?? null;
+export function getAwakenedFx(id: FighterId, phase: AwakePhase): Sheet | null {
+  return awakenedFx.get(id)?.[phase] ?? null;
 }
 
-function prepareSwap(key: string, end: number): number {
+function prepareSwap(cast: Cast, id: FighterId, look: Look, phase: AwakePhase, end: number): number {
+  if (cast.forms[phase]) return 1;
+  const key = `${keyOf(id, look)}${phase}`;
   const job = awakenJobs.get(key);
-  if (!job) return 1;
-  const data = Date.now() < end ? job.step(end - Date.now()) : null;
-  if (!data) return Math.min(0.99, job.progress);
-  awakened.set(key, toSheet(data));
+  const data = job && Date.now() < end ? job.step(end - Date.now()) : null;
+  if (!data) return Math.min(0.99, job?.progress ?? 0);
+  cast.forms[phase] = toSheet(data);
   awakenJobs.delete(key);
+  if (phase === 2 && TRANSFORMS.includes(id)) awakenJobs.set(`${keyOf(id, look)}3`, lastPhaseJob(id, look, data));
   return 1;
 }
 
-function prepareFx(id: FighterId, phase: 1 | 2, end: number): number {
+function prepareFx(id: FighterId, phase: AwakePhase, end: number): number {
+  let own = awakenedFx.get(id);
+  if (!own) awakenedFx.set(id, (own = {}));
+  if (own[phase]) return 1;
   const key = `${id}${phase}`;
-  if (awakenedFx.get(key)) return 1;
   let job = awakenedFxJobs.get(key);
-  if (!job) awakenedFxJobs.set(key, (job = new AwakenedFxJob(id, phase)));
+  if (!job) {
+    // Phase 3 comes out of phase 2, that leaves its job here
+    if (phase === 3) return 0;
+    awakenedFxJobs.set(key, (job = new AwakenedFxJob(id, phase)));
+  }
   const data = Date.now() < end ? job.step(end - Date.now()) : null;
   if (!data) return Math.min(0.99, job.progress);
-  awakenedFx.set(key, toSheet(data));
+  own[phase] = toSheet(data);
   awakenedFxJobs.delete(key);
+  if (phase === 2) awakenedFxJobs.set(`${id}3`, new RecolorJob(id, data));
   return 1;
 }
 

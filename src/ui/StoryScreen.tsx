@@ -9,16 +9,17 @@ import { type EdgeInsets } from 'react-native-safe-area-context';
 import { Canvas, FilterMode, Group, Image, MipmapMode } from '@shopify/react-native-skia';
 import { getPortrait } from '../game/render/assets';
 import { tr } from '../i18n';
-import { CHAPTERS, fighterIndex, type Line } from '../game/story';
-import { FIGHTERS } from '../game/types';
+import { arcOf, ARCS, fighterIndex, isArcOpen, wonOf, type ArcId, type Chapter, type Line } from '../game/story';
+import { FIGHTERS, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
 import { STRIP_H } from './SelectScreen';
 
 interface ChaptersProps {
-  /** Chapters already won: the next one is open. */
-  won: number;
+  arc: ArcId;
+  progress: SaveProgress;
   at: number;
   insets: EdgeInsets;
+  onArc: (id: ArcId) => void;
   onPick: (i: number) => void;
   onBack: () => void;
   onStart: () => void;
@@ -29,13 +30,13 @@ const GAP = 7;
 const FACE = 38;
 
 /** The faces of every open chapter. One canvas for all: twenty would be too many. */
-const Faces: React.FC<{ won: number; at: number }> = React.memo(({ won, at }) => {
-  const w = CHAPTERS.length * (TILE_W + GAP);
+const Faces: React.FC<{ chapters: Chapter[]; won: number; at: number }> = React.memo(({ chapters, won, at }) => {
+  const w = chapters.length * (TILE_W + GAP);
   const sampling = { filter: FilterMode.Nearest, mipmap: MipmapMode.None };
   return (
     <View pointerEvents="none" style={[styles.faces, { width: w }]}>
       <Canvas style={{ width: w, height: FACE + 4 }}>
-        {CHAPTERS.slice(0, won + 1).map((c, i) => {
+        {chapters.slice(0, won + 1).map((c, i) => {
           const x = i * (TILE_W + GAP) + TILE_W / 2;
           const y = i === at ? 0 : 4;
           const [a, b] = [getPortrait(c.hero, 0).image, getPortrait(c.rival, c.hero === c.rival ? 1 : 0).image];
@@ -53,24 +54,60 @@ const Faces: React.FC<{ won: number; at: number }> = React.memo(({ won, at }) =>
   );
 });
 
-export const StoryScreen: React.FC<ChaptersProps> = ({ won, at, insets, onPick, onBack, onStart }) => {
+export const StoryScreen: React.FC<ChaptersProps> = ({ arc, progress, at, insets, onArc, onPick, onBack, onStart }) => {
   const side = Math.max(insets.left, insets.right, 12);
-  const chapter = CHAPTERS[at];
+  const { chapters } = arcOf(arc);
+  const won = wonOf(arc, progress);
+  const chapter = chapters[Math.min(at, chapters.length - 1)];
+  const [hint, setHint] = useState(false);
   const list = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     list.current?.scrollTo({ x: Math.max(0, (at - 2) * (TILE_W + GAP)), animated: false });
-  }, [at]);
+  }, [arc, at]);
   return (
     <View style={[kit.cover, { paddingHorizontal: side, paddingTop: Math.max(insets.top, 10) }]}>
       <View style={styles.header}>
         <Btn label={`◀ ${tr('BACK')}`} onPress={onBack} />
         <View style={[kit.panel, styles.title]}>
           <Txt size={9} color={C.cream}>
-            {tr('THE LONGEST NIGHT')}
+            {tr('STORIES')}
           </Txt>
         </View>
         <Btn label={`${tr('START')} ▶`} color={C.gold} dark size={11} onPress={onStart} />
       </View>
+      <View style={styles.arcs}>
+        {ARCS.map((a) => {
+          const open = isArcOpen(a, progress);
+          const on = a.id === arc;
+          return (
+            <Pressable
+              key={a.id}
+              accessibilityRole="tab"
+              accessibilityLabel={`${tr(a.title)}${open ? '' : `, ${tr('LOCKED')}`}`}
+              onPress={() => {
+                setHint(!open);
+                if (open && !on) onArc(a.id);
+              }}
+              hitSlop={3}
+              style={[styles.arc, on && styles.arcOn]}
+            >
+              <Txt size={7} lines={2} color={on ? C.ink : open ? C.text : '#7780b0'} style={{ flexShrink: 1 }}>
+                {tr(a.title)}
+              </Txt>
+              <Txt size={7} color={on ? '#7a2a10' : C.soft}>
+                {open ? `${wonOf(a.id, progress)}/${a.chapters.length}` : '🔒'}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </View>
+      {hint && (
+        <View style={[kit.panel, styles.hint, { top: Math.max(insets.top, 10) + 78, right: side }]} pointerEvents="none">
+          <Txt size={7} color={C.red}>
+            {tr('Finish The Longest Night to open this story')}
+          </Txt>
+        </View>
+      )}
       <View style={[kit.panel, styles.synopsis]} pointerEvents="none">
         <Txt size={7} color={chapter.boss ? C.red : C.soft}>
           {`${tr(`CHAPTER ${at + 1}`)}${chapter.boss ? ` · ${tr('BOSS')}` : ''}${at < won ? ' ✔' : ''}`}
@@ -84,7 +121,7 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ won, at, insets, onPick, 
       </View>
       <View style={[styles.strip, { height: STRIP_H + insets.bottom * 0.5, paddingHorizontal: side }]}>
         <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
-          {CHAPTERS.map((c, i) => {
+          {chapters.map((c, i) => {
             const open = i <= won;
             return (
               <Pressable
@@ -106,7 +143,7 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ won, at, insets, onPick, 
               </Pressable>
             );
           })}
-          <Faces won={won} at={at} />
+          <Faces key={arc} chapters={chapters} won={won} at={at} />
         </ScrollView>
       </View>
     </View>
@@ -114,7 +151,7 @@ export const StoryScreen: React.FC<ChaptersProps> = ({ won, at, insets, onPick, 
 };
 
 interface SceneProps {
-  chapter: number;
+  chapter: Chapter;
   lines: Line[];
   insets: EdgeInsets;
   onLine: () => void;
@@ -125,7 +162,7 @@ interface SceneProps {
 export const SceneScreen: React.FC<SceneProps> = ({ chapter, lines, insets, onLine, onDone }) => {
   const [at, setAt] = useState(0);
   const side = Math.max(insets.left, insets.right, 14);
-  const { hero, rival } = CHAPTERS[chapter];
+  const { hero, rival } = chapter;
   const [who, said] = lines[Math.min(at, lines.length - 1)];
   const speaker = who === 'n' ? null : FIGHTERS[fighterIndex(who === 'a' ? hero : rival)];
   const face = speaker && (
@@ -170,7 +207,11 @@ export const SceneScreen: React.FC<SceneProps> = ({ chapter, lines, insets, onLi
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { paddingHorizontal: 16, paddingVertical: 7 },
-  synopsis: { marginTop: 10, padding: 12, width: 236 },
+  arcs: { flexDirection: 'row', gap: 7, marginTop: 9 },
+  arc: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 4, borderWidth: 2, borderColor: C.ink, backgroundColor: 'rgba(38, 42, 85, 0.94)' },
+  arcOn: { backgroundColor: C.gold },
+  synopsis: { marginTop: 8, padding: 10, width: 240 },
+  hint: { paddingHorizontal: 10, paddingVertical: 4, position: 'absolute' },
   strip: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#12132e', borderTopWidth: 3, borderTopColor: C.gold, paddingTop: 11 },
   tiles: { gap: GAP, paddingTop: 4, marginHorizontal: 'auto', alignItems: 'flex-start' },
   tile: { width: TILE_W, height: 70, borderWidth: 3, borderRadius: 5, backgroundColor: '#262a55', paddingTop: 5 },

@@ -1,11 +1,11 @@
 // ============================================================================
-// The Ultras of phase 2 on screen. Three styles, as in `ultra.rs`: a rush of
+// The Ultras of phases 2 and 3 on screen. Three styles, as in `ultra.rs`: a rush of
 // blows, things that fall from the sky and a trap around the rival.
 // ============================================================================
 
 import { ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
 import { PRISM } from '../sprites/awakening';
-import { PHASE_TWO } from '../sprites/phaseTwo';
+import { tonesOf } from '../sprites/phaseTwo';
 import { hash2 } from '../sprites/pixels';
 import { SHOTS, type FighterId, type FighterView, type MatchView, type ProjectileView } from '../types';
 import { fx } from './awakenedMoves';
@@ -26,7 +26,7 @@ export function drawUltra(c: SkCanvas, m: MatchView, f: FighterView): void {
   if (f.action !== 'ultra' || m.superFreeze > 0 || !rush) return;
   const foe = m.fighters[0] === f ? m.fighters[1] : m.fighters[0];
   const [gap, blows] = rush;
-  const { tones } = PHASE_TWO[f.kind];
+  const tones = tonesOf(f.kind, f.power);
   const t = m.frame;
   const x = foe.x;
   const y = foe.y - 46;
@@ -113,7 +113,7 @@ function ring(c: SkCanvas, x: number, y: number, r: number, color: string, alpha
 /** Behind the fighters: the half of the trap that is on the other side. */
 export function drawUltraShotBack(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): void {
   if (SHOTS[p.kind] !== 'rift') return;
-  const { tones } = PHASE_TWO[f.kind];
+  const tones = tonesOf(f.kind, f.power);
   const open = clamp(p.age / Math.max(1, p.delay), 0, 1) * clamp(p.life / 6, 0, 1);
   oval(c, p.x, GROUND_Y + 2, 82 * open, 13 * open, tones[4], 0.9);
   oval(c, p.x, GROUND_Y + 2, 70 * open, 10 * open, tones[2], 0.7);
@@ -132,7 +132,7 @@ const crack = (p: ProjectileView) => (p.age < p.delay ? 0 : clamp(1 + Math.floor
 export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t: number): boolean {
   const kind = SHOTS[p.kind];
   if (kind !== 'rain' && kind !== 'rift') return false;
-  const { tones } = PHASE_TWO[f.kind];
+  const tones = tonesOf(f.kind, f.power);
   const wait = p.age < p.delay;
   const after = p.age - p.delay;
   if (kind === 'rain') {
@@ -156,6 +156,14 @@ export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
       for (const s of [-1, 1]) fx(c, f, 'spire', s + 1, p.x + s * (18 + after * 1.4) * big, GROUND_Y + 4, 0.55 * big * clamp(after / 3, 0.2, 1), 1 - k, s < 0);
       fx(c, f, 'ultra', t / 3, p.x, GROUND_Y + 14, 0.95 * big, 1 - Math.max(0, k - 0.4) * 1.7, false);
       fx(c, f, 'flake', t / 3, p.x, GROUND_Y - 40 * big, (0.6 + k) * big, 1 - k, false);
+    } else if (f.kind === 'boldo') {
+      // Where the hill lands, the forest starts again
+      for (const s of [-1, 1]) fx(c, f, 'bramble', s + 1, p.x + s * (22 + after * 1.8) * big, GROUND_Y + 5, 0.56 * big * clamp(after / 3, 0.2, 1), 1 - k, s < 0);
+      fx(c, f, 'ultra', t / 3, p.x, GROUND_Y + 30, 0.95 * big, 1 - Math.max(0, k - 0.5) * 2, false);
+      fx(c, f, 'leaves', t / 3, p.x, GROUND_Y - 44 * big, (0.7 + k) * big, 1 - k, false);
+    } else if (f.kind === 'alba') {
+      fx(c, f, 'sunrise', t / 3, p.x, GROUND_Y + 4, 0.8 * big * (1 + k * 0.3), 1 - k * 0.7, false, 0.8 * big * (1 - k * 0.7));
+      fx(c, f, 'halo', t / 3, p.x, GROUND_Y - 36 * big, (0.5 + k * 0.9) * big, 1 - k, false);
     } else {
       fx(c, f, 'beam', t / 3, p.x, GROUND_Y + 4, 0.95 * big, 1 - k * 0.6, false, 0.95 * big * (1 - k));
       fx(c, f, 'nova', t / 3, p.x, GROUND_Y - 34 * big, (0.7 + k * 0.8) * big, 1 - k, false);
@@ -201,7 +209,14 @@ export function drawUltraShot(c: SkCanvas, p: ProjectileView, f: FighterView, t:
     }
     return true;
   }
-  // The hourglass comes down, runs out and breaks. So do drums and mirrors
+  if (f.kind === 'mirela' && whole && !wait) {
+    // The birds of the poem go around the page
+    for (let n = 0; n < 3; n++) {
+      const a = t * 0.09 + (n / 3) * 6.28;
+      fx(c, f, 'bird', t / 3 + n, p.x + Math.cos(a) * 104, GROUND_Y - 84 + Math.sin(a) * 34, 0.42, 0.95, Math.sin(a) > 0);
+    }
+  }
+  // The hourglass comes down, runs out and breaks. So do pages, drums and mirrors
   const sand = wait ? 0 : clamp(1 + Math.floor(after / 14), 0, 3);
   if (whole) fx(c, f, 'ultra', sand, p.x, GROUND_Y + 6 - (1 - open) * 260, 0.98, 1, false);
   else {

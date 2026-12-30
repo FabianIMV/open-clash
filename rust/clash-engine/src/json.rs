@@ -130,6 +130,7 @@ impl MatchWorld {
             j.kf1("x", p.x);
             j.kf1("y", p.y);
             j.kf1("vx", p.vx);
+            j.kf1("vy", p.vy);
             j.kf1("w", p.w);
             j.kf1("h", p.h);
             j.kint("age", p.age as i64);

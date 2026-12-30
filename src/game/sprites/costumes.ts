@@ -68,6 +68,18 @@ export const COLORS: Record<FighterId, [Colors, Colors]> = {
     { skin: '#c98d62', hair: '#e9edf8', primary: '#a81f3a', secondary: '#2e2a4c', accent: '#f0a42a', metal: '#bfc6dc', boot: '#7a4226', glow: '#ffd23f' },
     { skin: '#7d5138', hair: '#54476f', primary: '#1f8a80', secondary: '#23304a', accent: '#d2d8ea', metal: '#c08a4e', boot: '#3a3f5c', glow: '#9ff0ff' },
   ],
+  mirela: [
+    { skin: '#f1cdb2', hair: '#2b2740', primary: '#f1ebdc', secondary: '#37325a', accent: '#e8432e', metal: '#c99a4e', boot: '#2f2b4a', glow: '#ff9a7a' },
+    { skin: '#b87a55', hair: '#e6e3f2', primary: '#2f4a7d', secondary: '#f0e4c8', accent: '#f4b53a', metal: '#b9c9e4', boot: '#22355c', glow: '#ffe9a3' },
+  ],
+  boldo: [
+    { skin: '#a58a63', hair: '#5f9c35', primary: '#6b4a30', secondary: '#7d8a83', accent: '#ffb347', metal: '#97a39b', boot: '#513a28', glow: '#e4ff8a' },
+    { skin: '#c9b9a4', hair: '#d9702a', primary: '#5a4a5c', secondary: '#8a7f9c', accent: '#6fe0d0', metal: '#a79fb8', boot: '#443648', glow: '#a8fff0' },
+  ],
+  alba: [
+    { skin: '#ffdcc4', hair: '#ffe6a3', primary: '#fff4ea', secondary: '#ff94ab', accent: '#ffb02e', metal: '#ffd166', boot: '#f2856f', glow: '#fff7c9' },
+    { skin: '#c98a66', hair: '#ffffff', primary: '#a9c8ff', secondary: '#7a6be0', accent: '#ffe27a', metal: '#e6ecff', boot: '#5a4fc0', glow: '#eaf4ff' },
+  ],
 };
 
 interface Kit {
@@ -126,7 +138,7 @@ function claws(p: RigPainter, elbow: Pt, hand: Pt, z: number, long: number, c: R
   p.end();
 }
 
-/** The body of Zarek at phase 2: a lion on two legs, wearing what is left of his armor. */
+/** The body of Zarek from phase 2 on: a lion on two legs, wearing what is left of his armor. */
 function lionKit(c: Colors): Kit {
   const hair = ramp(c.hair);
   const pri = ramp(c.primary);
@@ -778,6 +790,223 @@ function kitOf(id: FighterId, c: Colors): Kit {
           p.end();
         },
       };
+    case 'mirela':
+      return {
+        body: { ...BODY, legs: [11, 11.5], legR: [3.3, 2.6, 2.1], armR: [2.6, 2.4, 2], waist: 4, chest: 5.4, shoulder: 3.9 },
+        upper: pri,
+        fore: pri,
+        hand: skin,
+        handR: 2.1,
+        thigh: sec,
+        shin: sec,
+        boot,
+        bootR: 2.1,
+        // A robe of paper, crossed in ink, with a wide sash
+        trunk: (u, v) => (u < 0.24 ? (u > 0.09 && u < 0.15 ? metal : acc) : Math.abs(v - 0.62 + u * 0.75) < 0.1 ? sec : u > 0.86 ? sec : pri),
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // The poem she carries on her back, still open
+          const at: Pt = [b.neck[0] - 7 * z, b.neck[1] + 6 * z];
+          p.ribbon(at, [pose.wind[0] * 0.8, pose.wind[1] - 6], z, 21, 3.6, pri, ph + 1);
+          p.end();
+          p.limb([at[0] - 2 * z, at[1] - 6 * z], [at[0] + 3 * z, at[1] + 6 * z], 2.6 * z, 2.6 * z, sec);
+          p.ball([at[0] - 2.6 * z, at[1] - 8 * z], 1.7 * z, metal);
+          p.ball([at[0] + 3.6 * z, at[1] + 8 * z], 1.7 * z, metal);
+          p.end();
+          // Hair that ends like a stroke
+          for (const [k, len] of [[1, 20], [0, 25]]) {
+            p.ribbon([b.neck[0] - (4 + k) * z, b.neck[1] - (7 - k * 3) * z], [pose.wind[0] * 0.65, pose.wind[1] - 4 - k * 3], z, len, 3, hair, ph + k * 1.4);
+            p.end();
+          }
+        },
+        over: (p, b, pose, ph) => {
+          const z = b.zoom;
+          skirt(p, b, 0.8, 4.2, pri);
+          p.ribbon([b.hip[0] - 4 * z, b.hip[1]], [pose.wind[0] * 0.55, -8], z, 16, 3, pri, ph);
+          p.end();
+          // The hem got wet with ink
+          p.limb(lerp(b.hipN, b.kneeN, 0.72), lerp(b.hipN, b.kneeN, 0.92), 4.7 * z, 4.8 * z, sec);
+          p.end();
+          p.ribbon([b.hip[0] + 1 * z, b.hip[1] - 2 * z], [pose.wind[0] * 0.35 - 1, -9], z, 11, 1.8, acc, ph + 2);
+          p.end();
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          // A long sleeve that hangs from the arm
+          const from = lerp(b.elbowN, b.handN, 0.1);
+          const to = lerp(b.elbowN, b.handN, 0.78);
+          const low: Pt = [(from[0] + to[0]) / 2 - 1.4 * z, Math.max(from[1], to[1]) + 5.4 * z];
+          p.limb(from, low, 2.4 * z, 1.6 * z, pri);
+          p.limb(to, low, 2.6 * z, 1.6 * z, pri);
+          p.limb(lerp(from, low, 0.75), low, 1.7 * z, 1.7 * z, sec);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          if (pose.prop === 'none') return;
+          const a = b.turn(pose.weapon);
+          // A brush as tall as she is
+          p.limb(along(b.handN, a, -15 * z), along(b.handN, a, 17 * z), 1.1 * z, 1.2 * z, acc);
+          p.end();
+          p.limb(along(b.handN, a, 16 * z), along(b.handN, a, 19 * z), 2 * z, 2.3 * z, metal);
+          p.end();
+          const wet = pose.prop === 'ink';
+          p.limb(along(b.handN, a, 20 * z), along(b.handN, a, 24 * z), 2.6 * z, 3.4 * z, pri);
+          p.limb(along(b.handN, a, 24 * z), along(b.handN, a - 7, (wet ? 34 : 31) * z), (wet ? 3.8 : 3.3) * z, 0.4 * z, sec);
+          p.end();
+          if (wet) {
+            for (const [d, off, r] of [[33, 26, 1.5], [37, 10, 1.1], [30, -26, 1.2]]) p.ball(along(b.handN, a + off, d * z), r * z, sec);
+            p.end();
+          }
+        },
+      };
+    case 'boldo':
+      return {
+        body: { legs: [9.5, 10], arms: [11, 11], legR: [5.8, 5, 4.4], armR: [4.8, 4.6, 5], torso: 17, waist: 8.4, chest: 11, shoulder: 8 },
+        upper: skin,
+        fore: pri,
+        hand: metal,
+        handR: 4.6,
+        thigh: pri,
+        shin: skin,
+        boot: metal,
+        bootR: 3.7,
+        // Bark in rings, with an amber heart and moss on the shoulders
+        trunk: (u, v) => {
+          const d = Math.hypot((u - 0.56) * 1.9, v - 0.22);
+          if (d < 0.16) return glow;
+          if (d < 0.3) return acc;
+          if (d < 0.4) return dark(pri);
+          if (u > 0.86 || (u > 0.74 && Math.floor((v + 1) * 5) % 2 === 0)) return hair;
+          if (u < 0.12) return hair;
+          return Math.floor(u * 13 + v * 2.4) % 4 === 0 ? pri : skin;
+        },
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // A tree has been growing on his back for a long time
+          const at: Pt = [b.neck[0] - 8 * z, b.neck[1] + 3 * z];
+          const sway = Math.sin(ph) * 2 - pose.wind[0] * 0.25;
+          const fork = along(at, 118 + sway, 15 * z);
+          p.limb(at, fork, 3.2 * z, 1.9 * z, pri);
+          p.end();
+          for (const [deg, long, r] of [[168, 10, 4.4], [112, 10, 5], [52, 9, 3.8]]) {
+            const tip = along(fork, deg + sway * 1.6, long * z);
+            p.limb(fork, tip, 1.8 * z, 1 * z, pri);
+            p.end();
+            p.ball(along(tip, deg - 60, 3.2 * z), r * 0.8 * z, dark(hair));
+            p.ball(along(tip, deg + 70, 3 * z), r * 0.8 * z, hair);
+            p.ball(tip, r * z, hair);
+            p.end();
+            p.ball(along(tip, deg + 200, 2 * z), 1 * z, acc);
+            p.end();
+          }
+          // Vines
+          p.ribbon([b.hip[0] - 6 * z, b.hip[1] - 3 * z], [pose.wind[0] * 0.5, -8], z, 14, 1.6, hair, ph);
+          p.end();
+        },
+        over: (p, b, pose, ph) => {
+          const z = b.zoom;
+          p.ball([b.shoulderF[0], b.shoulderF[1] - 1 * z], 5.4 * z, dark(metal));
+          p.end();
+          // Leaves for a belt
+          for (let k = 0; k < 6; k++) {
+            const at: Pt = [b.hip[0] + (k * 2.8 - 7) * z, b.hip[1] - 1 * z];
+            p.limb(at, [at[0] - pose.wind[0] * 0.15 * z, at[1] + (6.4 + Math.sin(ph + k) + (k % 2) * 1.6) * z], 2.3 * z, 0.5 * z, k % 2 ? hair : dark(hair));
+          }
+          p.end();
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          // A stone on the shoulder, with moss on top
+          const at: Pt = [b.shoulderN[0] - 1.8 * z, b.shoulderN[1] - 0.4 * z];
+          p.ball(at, 6 * z, metal);
+          p.end();
+          p.limb([at[0] - 3.4 * z, at[1] - 3.6 * z], [at[0] + 2.6 * z, at[1] - 4 * z], 2.2 * z, 1.8 * z, hair);
+          p.end();
+          // And a bracelet of vines
+          p.limb(lerp(b.elbowN, b.handN, 0.32), lerp(b.elbowN, b.handN, 0.42), 5.2 * z, 5.2 * z, hair);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          if (pose.prop !== 'root') return;
+          for (const [e, h] of [[b.elbowF, b.handF], [b.elbowN, b.handN]] as Array<[Pt, Pt]>) {
+            const a = Math.atan2(-(h[1] - e[1]), h[0] - e[0]) / RAD;
+            for (const s of [-34, 0, 34]) p.limb(along(h, a + s, 3 * z), along(h, a + s * 1.3, 11 * z), 1.8 * z, 0.5 * z, pri);
+            p.end();
+          }
+        },
+      };
+    case 'alba':
+      return {
+        body: { legs: [12, 12.5], arms: [9, 9], legR: [3.4, 2.7, 2.2], armR: [2.4, 2.1, 1.9], torso: 14.5, waist: 3.8, chest: 6, shoulder: 4.4 },
+        upper: skin,
+        fore: metal,
+        hand: skin,
+        handR: 2.2,
+        thigh: pri,
+        shin: pri,
+        boot,
+        bootR: 2.2,
+        // The colors of the sky a minute before the sun
+        trunk: (u, v) => {
+          if (u < 0.13) return acc;
+          const d = Math.hypot((u - 0.7) * 1.7, v - 0.24);
+          if (d < 0.14) return glow;
+          if (d < 0.26) return acc;
+          return u > 0.82 ? metal : v < -0.25 + u * 0.4 ? sec : pri;
+        },
+        behind: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // Half a sun that rises behind her
+          const at: Pt = [b.neck[0] - 4 * z, b.neck[1] - 2 * z];
+          for (let i = 0; i < 11; i++) {
+            const deg = 24 + i * 16.8 + Math.sin(ph) * 2;
+            const long = i % 2 ? 24 : 19.5;
+            p.limb(along(at, deg, 13 * z), along(at, deg, long * z), 1.7 * z, 0.5 * z, i % 2 ? metal : sec);
+          }
+          p.end();
+          for (let i = 0; i <= 20; i++) p.ball(along(at, 14 + i * 9.4, 13 * z), 1.5 * z, metal);
+          p.end();
+          // Two veils
+          for (const [k, c1, len] of [[1, sec, 26], [0, acc, 21]] as Array<[number, Ramp, number]>) {
+            p.ribbon([b.neck[0] - (3 + k) * z, b.neck[1] + (3 + k * 4) * z], [pose.wind[0] * (0.7 + k * 0.15), pose.wind[1] - 3 - k * 4], z, len, 2.6, c1, ph + k * 2);
+            p.end();
+          }
+        },
+        over: (p, b, pose, ph) => {
+          const z = b.zoom;
+          // A dress like a flower that opens downwards
+          const low = Math.max(b.kneeN[1], b.kneeF[1]) + 5 * z;
+          for (const [k, c1] of [[0, sec], [1, pri], [2, sec], [3, pri]] as Array<[number, Ramp]>) {
+            const x = b.hip[0] + (k * 4.6 - 9.4 - pose.wind[0] * 0.28 * (1 - k * 0.2)) * z;
+            p.limb([b.hip[0] + (k - 1.6) * 1.6 * z, b.hip[1]], [x, low + Math.sin(ph + k) * z - k * 0.8 * z], 2.8 * z, 3.8 * z, c1);
+            p.end();
+          }
+          skirt(p, b, 0.7, 3.8, pri);
+          p.limb([b.hip[0] - 4 * z, b.hip[1] - 1.4 * z], [b.hip[0] + 4.4 * z, b.hip[1] - 1.4 * z], 1.5 * z, 1.5 * z, acc);
+          p.end();
+        },
+        front: (p, b) => {
+          const z = b.zoom;
+          p.ball([b.shoulderN[0] - 0.6 * z, b.shoulderN[1] - 0.6 * z], 3.4 * z, metal);
+          p.end();
+        },
+        weapon: (p, b, pose) => {
+          const z = b.zoom;
+          if (pose.prop === 'ray') {
+            const a = b.turn(pose.weapon);
+            p.limb(along(b.handN, a, -9 * z), along(b.handN, a, 24 * z), 0.6 * z, 1.8 * z, glow);
+            p.limb(along(b.handN, a, 24 * z), along(b.handN, a, 32 * z), 1.8 * z, 0.4 * z, glow);
+            p.end(hex(c.accent));
+          } else if (pose.prop === 'sun') {
+            const at: Pt = [b.handF[0], b.handF[1] - 4 * z];
+            for (let i = 0; i < 8; i++) p.limb(along(at, i * 45, 5 * z), along(at, i * 45, 8.4 * z), 1.2 * z, 0.4 * z, acc);
+            p.ball(at, 4.8 * z, glow);
+            p.end(hex(c.accent));
+          }
+        },
+      };
   }
 }
 
@@ -813,12 +1042,12 @@ export const FRAME_H = 88;
 /** Where the feet are inside a frame. */
 export const FOOT: Pt = [52, 80];
 
-/** Who does not only change color at phase 2: these have another body. */
+/** Who does not only change color from phase 2 on: these have another body. */
 export const TRANSFORMS: readonly FighterId[] = ['zarek'];
 
 /**
  * Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger.
- * `beast` is the body of phase 2, for those in `TRANSFORMS`.
+ * `beast` is the body of phase 2 and above, for those in `TRANSFORMS`.
  */
 export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], beast = false): RigPainter {
   const kit = beast ? lionKit(c) : kitOf(id, c);

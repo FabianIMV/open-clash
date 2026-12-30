@@ -23,6 +23,8 @@ const THROW_RELEASE: u16 = 18;
 const JUMP_AIM: f32 = 0.5;
 /// Frames a mirror of Oriel stands.
 const MIRROR_LIFE: u16 = 120;
+/// Frames a blot of Mirela stays wet.
+const BLOT_LIFE: u16 = 116;
 /// Spirit a story boss has at least at the start of a round. The hero that
 /// faces it has the gauge full, so the hero can awaken first.
 const BOSS_SPIRIT: i32 = SPIRIT_MAX / 2;
@@ -492,6 +494,7 @@ impl MatchWorld {
             | Action::Skill
             | Action::Super
             | Action::Ultra
+            | Action::AirPower
             | Action::Throw
             | Action::Power => {
                 self.advance_move(idx, input);
@@ -561,6 +564,10 @@ impl MatchWorld {
         if f.air_used {
             return false;
         }
+        if self.air_ready(idx, down) {
+            self.start_air(idx);
+            return true;
+        }
         if f.buf[B_HEAVY] > 0 {
             self.start_normal(idx, Action::AirHeavy);
             return true;
@@ -569,7 +576,7 @@ impl MatchWorld {
             self.start_normal(idx, Action::AirLight);
             return true;
         }
-        if f.buf[B_SPECIAL] > 0 && f.special_cool == 0 && kind.spec().special_projectile && self.shot_ready(idx) {
+        if f.buf[B_SPECIAL] > 0 && !down && f.special_cool == 0 && kind.spec().special_projectile && self.shot_ready(idx) {
             self.fighters[idx].air_used = true;
             self.start_special(idx);
             return true;
@@ -698,7 +705,7 @@ impl MatchWorld {
     }
 
     /// Only one of your own flying projectiles at a time.
-    fn shot_ready(&self, idx: usize) -> bool {
+    pub(crate) fn shot_ready(&self, idx: usize) -> bool {
         let f = &self.fighters[idx];
         // Prism Heart: Rumbo juggles two boomerangs
         let max = if f.awakened_as(FighterKind::Rumbo) { 2 } else { 1 };
@@ -781,6 +788,7 @@ impl MatchWorld {
             Action::Skill => self.advance_skill(idx, af),
             Action::Super => self.advance_super(idx, af),
             Action::Ultra => self.advance_ultra(idx, af),
+            Action::AirPower => self.advance_air(idx, af),
             Action::Power => self.advance_power(idx, af),
             Action::Throw => {
                 self.advance_throw(idx, af);
@@ -976,6 +984,49 @@ impl MatchWorld {
                     self.emit("whoosh_heavy");
                 }
             }
+            FighterKind::Mirela => {
+                if af == 10 {
+                    // Wet Ink: a blot that waits on the floor; awakened, two
+                    let many = if f.power > 0 { 2 } else { 1 };
+                    for k in 0..many {
+                        let at = x + face * (104.0 + 96.0 * k as f32);
+                        if (ARENA_LEFT..=ARENA_RIGHT).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::BLOT, at, 56.0, 20.0, 84, 16);
+                            if let Some(p) = self.projectiles.last_mut() {
+                                p.life = BLOT_LIFE;
+                            }
+                        }
+                    }
+                }
+            }
+            FighterKind::Boldo => {
+                if af == 3 {
+                    f.armor = 1;
+                }
+                if af == 10 {
+                    // Thorn Wall: two rows that come up in front of him
+                    for (away, delay) in [(56.0, 4), (102.0, 12)] {
+                        let at = x + face * away;
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::THORN, at, 40.0, 84.0, 80, delay);
+                        }
+                    }
+                }
+                if af == 16 {
+                    self.fighters[idx].armor = 0;
+                }
+            }
+            FighterKind::Alba => {
+                if af == 9 {
+                    // Three Sunrises: the light walks away from her
+                    for k in 0..3u16 {
+                        let at = x + face * (70.0 + 72.0 * k as f32);
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&at) {
+                            self.spawn_ground_shot(idx, shot::DAWN, at, 36.0, 104.0, 76, 8 + 9 * k);
+                        }
+                    }
+                }
+            }
             FighterKind::Rumbo => {
                 if af == 1 {
                     f.vy = -10.6;
@@ -1024,6 +1075,25 @@ impl MatchWorld {
                 let to = self.fighters[1 - idx].x.clamp(ARENA_LEFT, ARENA_RIGHT);
                 self.spawn_ground_shot(idx, shot::THUNDER, to, 58.0, 170.0, spec.super_dmg / 3, 11);
                 self.shake = 9;
+            }
+            return;
+        }
+        if kind == FighterKind::Boldo {
+            // The Forest Walks: thorns that grow away from him, on both sides
+            for (k, at) in [12u16, 21, 30].into_iter().enumerate() {
+                if af == at {
+                    for side in [-1.0, 1.0] {
+                        let px = x + side * (62.0 + 74.0 * k as f32);
+                        if (ARENA_LEFT - 20.0..=ARENA_RIGHT + 20.0).contains(&px) {
+                            self.spawn_ground_shot(idx, shot::THORN, px, 58.0, 126.0, spec.super_dmg * 38 / 100, 4);
+                            if let Some(p) = self.projectiles.last_mut() {
+                                p.is_super = true;
+                                p.hits = if k == 0 { 2 } else { 1 };
+                            }
+                        }
+                    }
+                    self.shake = 9;
+                }
             }
             return;
         }
@@ -1165,6 +1235,8 @@ impl MatchWorld {
             FighterKind::Rumbo => (shot::BOOMERANG, 12.0, 24.0, 16.0, 120, 2),
             FighterKind::Tambo => (shot::WAVE, 7.6, 30.0, 34.0, 84, 1),
             FighterKind::Oriel => (shot::SHARD, 9.4, 28.0, 14.0, 70, 1),
+            FighterKind::Mirela => (shot::INK, 8.4, 30.0, 22.0, 84, 1),
+            FighterKind::Alba => (shot::RAY, 12.4, 44.0, 10.0, 58, 1),
             _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
         };
         let dmg = f.kind.spec().special_dmg;
@@ -1181,6 +1253,7 @@ impl MatchWorld {
             // The drum sends its wave along the ground
             y: if kind == shot::WAVE { GROUND_Y - 18.0 } else { f.y - 44.0 },
             vx: dir * speed,
+            vy: 0.0,
             w,
             h,
             dmg,
@@ -1204,11 +1277,13 @@ impl MatchWorld {
             kind: match f.kind {
                 FighterKind::Cora => shot::TIDE,
                 FighterKind::Oriel => shot::PRISM,
+                FighterKind::Alba => shot::AURORA,
                 _ => shot::ECLIPSE,
             },
             x: f.x + dir * 44.0,
             y: if tide { GROUND_Y - 44.0 } else { f.y - 46.0 },
             vx: dir * if tide { 8.0 } else { 7.0 },
+            vy: 0.0,
             w: 52.0,
             h: if tide { 88.0 } else { 56.0 },
             dmg: f.kind.spec().super_dmg / 3,
@@ -1224,6 +1299,20 @@ impl MatchWorld {
         self.emit("projectile");
     }
 
+    /// What a fighter throws down from the air; the second one goes farther.
+    pub(crate) fn spawn_air_shot(&mut self, idx: usize, n: u16) {
+        self.spawn_special(idx);
+        let f = &self.fighters[idx];
+        let (dir, y) = (f.facing as f32, f.y);
+        let dmg = crate::air::air_dmg(f.kind);
+        if let Some(p) = self.projectiles.last_mut() {
+            p.vx = dir * if n == 0 { 6.0 } else { 8.4 };
+            p.vy = 6.4;
+            p.y = y - 30.0;
+            p.dmg = dmg;
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn spawn_ground_shot(&mut self, idx: usize, kind: u8, x: f32, w: f32, h: f32, dmg: i32, delay: u16) {
         self.projectiles.push(Projectile {
@@ -1232,6 +1321,7 @@ impl MatchWorld {
             x,
             y: GROUND_Y - h * 0.5,
             vx: 0.0,
+            vy: 0.0,
             w,
             h,
             dmg,
@@ -1327,6 +1417,17 @@ impl MatchWorld {
                 }
                 let sticks = p.is_super || p.kind == shot::ORB;
                 p.x += p.vx * if p.cool > 0 && sticks { 0.3 } else { 1.0 };
+                p.y += p.vy;
+                if p.kind == shot::INK && p.vy == 0.0 {
+                    // The bird flaps its wings
+                    p.y += (p.age as f32 * 0.24).cos() * 2.0;
+                }
+                if p.vy > 0.0 && p.y > GROUND_Y - 8.0 {
+                    p.life = 0;
+                    let x = p.x;
+                    self.spark(4, x, GROUND_Y - 4.0, 12);
+                    continue;
+                }
                 if p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0 {
                     p.life = 0;
                     continue;
@@ -1429,7 +1530,7 @@ impl MatchWorld {
         if p.kind == shot::BOOMERANG {
             self.projectiles[i].hits = 0;
         }
-        if p.kind == shot::MIRROR {
+        if matches!(p.kind, shot::MIRROR | shot::BLOT) {
             self.projectiles[i].life = 8; // It breaks on whoever walks into it
         }
         let from = if ground { None } else { Some(p.vx) };
@@ -1478,6 +1579,11 @@ impl MatchWorld {
                 f.air_used = false;
                 match f.action {
                     Action::Jump | Action::AirLight | Action::AirHeavy => f.set_action(Action::Idle, 0),
+                    Action::AirPower => {
+                        self.land_air(i);
+                        self.emit("land");
+                        return self.keep_inside(i);
+                    }
                     Action::Knockdown => {
                         f.down = true;
                         f.stun = 24;
@@ -1496,6 +1602,10 @@ impl MatchWorld {
                 }
             }
         }
+        self.keep_inside(i);
+    }
+
+    fn keep_inside(&mut self, i: usize) {
         let f = &mut self.fighters[i];
         f.x = f.x.clamp(ARENA_LEFT, ARENA_RIGHT);
     }
@@ -1561,6 +1671,10 @@ impl MatchWorld {
         if atk.hit_mask & hit.bit != 0 || !def.hittable() {
             return None;
         }
+        // A grab needs somebody on the ground who is not already blocking a blow
+        if hit.level == Level::Grab && (!def.on_ground() || def.action == Action::Block) {
+            return None;
+        }
         // Rectangle of the attack against the body of the defender
         let ahead = (def.x - atk.x) * atk.facing as f32;
         if ahead - HURT_W > hit.reach || ahead + HURT_W < -hit.back {
@@ -1585,10 +1699,11 @@ impl MatchWorld {
             return false;
         }
         // On easy, the player's guard covers every height
-        if self.difficulty == 0 && def_idx == 0 {
+        if self.difficulty == 0 && def_idx == 0 && hit.level != Level::Grab {
             return true;
         }
         match hit.level {
+            Level::Grab => false,
             Level::Mid => true,
             Level::Low => input & IN_DOWN != 0,
             Level::Over => input & IN_DOWN == 0,
@@ -1692,7 +1807,7 @@ impl MatchWorld {
         let combo = if def.reeling() && def.action != Action::Stagger { def.combo_hits + 1 } else { 1 };
         let airborne = !def.on_ground();
         let scale = (100 - (combo as i32 - 1) * 11).max(if hit.is_super { 55 } else { 35 });
-        let mut dmg = hit.dmg * scale / 100;
+        let mut dmg = def.power_guard(hit.dmg * scale / 100);
         if counter {
             dmg = dmg * 120 / 100;
         }

@@ -45,6 +45,11 @@ const BASE: Book = {
   skill_c: {},
   skill_d: {},
 
+  // Air power: how it waits up there, and how it comes down
+  sky_a: { hip: [0, -2], lean: -12, tilt: -8, footN: [-4, 9], footF: [6, 13], handN: [-9, -11], handF: [8, -12], face: 'shout', wind: [4, -10] },
+  sky_c: { hip: [2, 0], lean: 34, footN: [-10, 10], footF: [3, 12], handN: [13, 9], handF: [16, 5], face: 'shout', wind: [6, 14] },
+  sky_d: {},
+
   charge: { hip: [0, 4], lean: 0, footN: [-11, 0], footF: [10, 0], handN: [-8, 7], handF: [9, 7], face: 'shout', wind: [4, -14], tilt: -8 },
   // Awakening: gathers the light, and lets it out
   power_a: { hip: [0, 7], lean: 20, tilt: 16, footN: [-10, 0], footF: [10, 0], handN: [4, 7], handF: [9, 6], wind: [3, -10] },
@@ -73,6 +78,9 @@ const BASE: Book = {
 
 const OWN: Record<FighterId, Book> = {
   kairo: {
+    // Falling Hawk: the heel first
+    sky_a: { hip: [0, -4], lean: 24, footN: [-3, 14], footF: [5, 18], handN: [-8, -6], handF: [9, -5], wind: [6, -8] },
+    sky_c: { hip: [2, -2], lean: -30, footN: [2, 14], footF: [21, 1], handN: [-13, -4], handF: [2, -6], face: 'shout', wind: [12, 12], arcs: [{ at: [10, 14], r: 23, from: 60, to: -60, thick: 9 }] },
     // Loose, on the balls of his feet
     stand: { hip: [0, 2], lean: 6, footN: [-9, 0], footF: [9, 1], handN: [6, 4], handF: [13, -2] },
     // The heavy is a high roundhouse
@@ -92,6 +100,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, 1], lean: 10, tilt: 8, footN: [-5, 0], footF: [5, 0], handN: [6, 3], handF: [9, 2], wind: [9, -2] },
   },
   bram: {
+    // Meteor Hammer
+    sky_a: { hip: [0, -3], lean: -18, footN: [-7, 10], footF: [6, 13], handN: [-3, -15], handF: [3, -14], weapon: 110, face: 'shout', wind: [3, -10] },
+    sky_c: { hip: [0, -2], lean: 40, footN: [-10, 12], footF: [0, 15], handN: [10, 13], handF: [6, 11], weapon: -78, face: 'shout', wind: [2, 15], arcs: [{ at: [6, 20], r: 34, from: 120, to: -70, thick: 12, color: '#fb923c' }] },
     stand: { hip: [0, 1], lean: 4, footN: [-11, 0], footF: [10, 0], handN: [3, 8], handF: [10, 4], weapon: 52 },
     crouch: { ...CROUCH, handN: [2, 7], handF: [9, 3], weapon: 48 },
     light_c: { hip: [5, 2], lean: 18, footF: [14, 0], handN: [2, 8], handF: [18, -1], weapon: 140 },
@@ -118,6 +129,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, 0], lean: -8, footN: [-9, 0], footF: [9, 0], handN: [0, -14], handF: [10, 8], weapon: 78, face: 'shout' },
   },
   vesper: {
+    // Night Rain
+    sky_a: { hip: [0, -3], lean: -14, footN: [-5, 10], footF: [6, 14], handN: [-12, -8], handF: [9, -9], prop: 'spark', wind: [4, -10] },
+    sky_c: { hip: [2, -2], lean: 22, footN: [-9, 11], footF: [2, 15], handN: [14, 7], handF: [-8, -4], face: 'shout', wind: [6, 12], arcs: [{ at: [10, 22], r: 18, from: 130, to: -50, thick: 6 }] },
     // Low and sideways, a blade in each hand when it counts
     stand: { hip: [0, 3], lean: 14, footN: [-11, 0], footF: [9, 0], handN: [-4, 7], handF: [12, 2], wind: [10, -3] },
     light_c: { hip: [6, 3], lean: 22, footF: [14, 0], handN: [-7, 4], handF: [17, -1], prop: 'blade', weapon: 0 },
@@ -135,6 +149,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, 1], lean: -4, footN: [-6, 0], footF: [7, 0], handN: [-5, 6], handF: [6, -9], tilt: -6, prop: '' },
   },
   cora: {
+    // Harpoon Dive
+    sky_a: { hip: [0, -3], lean: -10, footN: [-5, 11], footF: [6, 15], handN: [-8, -9], handF: [2, -9], weapon: -40, wind: [4, -10] },
+    sky_c: { hip: [2, -4], lean: 44, footN: [-14, 16], footF: [-8, 22], handN: [8, 9], handF: [12, 14], weapon: -58, face: 'shout', wind: [6, 15], arcs: [{ at: [16, 12], r: 20, from: 60, to: -60, thick: 6 }] },
     // Lance held in both hands, tip at the rival
     stand: { hip: [0, 2], lean: 8, footN: [-10, 0], footF: [9, 0], handN: [-3, 6], handF: [9, 3], weapon: 14 },
     crouch: { ...CROUCH, handN: [-4, 5], handF: [8, 2], weapon: 12 },
@@ -166,6 +183,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, 0], lean: -4, footN: [-6, 0], footF: [6, 0], handN: [2, -13], handF: [8, 8], weapon: 100, face: 'shout' },
   },
   solis: {
+    // Falling Ember
+    sky_a: { hip: [0, -4], lean: -10, footN: [-4, 9], footF: [5, 12], handN: [-7, 2], handF: [8, -14], weapon: 100, prop: 'sun', wind: [4, -12] },
+    sky_c: { hip: [2, -2], lean: 18, footN: [-8, 10], footF: [4, 13], handN: [-8, 3], handF: [15, 9], weapon: 100, face: 'shout', wind: [4, 12], arcs: [{ at: [14, 22], r: 14, from: 150, to: -60, thick: 6 }] },
     // Upright, the staff planted, one hand holding a light
     stand: { hip: [0, 0], lean: 2, footN: [-7, 0], footF: [7, 0], handN: [-6, 7], handF: [12, 2], weapon: 92, prop: 'ember' },
     light_c: { hip: [3, 1], lean: 14, footF: [12, 0], handN: [-6, 6], handF: [17, -1], weapon: 100, prop: 'ember', arcs: [{ at: [16, 30], r: 9, from: 180, to: -20, thick: 4 }] },
@@ -184,6 +204,10 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -4], lean: -3, footN: [-4, 5], footF: [5, 6], handN: [-9, 4], handF: [8, -10], weapon: 90, prop: 'sun', wind: [6, -8] },
   },
   umbra: {
+    // Broken Pendulum: he is the pendulum
+    sky_a: { hip: [0, -4], lean: 26, footN: [-8, 12], footF: [3, 16], handN: [-12, 1], handF: [7, 6], wind: [10, -8] },
+    sky_c: { hip: [1, -3], lean: 24, footN: [-10, 12], footF: [2, 16], handN: [17, 3], handF: [-14, -2], face: 'shout', wind: [14, 4], arcs: [{ at: [0, 28], r: 42, from: 150, to: -20, thick: 10 }, { at: [0, 26], r: 32, from: 330, to: 160, thick: 7, color: '#f43f5e' }] },
+    sky_d: { hip: [-1, -3], lean: -20, footN: [-4, 12], footF: [9, 15], handN: [-15, 1], handF: [15, -5], face: 'shout', wind: [-10, 8], arcs: [{ at: [0, 28], r: 42, from: 330, to: 160, thick: 10 }, { at: [0, 26], r: 32, from: 150, to: -20, thick: 7, color: '#f43f5e' }] },
     // Tall and still, claws half open
     stand: { hip: [0, -1], lean: -2, footN: [-8, 0], footF: [8, 0], handN: [-8, 9], handF: [11, 5], wind: [9, -9] },
     light_c: { hip: [4, 0], lean: 14, footF: [12, 0], handN: [-8, 6], handF: [18, -1], arcs: [{ at: [12, 32], r: 14, from: 100, to: -40, thick: 4 }] },
@@ -200,6 +224,10 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -2], lean: -8, footN: [-8, 0], footF: [8, 0], handN: [-14, 2], handF: [14, 2], tilt: -8, face: 'shout', wind: [10, -8] },
   },
   rumbo: {
+    // Compass Wheel: every way at once
+    sky_a: { hip: [0, -4], lean: 30, footN: [-3, 14], footF: [5, 17], handN: [4, 8], handF: [8, 6], wind: [8, -8] },
+    sky_c: { hip: [0, -4], spin: 70, lean: 24, footN: [-8, 10], footF: [6, 14], handN: [12, 4], handF: [-6, 6], prop: 'boomerang', face: 'shout', wind: [12, 6], arcs: [{ at: [0, 26], r: 38, from: 170, to: 10, thick: 9, color: '#38bdf8' }, { at: [0, 26], r: 38, from: 350, to: 190, thick: 9, color: '#f472b6' }] },
+    sky_d: { hip: [0, -4], spin: -110, lean: 24, footN: [-8, 10], footF: [6, 14], handN: [12, 4], handF: [-6, 6], prop: 'boomerang', face: 'shout', wind: [-10, 8], arcs: [{ at: [0, 26], r: 38, from: 80, to: -80, thick: 9 }, { at: [0, 26], r: 38, from: 260, to: 100, thick: 9, color: '#a3e635' }] },
     // Ready to jump, as always
     stand: { hip: [0, 2], lean: 6, footN: [-8, 0], footF: [8, 0], handN: [4, 6], handF: [12, 1], wind: [11, -2] },
     heavy_a: { hip: [-3, 3], lean: -8, footN: [-10, 0], footF: [7, 0], handN: [-12, 1], handF: [10, 0], prop: 'drill', weapon: 0 },
@@ -216,6 +244,10 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -2], lean: -4, footN: [-5, 2], footF: [6, 4], handN: [-2, -15], handF: [9, -13], face: 'shout', wind: [10, -8] },
   },
   niva: {
+    // Winter Spiral
+    sky_a: { hip: [0, -4], lean: 4, footN: [-2, 8], footF: [3, 10], handN: [3, 4], handF: [6, 3], wind: [4, -12] },
+    sky_c: { hip: [0, -5], lean: -8, footN: [-2, 7], footF: [20, 17], handN: [-13, -7], handF: [6, -14], face: 'shout', wind: [14, 6], arcs: [{ at: [0, 26], r: 40, from: 200, to: 360, thick: 9, flat: 0.45 }, { at: [0, 36], r: 30, from: 10, to: 170, thick: 6, flat: 0.4, color: '#ffffff' }] },
+    sky_d: { hip: [0, -5], lean: 8, footN: [-18, 16], footF: [3, 7], handN: [-4, -14], handF: [14, -6], face: 'shout', wind: [-13, 6], arcs: [{ at: [0, 22], r: 40, from: 20, to: 180, thick: 9, flat: 0.45 }, { at: [0, 32], r: 30, from: 190, to: 350, thick: 6, flat: 0.4, color: '#ffffff' }] },
     // On one blade, arms open
     stand: { hip: [0, 1], lean: 4, footN: [-8, 0], footF: [8, 2], handN: [-9, 4], handF: [13, 0], wind: [10, -3] },
     light_c: { hip: [4, 1], lean: -4, footN: [-3, 0], footF: [19, 9], handN: [-10, 2], handF: [8, -4], wind: [12, -2] },
@@ -237,6 +269,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -1], lean: 2, tilt: -10, footN: [-2, 0], footF: [3, 11], handN: [-7, -13], handF: [7, -13], prop: 'ice', wind: [9, -8] },
   },
   tambo: {
+    // Sky Drum: he falls with his drum first
+    sky_a: { hip: [0, -4], lean: -10, footN: [-7, 11], footF: [7, 14], handN: [-9, -14], handF: [11, -14], weapon: 90, prop: 'storm', face: 'shout', wind: [2, -12] },
+    sky_c: { hip: [0, -4], lean: 34, footN: [-12, 13], footF: [2, 17], handN: [8, 12], handF: [14, 11], weapon: -76, prop: 'storm', face: 'shout', wind: [2, 15], arcs: [{ at: [6, 14], r: 28, from: 20, to: -160, thick: 9 }] },
     // Feet planted, sticks up, always keeping time
     stand: { hip: [0, 3], lean: 4, footN: [-11, 0], footF: [10, 0], handN: [2, 2], handF: [13, 0], weapon: 58 },
     crouch: { ...CROUCH, handN: [2, 3], handF: [11, 1], weapon: 50 },
@@ -258,6 +293,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -1], lean: -6, footN: [-9, 0], footF: [9, 3], handN: [-8, -14], handF: [11, -14], weapon: 60, face: 'shout', wind: [8, -6] },
   },
   oriel: {
+    // Falling Glass
+    sky_a: { hip: [0, -5], lean: -12, footN: [-4, 9], footF: [5, 13], handN: [-12, -9], handF: [10, -11], prop: 'shard', weapon: 90, wind: [4, -13] },
+    sky_c: { hip: [2, -3], lean: 18, footN: [-8, 10], footF: [3, 14], handN: [14, 7], handF: [-10, -3], prop: 'shard', weapon: -50, face: 'shout', wind: [5, 13], arcs: [{ at: [10, 24], r: 20, from: 130, to: -50, thick: 6 }] },
     // Very straight; she lets you see yourself
     stand: { hip: [0, -1], lean: -3, footN: [-5, 0], footF: [7, 0], handN: [-7, 8], handF: [11, -4], wind: [8, -9] },
     light_c: { hip: [3, 0], lean: 10, footF: [12, 0], handN: [-9, 6], handF: [18, -4], prop: 'shard', weapon: 4 },
@@ -275,6 +313,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -2], lean: -5, tilt: -8, footN: [-5, 0], footF: [6, 0], handN: [-8, 7], handF: [6, -11], wind: [9, -7], prop: 'shard', weapon: 90 },
   },
   nadir: {
+    // Fallen Moon: fists together, and the whole weight of the night
+    sky_a: { hip: [0, -4], lean: -18, footN: [-8, 11], footF: [6, 14], handN: [-2, -20], handF: [6, -20], prop: 'sun', face: 'shout', wind: [2, -12] },
+    sky_c: { hip: [0, -2], lean: 42, footN: [-13, 14], footF: [-1, 18], handN: [10, 18], handF: [14, 16], prop: 'sun', face: 'shout', wind: [2, 16], arcs: [{ at: [6, 18], r: 34, from: 110, to: -80, thick: 13 }] },
     // Huge, bent forward, arms hanging
     stand: { hip: [0, 1], lean: 12, footN: [-11, 0], footF: [10, 0], handN: [-3, 13], handF: [15, 9], wind: [10, -6] },
     light_c: { hip: [5, 2], lean: 20, footF: [14, 0], handN: [-6, 9], handF: [20, 0], arcs: [{ at: [14, 32], r: 16, from: 100, to: -50, thick: 5 }] },
@@ -294,6 +335,9 @@ const OWN: Record<FighterId, Book> = {
     win_b: { hip: [0, -1], lean: -10, tilt: -12, footN: [-11, 0], footF: [11, 0], handN: [-16, -4], handF: [18, -5], face: 'shout', wind: [8, -12] },
   },
   zarek: {
+    // King's Pounce: both paws ahead
+    sky_a: { hip: [0, -3], lean: 40, tilt: -26, footN: [-6, 16], footF: [2, 18], handN: [-4, 6], handF: [8, 4], prop: 'claw', wind: [6, -10] },
+    sky_c: { hip: [2, -5], lean: 66, tilt: -40, footN: [-19, 20], footF: [-12, 26], handN: [13, 13], handF: [17, 8], prop: 'claw', face: 'shout', wind: [10, 14], arcs: [{ at: [14, 14], r: 22, from: 70, to: -60, thick: 7 }] },
     // Low and wide, with the claws open
     stand: { hip: [0, 1], lean: 6, footN: [-11, 0], footF: [10, 0], handN: [-3, 11], handF: [15, 5], wind: [9, -7] },
     light_c: { hip: [5, 3], lean: 20, footF: [14, 0], handN: [-4, 6], handF: [18, 0], prop: 'claw', arcs: [{ at: [13, 30], r: 16, from: 100, to: -50, thick: 5 }] },
@@ -317,6 +361,96 @@ const OWN: Record<FighterId, Book> = {
     // And a roar
     win_b: { hip: [0, 1], lean: -14, tilt: -22, footN: [-11, 0], footF: [11, 0], handN: [-15, 1], handF: [15, -1], prop: 'claw', face: 'shout', wind: [8, -13] },
   },
+  mirela: {
+    // Ink Drops: shakes the brush over their heads
+    sky_a: { hip: [0, -4], lean: -10, footN: [-5, 9], footF: [5, 13], handN: [-4, -13], handF: [8, -8], weapon: 120, prop: 'ink', wind: [4, -12] },
+    sky_c: { hip: [2, -3], lean: 24, footN: [-9, 10], footF: [3, 14], handN: [11, 8], handF: [-7, -2], weapon: -40, prop: 'ink', face: 'shout', wind: [5, 13], arcs: [{ at: [8, 24], r: 32, from: 110, to: -56, thick: 7, color: '#3a3360' }] },
+    // Sideways, with the brush behind her like a tail
+    stand: { hip: [0, 1], lean: 5, footN: [-8, 0], footF: [8, 0], handN: [-6, 6], handF: [12, -1], weapon: 148, wind: [10, -5] },
+    crouch: { ...CROUCH, handN: [-5, 5], handF: [11, 0], weapon: 150 },
+    light_c: { hip: [4, 1], lean: 14, footF: [13, 0], handN: [-9, 5], handF: [17, -2], weapon: 160 },
+    light2_c: { hip: [5, 2], lean: 18, footF: [13, 0], handN: [12, 1], handF: [2, 4], weapon: 12, face: 'shout', arcs: [{ at: [12, 29], r: 22, from: 90, to: -20, thick: 5 }] },
+    low_a: { ...CROUCH, handN: [-7, 6], handF: [6, 4], weapon: 170 },
+    low_c: { ...CROUCH, hip: [2, 11], lean: 24, handN: [9, 8], handF: [6, 4], weapon: -8 },
+    // One stroke, from top to bottom
+    heavy_a: { hip: [-3, 1], lean: -12, footN: [-10, 0], footF: [7, 0], handN: [-9, -10], handF: [-2, -9], weapon: 140, prop: 'ink' },
+    heavy_c: { hip: [6, 4], lean: 28, footF: [15, 0], footN: [-11, 0], handN: [13, 4], handF: [8, 4], weapon: -6, prop: 'ink', face: 'shout', wind: [14, -2], arcs: [{ at: [6, 28], r: 38, from: 136, to: -22, thick: 10, color: '#3a3360' }, { at: [6, 28], r: 30, from: 120, to: -20, thick: 4 }] },
+    sweep_a: { ...CROUCH, lean: 26, handN: [-11, 4], handF: [-4, 6], weapon: 182 },
+    sweep_c: { ...CROUCH, hip: [2, 11], lean: 24, handN: [11, 9], handF: [8, 8], weapon: -10, prop: 'ink', face: 'shout', arcs: [{ at: [3, 5], r: 40, from: 200, to: 350, thick: 8, flat: 0.22, color: '#3a3360' }] },
+    air_light_c: { hip: [1, -1], lean: 20, footN: [-8, 8], footF: [6, 11], handN: [9, 6], handF: [12, 0], weapon: -30 },
+    air_heavy_a: { hip: [0, -1], lean: -10, footN: [-7, 7], footF: [6, 11], handN: [-8, -10], handF: [0, -9], weapon: 130 },
+    air_heavy_c: { hip: [2, -1], lean: 30, footN: [-9, 9], footF: [3, 12], handN: [11, 8], handF: [9, 3], weapon: -46, prop: 'ink', face: 'shout', wind: [8, 10], arcs: [{ at: [4, 24], r: 36, from: 100, to: -58, thick: 9, color: '#3a3360' }] },
+    // Ink Swallow: she draws it, and it flies away
+    special_a: { hip: [-2, 2], lean: -8, footN: [-9, 0], footF: [7, 0], handN: [-4, -3], handF: [6, -4], weapon: 118, prop: 'ink' },
+    special_c: { hip: [4, 2], lean: 18, footF: [14, 0], footN: [-10, 0], handN: [13, 0], handF: [-3, 5], weapon: 16, prop: 'ink', face: 'shout', wind: [14, 0], arcs: [{ at: [14, 31], r: 20, from: 200, to: -30, thick: 7, color: '#3a3360' }] },
+    // Wet Ink: the brush all the way down
+    skill_a: { hip: [0, 0], lean: -6, footN: [-8, 0], footF: [7, 0], handN: [2, -14], handF: [6, -11], weapon: 96, prop: 'ink', wind: [4, -12] },
+    skill_c: { hip: [4, 8], lean: 36, footN: [-12, 0], footF: [14, 0], handN: [12, 9], handF: [8, 6], weapon: -28, prop: 'ink', face: 'shout', wind: [8, -10], arcs: [{ at: [8, 18], r: 34, from: 100, to: -40, thick: 9, color: '#3a3360' }] },
+    super_b: { hip: [7, 4], lean: 32, footF: [16, 0], footN: [-13, 1], handN: [14, 5], handF: [-8, 1], weapon: -12, prop: 'ink', face: 'shout', wind: [16, 0], arcs: [{ at: [6, 27], r: 41, from: 150, to: -40, thick: 10, color: '#3a3360' }, { at: [6, 26], r: 31, from: 130, to: -40, thick: 5, color: '#e8432e' }] },
+    super_c: { hip: [6, 1], lean: 8, footF: [14, 0], footN: [-11, 0], handN: [8, -9], handF: [12, 5], weapon: 62, prop: 'ink', face: 'shout', wind: [13, 8], arcs: [{ at: [5, 22], r: 42, from: -66, to: 90, thick: 10, color: '#3a3360' }, { at: [5, 22], r: 32, from: -60, to: 80, thick: 5 }] },
+    super_d: { hip: [8, 6], lean: 40, footF: [18, 0], footN: [-13, 0], handN: [14, 9], handF: [10, 6], weapon: -30, prop: 'ink', face: 'shout', wind: [16, -6], arcs: [{ at: [5, 27], r: 45, from: 190, to: -50, thick: 15, color: '#3a3360' }, { at: [5, 27], r: 34, from: 170, to: -46, thick: 5, color: '#e8432e' }] },
+    win_a: { hip: [0, 0], lean: 2, footN: [-6, 0], footF: [6, 0], handN: [6, 3], handF: [10, 0], weapon: 80 },
+    // Signs her work
+    win_b: { hip: [0, 0], lean: 6, tilt: -6, footN: [-6, 0], footF: [7, 0], handN: [9, -6], handF: [-4, 8], weapon: 24, prop: 'ink', wind: [9, -7], arcs: [{ at: [16, 40], r: 12, from: 220, to: -40, thick: 4, color: '#e8432e' }] },
+  },
+  boldo: {
+    // Landslide: he lets himself fall, and that is enough
+    sky_a: { hip: [0, -3], lean: -6, footN: [-9, 9], footF: [8, 11], handN: [-16, -10], handF: [18, -12], prop: 'root', face: 'shout', wind: [2, -12] },
+    sky_c: { hip: [0, 0], lean: 52, footN: [-16, 10], footF: [-6, 14], handN: [8, 18], handF: [19, 14], face: 'shout', wind: [2, 16], arcs: [{ at: [6, 12], r: 34, from: 20, to: -170, thick: 12, flat: 0.6 }] },
+    // He has all the time in the world
+    stand: { hip: [0, 1], lean: 12, footN: [-12, 0], footF: [11, 0], handN: [-4, 15], handF: [15, 13], wind: [6, -6] },
+    crouch: { ...CROUCH, hip: [-1, 7], lean: 24, handN: [5, 12], handF: [15, 9] },
+    block: { hip: [-2, 2], lean: 4, footN: [-12, 0], footF: [8, 0], handN: [11, -2], handF: [12, -7], tilt: -4 },
+    block_low: { ...CROUCH, hip: [-1, 7], lean: 14, handN: [12, 0], handF: [13, -6] },
+    light_c: { hip: [5, 2], lean: 24, footF: [15, 0], handN: [-6, 12], handF: [22, 1] },
+    light2_c: { hip: [6, 2], lean: 28, footF: [15, 0], handN: [22, 3], handF: [2, 11], face: 'shout' },
+    low_a: { ...CROUCH, hip: [-1, 7], lean: 26 },
+    low_c: { ...CROUCH, hip: [2, 8], lean: 34, footF: [15, 0], handN: [2, 10], handF: [21, 14] },
+    // Both arms, like a tree that falls
+    heavy_a: { hip: [-4, 2], lean: -16, footN: [-13, 0], footF: [10, 0], handN: [-9, -17], handF: [5, -19], face: 'shout' },
+    heavy_c: { hip: [7, 5], lean: 38, footF: [17, 0], footN: [-14, 0], handN: [18, 10], handF: [20, 4], face: 'shout', wind: [12, -4], arcs: [{ at: [7, 28], r: 38, from: 130, to: -46, thick: 13 }] },
+    sweep_a: { ...CROUCH, hip: [-3, 7], lean: 30, handN: [-13, 9], handF: [2, 12] },
+    sweep_c: { ...CROUCH, hip: [2, 8], lean: 40, handN: [20, 15], handF: [8, 12], face: 'shout', arcs: [{ at: [2, 7], r: 36, from: 200, to: 350, thick: 10, flat: 0.26 }] },
+    air_light_c: { hip: [2, -1], lean: 22, footN: [-7, 8], footF: [8, 9], handN: [-4, 10], handF: [20, 6] },
+    air_heavy_a: { hip: [0, -1], lean: -14, footN: [-8, 7], footF: [6, 9], handN: [-6, -17], handF: [6, -18], face: 'shout' },
+    air_heavy_c: { hip: [2, 0], lean: 40, footN: [-10, 9], footF: [4, 10], handN: [16, 13], handF: [19, 7], face: 'shout', arcs: [{ at: [5, 24], r: 35, from: 110, to: -60, thick: 13 }] },
+    // Old Embrace: arms wide open, and closed
+    special_a: { hip: [-2, 1], lean: 0, footN: [-12, 0], footF: [9, 0], handN: [-14, -8], handF: [19, -9], prop: 'root', face: 'shout', wind: [3, -10] },
+    special_c: { hip: [9, 4], lean: 34, footF: [19, 0], footN: [-14, 0], handN: [20, 0], handF: [22, 5], prop: 'root', face: 'shout', wind: [14, 0], arcs: [{ at: [17, 28], r: 19, from: 120, to: -10, thick: 6 }, { at: [17, 28], r: 19, from: -120, to: 10, thick: 6 }] },
+    special_d: { hip: [2, 1], lean: -14, footF: [12, 0], footN: [-12, 0], handN: [12, -17], handF: [16, -17], prop: 'root', face: 'shout', wind: [4, 8] },
+    // Thorn Wall: the fists into the ground
+    skill_a: { hip: [-1, 0], lean: -10, footN: [-12, 0], footF: [11, 0], handN: [-6, -18], handF: [10, -19], face: 'shout', wind: [3, -14] },
+    skill_c: { hip: [2, 8], lean: 46, footN: [-14, 0], footF: [14, 0], handN: [10, 18], handF: [18, 16], face: 'shout', prop: 'root', wind: [3, -14] },
+    super_b: { hip: [0, 0], lean: -14, footN: [-13, 0], footF: [13, 0], handN: [-12, -17], handF: [16, -18], prop: 'root', face: 'shout', wind: [3, -16] },
+    super_c: { hip: [2, 9], lean: 48, footN: [-15, 0], footF: [14, 0], handN: [9, 19], handF: [17, 17], prop: 'root', face: 'shout', wind: [3, -16], arcs: [{ at: [2, 4], r: 44, from: 90, to: -90, thick: 9, flat: 0.28 }, { at: [2, 4], r: 44, from: 90, to: 270, thick: 9, flat: 0.28 }] },
+    super_d: { hip: [1, 3], lean: 10, footN: [-14, 0], footF: [14, 0], handN: [-15, 3], handF: [21, 1], prop: 'root', face: 'shout', wind: [3, -16] },
+    win_a: { hip: [0, 0], lean: 8, footN: [-12, 0], footF: [12, 0], handN: [-6, 14], handF: [15, 12] },
+    // A bird always comes
+    win_b: { hip: [0, 0], lean: 0, tilt: -12, footN: [-12, 0], footF: [12, 0], handN: [-6, 14], handF: [19, -9], wind: [7, -6] },
+  },
+  alba: {
+    // First Ray
+    sky_a: { hip: [0, -6], lean: -10, footN: [-3, 8], footF: [4, 12], handN: [-12, -10], handF: [11, -13], prop: 'ray', weapon: -40, wind: [3, -14] },
+    sky_c: { hip: [2, -5], lean: 16, footN: [-6, 9], footF: [3, 14], handN: [14, 8], handF: [-12, -6], face: 'shout', wind: [4, 14], arcs: [{ at: [10, 26], r: 20, from: 130, to: -50, thick: 6 }] },
+    // She does not quite touch the ground
+    stand: { hip: [0, -2], lean: -2, footN: [-4, 2], footF: [5, 3], handN: [-9, 7], handF: [12, 3], wind: [8, -8] },
+    light_c: { hip: [3, -1], lean: 12, footF: [11, 1], footN: [-7, 1], handN: [-10, 4], handF: [18, -3], arcs: [{ at: [17, 34], r: 9, from: 180, to: -30, thick: 4 }] },
+    light2_c: { hip: [4, -1], lean: 14, footF: [12, 1], footN: [-7, 1], handN: [17, 0], handF: [-5, 4], face: 'shout', arcs: [{ at: [11, 33], r: 21, from: 100, to: -30, thick: 5 }] },
+    heavy_a: { hip: [-3, -1], lean: -14, footN: [-8, 1], footF: [6, 1], handN: [-11, -9], handF: [8, 0], prop: 'ray', weapon: 134 },
+    heavy_c: { hip: [6, 2], lean: 26, footF: [16, 0], footN: [-11, 1], handN: [15, 4], handF: [-7, 2], prop: 'ray', weapon: -10, face: 'shout', wind: [14, 0], arcs: [{ at: [7, 30], r: 38, from: 136, to: -26, thick: 9 }, { at: [7, 30], r: 28, from: 120, to: -26, thick: 5, color: '#ff94ab' }] },
+    sweep_c: { ...CROUCH, hip: [2, 11], lean: 22, handN: [13, 9], handF: [-4, 6], prop: 'ray', weapon: -10, face: 'shout', arcs: [{ at: [3, 5], r: 39, from: 200, to: 350, thick: 8, flat: 0.22 }] },
+    air_heavy_c: { hip: [2, -1], lean: 28, footN: [-9, 9], footF: [3, 12], handN: [13, 8], handF: [-6, -3], prop: 'ray', weapon: -48, face: 'shout', wind: [8, 10], arcs: [{ at: [5, 23], r: 34, from: 96, to: -60, thick: 9 }] },
+    special_a: { hip: [-2, -2], lean: -10, footN: [-6, 2], footF: [5, 3], handN: [-10, -6], handF: [8, -3], prop: 'ray', weapon: 10 },
+    special_c: { hip: [4, -1], lean: 18, footF: [13, 1], footN: [-9, 1], handN: [18, -2], handF: [-8, 1], face: 'shout', wind: [15, 0], arcs: [{ at: [15, 33], r: 18, from: 150, to: -10, thick: 7 }] },
+    // Three Sunrises: her open hand asks the floor for light
+    skill_a: { hip: [0, -2], lean: -6, footN: [-5, 2], footF: [5, 3], handN: [-11, -6], handF: [12, -11], prop: 'sun', wind: [4, -12] },
+    skill_c: { hip: [2, 0], lean: 8, footN: [-8, 1], footF: [9, 1], handN: [-12, 2], handF: [18, 6], face: 'shout', wind: [6, -14], arcs: [{ at: [14, 14], r: 20, from: -20, to: 120, thick: 6 }] },
+    super_b: { hip: [0, -8], lean: -10, footN: [-4, 8], footF: [5, 11], handN: [-15, -8], handF: [15, -10], prop: 'sun', face: 'shout', wind: [4, -16] },
+    super_c: { hip: [4, -3], lean: 16, footF: [13, 4], footN: [-9, 3], handN: [15, 0], handF: [18, -6], face: 'shout', wind: [16, 0], arcs: [{ at: [14, 33], r: 25, from: 190, to: -60, thick: 12 }, { at: [14, 33], r: 16, from: 170, to: -60, thick: 5, color: '#ff94ab' }] },
+    super_d: { hip: [3, -3], lean: 12, footF: [12, 3], footN: [-8, 3], handN: [14, 1], handF: [17, -5], face: 'shout', wind: [12, -4] },
+    win_a: { hip: [0, -3], lean: 0, footN: [-4, 3], footF: [4, 4], handN: [-9, 5], handF: [9, 5], wind: [7, -10] },
+    win_b: { hip: [0, -5], lean: -8, tilt: -12, footN: [-3, 5], footF: [4, 7], handN: [-14, -3], handF: [13, -13], prop: 'sun', wind: [7, -12] },
+  },
 };
 
 /** Which frames each animation has, and how the in-betweens are made. */
@@ -335,6 +469,7 @@ const BETWEEN: Array<[FrameName, string, string, number]> = [
   ['special_e', 'special_d', 'stand', 0.5],
   ['skill_e', 'skill_d', 'stand', 0.5],
   ['super_e', 'super_d', 'stand', 0.5],
+  ['sky_e', 'crouch', 'stand', 0.35],
   ['power_c', 'power_b', 'stand', 0.5],
   ['throw_d', 'throw_c', 'stand', 0.55],
   ['getup_b', 'getup_a', 'stand', 0.55],
@@ -367,6 +502,7 @@ function key(id: FighterId, name: string): FullPose {
     else if (name === 'skill_c') pose = BASE.cast_c;
     else if (name === 'skill_d') return key(id, 'skill_c');
     else if (name === 'super_a') pose = BASE.charge;
+    else if (name === 'sky_d') return key(id, 'sky_c');
     else pose = BASE[name];
   }
   const isMove = !/^(crouch|block|jump|dash|backdash|parry)/.test(name);

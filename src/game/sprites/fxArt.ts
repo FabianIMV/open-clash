@@ -46,6 +46,13 @@ export const FX_FRAMES: Record<string, number> = {
   mirror: 3,
   meteor: 3,
   prism: 3,
+  shock: 3,
+  ink: 4,
+  blot: 3,
+  thorn: 3,
+  ray: 3,
+  dawn: 3,
+  aurora: 4,
   hit: 5,
   heavy: 5,
   counter: 5,
@@ -74,7 +81,7 @@ function star(size: number, n: number, points: number, colors: RGBA[], turn: num
 export function buildFxAtlas(): AtlasData {
   const ab = new AtlasBuilder();
   // Whatever stands on the ground is anchored by its base
-  const standing = ['tide', 'pillar', 'lava', 'dust', 'aura', 'ice', 'thunder', 'mirror', 'meteor'];
+  const standing = ['tide', 'pillar', 'lava', 'dust', 'aura', 'ice', 'thunder', 'mirror', 'meteor', 'shock', 'blot', 'thorn', 'dawn'];
   const each = (name: string, brush: (n: number) => PixelCanvas) => {
     for (let n = 0; n < FX_FRAMES[name]; n++) {
       const pc = brush(n);
@@ -287,6 +294,126 @@ export function buildFxAtlas(): AtlasData {
       const colors = ['#ff7fb8', '#ffd86b', '#8ff0a0', '#6fe0f0', '#8fa0ff', '#d88fff'];
       if (d < edge) return d > edge - 2 || Math.abs(k - 0.5) > 0.47 ? W : d < 7 ? W : hex(colors[side]);
       return Math.abs(k - 0.5) < 0.12 && d < 26 ? hex(colors[side]) : null;
+    })
+  );
+
+  // The ground that jumps when somebody heavy lands
+  each('shock', (n) =>
+    paint(34, 24, (x, y) => {
+      const v = (12 - y) / 24; // 0 floor, 1 top
+      const front = 13 - v * 10 + Math.sin(v * 9 + n * 2) * 1.6;
+      const back = -15 + v * 9;
+      const top = 0.95 - Math.max(0, -x) * 0.035;
+      if (v > top || x > front || x < back) {
+        return hash2(Math.floor(x / 2) + 20, Math.floor((y + n * 5) / 2) + 20, 6) > 0.93 && x > back - 2 && v < 0.98 ? hex('#d9c6a4') : null;
+      }
+      if (x > front - 2.2) return W;
+      if (x > front - 5) return hex('#ffe9b8');
+      return (Math.floor(x + y * 0.7 + n * 3) + 60) % 7 < 2 ? hex('#8a6f52') : v > 0.5 ? hex('#d9b880') : hex('#b08a5c');
+    })
+  );
+  // A swallow made with one stroke of the brush
+  const wet = [hex('#fdf6e6'), hex('#6d63a8'), hex('#38305f'), hex('#17122e')];
+  each('ink', (n) => {
+    const beat = [7, 1, -6, 1][n];
+    return paint(40, 32, (x, y) => {
+      const body = Math.hypot((x - 4) / 9.5, y / 2.9);
+      if (Math.hypot(x - 13, y + 0.6) < 3.4) return x > 13.4 && y > -1.6 && y < 0 ? wet[0] : wet[3];
+      if (x > 15.5 && x < 19 && Math.abs(y) < (19 - x) * 0.4) return hex('#e8432e');
+      if (body < 1) return y > 0.8 ? wet[0] : wet[3];
+      // Two wings that beat, and a tail with two points
+      const u = (8 - x) / 16;
+      if (u > 0 && u < 1) {
+        const lift = -beat * Math.sin(u * 1.7) * 1.5;
+        const off = y - lift;
+        const wide = 3.6 * (1 - u);
+        if (Math.abs(off) < wide) return off < -wide + 1.4 ? wet[1] : wet[2];
+      }
+      const t = (-4 - x) / 14;
+      if (t > 0 && t < 1) for (const s of [-1, 1]) if (Math.abs(y - s * t * 4.4) < 1.5 * (1 - t * 0.6)) return wet[2];
+      return hash2(Math.floor(x) + 60, Math.floor(y) + 60, n) > 0.985 && x < 0 && Math.abs(y) < 9 ? wet[2] : null;
+    });
+  });
+  // Ink on the floor that has not dried
+  each('blot', (n) =>
+    paint(44, 16, (x, y) => {
+      const a = Math.atan2(y - 2, x);
+      const edge = 1 + Math.sin(a * 5 + 1) * 0.1 + Math.sin(a * 9 + n * 2.1) * 0.05;
+      const d = Math.hypot(x / 20, (y - 2) / 5.2) / edge;
+      if (d < 1) {
+        if (d > 0.9) return wet[1];
+        const shine = Math.hypot((x + 7 - n * 2) / 6, (y - 0.4) / 1.3);
+        return shine < 1 ? (shine < 0.5 ? wet[0] : wet[1]) : d > 0.66 ? wet[2] : wet[3];
+      }
+      // It bubbles
+      for (const [bx, k] of [[-9, 0], [6, 1], [13, 2]]) {
+        const h = ((n + k) % 3) * 2.4;
+        if (Math.hypot(x - bx, y + 3 + h) < 1.9 - ((n + k) % 3) * 0.4) return wet[2];
+      }
+      return null;
+    })
+  );
+  // A bramble that comes up twisted
+  each('thorn', (n) =>
+    paint(34, 58, (x, y) => {
+      const v = (29 - y) / 58;
+      if (v < 0 || v > 1) return null;
+      let hit: RGBA | null = null;
+      for (const [side, thick, top, ph] of [[1, 4.6, 0.86, 0], [-1, 4.2, 1, 2.2]]) {
+        if (v > top) continue;
+        const u = v / top;
+        const cx = side * Math.sin(u * 5.4 + ph) * 6.4 * (1 - u * 0.35) + side * (1 - u) * 2.6;
+        const r = thick * (1 - u * 0.82);
+        const off = x - cx;
+        // One thorn every so many pixels, to each side
+        const step = Math.floor((y + 29) / 7);
+        const spike = 5.4 - Math.abs(((y + 29) % 7) - 3.5) * 2.6;
+        const out = step % 2 ? 1 : -1;
+        if (Math.abs(off) < r) hit = off < -r + 1.3 ? hex('#b98a4e') : off > r - 1.2 ? hex('#33200f') : (Math.floor(y + x * 0.4 + n) + 80) % 6 < 1 ? hex('#4d3219') : hex('#7d5530');
+        else if (!hit && off * out > 0 && Math.abs(off) < r + Math.max(0, spike) && u < 0.93) hit = Math.abs(off) > r + spike - 1.6 ? W : hex('#d8c08a');
+      }
+      if (hit) return hit;
+      const leaf = hash2(Math.floor((x + 40) / 4), Math.floor((y + 60 + n) / 4), 9);
+      return leaf > 0.95 && Math.abs(x) < 13 ? (leaf > 0.975 ? hex('#b6ea62') : hex('#5f9c35')) : null;
+    })
+  );
+  // The first light of the day, as thin as it comes
+  each('ray', (n) =>
+    paint(56, 14, (x, y) => {
+      const u = (x + 28) / 56;
+      const w = u > 0.82 ? 5 * ((1 - u) / 0.18) : 0.8 + 4.2 * Math.pow(u / 0.82, 1.6);
+      const d = Math.abs(y) / w;
+      if (d < 1) return d < 0.4 ? W : d < 0.72 ? hex('#fff3b0') : u < 0.5 ? hex('#ff94ab') : hex('#ffb02e');
+      return (Math.floor(x) + n * 5 + 60) % 15 < 3 && Math.abs(Math.abs(y) - 5.4) < 0.7 && u < 0.75 ? hex('#ffd0da') : null;
+    })
+  );
+  // A sun that comes up out of the ground, with its light
+  each('dawn', (n) =>
+    paint(42, 64, (x, y) => {
+      const v = (32 - y) / 64;
+      const d = Math.hypot(x, y - 32);
+      if (d < 15) return d > 13.4 ? hex('#ff7a5c') : d > 10 ? hex('#ffb02e') : d > 5.4 ? hex('#ffe27a') : W;
+      const a = Math.atan2(y - 32, x) + n * 0.12;
+      if (d < 20.5 && Math.cos(a * 14) > 0.2) return hex('#ffb02e');
+      const w = 11 * (1 - v * 0.55) + Math.sin(y * 0.3 + n * 2.1) * 1.4;
+      const k = Math.abs(x) / w;
+      if (k > 1 || v > 0.97 - k * 0.12) return null;
+      return k < 0.3 ? W : k < 0.6 ? hex('#fff3b0') : k < 0.85 ? hex('#ffc3a0') : hex('#ff94ab');
+    })
+  );
+  // Every color of the morning, going around
+  each('aurora', (n) =>
+    paint(60, 60, (x, y) => {
+      const d = Math.hypot(x, y);
+      const a = Math.atan2(y, x);
+      if (d < 9) return d < 7 ? W : hex('#fff3b0');
+      if (d > 28) return null;
+      const colors = ['#ff94ab', '#ffc27a', '#fff3a0', '#9ff0c0', '#8fd0ff', '#c9a0ff'];
+      const band = (((a / TAU) * 6 + d * 0.11 - (n / 4) * 6) % 6 + 6) % 6;
+      const edge = 23 + Math.sin(a * 5 - n * 1.6) * 4;
+      if (d > edge) return null;
+      if (d > edge - 1.8 || d < 10.6) return W;
+      return band % 1 < 0.16 ? W : hex(colors[Math.floor(band)]);
     })
   );
 

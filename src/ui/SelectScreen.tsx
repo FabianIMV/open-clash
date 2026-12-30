@@ -3,8 +3,8 @@
 // so this only draws the panels, the tabs and the strip of tiles.
 // ============================================================================
 
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
 import { BOSS_HINTS, isUnlocked } from '../game/story';
@@ -31,6 +31,8 @@ interface Props {
 /** Height of the strip of tiles: the canvas leaves this part free. */
 export const STRIP_H = 104;
 const GAP = 5;
+/** Smaller faces are hard to tell apart, and to touch. */
+const MIN_TILE = 46;
 
 type Slot = 'p1' | 'p2' | 'stage';
 
@@ -45,11 +47,14 @@ const Stat: React.FC<{ name: string; value: number; color: string }> = ({ name, 
   </View>
 );
 
-const Info: React.FC<{ f: FighterMeta }> = ({ f }) => (
+const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
   <View style={[kit.panel, styles.info]} pointerEvents="none">
-    <Txt size={14} color={f.accent}>
-      {f.name}
-    </Txt>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <Txt size={14} color={f.accent}>
+        {f.name}
+      </Txt>
+      {wins > 0 && <Txt size={6.5} color={C.gold}>{`${tr('WINS')}: ${wins}`}</Txt>}
+    </View>
     <Txt size={7} style={{ marginBottom: 7 }}>
       {tr(f.title)}
     </Txt>
@@ -59,6 +64,7 @@ const Info: React.FC<{ f: FighterMeta }> = ({ f }) => (
     <View style={{ height: 5 }} />
     <Txt size={6.5} color="#d9bcff">{`X   ${tr(f.specialName)}`}</Txt>
     <Txt size={6.5} color="#d9bcff">{`▼X  ${tr(f.skillName)}`}</Txt>
+    <Txt size={6.5} color="#d9bcff">{`▲▼X ${tr(f.airName)}`}</Txt>
     <Txt size={6.5} color={C.gold}>{`★   ${tr(f.superName)}`}</Txt>
     <Txt size={6.5} color={C.pink}>{`Z   ${tr(f.powerName)}`}</Txt>
   </View>
@@ -70,7 +76,13 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
   const locked = (f: FighterMeta) => !isUnlocked(f, progress) && mode !== 'training';
   const [hint, setHint] = useState('');
   const side = Math.max(insets.left, insets.right, 12);
-  const tile = Math.min(58, (width - side * 2 - FIGHTERS.length * GAP) / (FIGHTERS.length + 1) - 6);
+  const tile = Math.max(MIN_TILE, Math.min(58, (width - side * 2 - FIGHTERS.length * GAP) / (FIGHTERS.length + 1) - 6));
+  // The chosen one always starts in sight
+  const list = useRef<ScrollViewInstance>(null);
+  const chosen = slot === 'stage' ? 0 : picks[slot];
+  useEffect(() => {
+    if (slot !== 'stage') list.current?.scrollTo({ x: Math.max(0, (chosen - 5) * (tile + 6 + GAP)), animated: true });
+  }, [slot, chosen, tile]);
 
   const choose = (i: number) => {
     if (slot === 'stage') return onPick({ ...picks, stage: i }, 'stage');
@@ -104,7 +116,7 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
       </View>
 
       <View style={styles.middle} pointerEvents="none">
-        <Info f={FIGHTERS[picks.p1]} />
+        <Info f={FIGHTERS[picks.p1]} wins={progress.fighterWins[FIGHTERS[picks.p1].id]} />
         {pickRival && <Info f={FIGHTERS[picks.p2]} />}
       </View>
 
@@ -152,7 +164,7 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
             ))}
           </ScrollView>
         ) : (
-          <View style={styles.tiles}>
+          <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.tiles, { paddingTop: 4 }]}>
             {FIGHTERS.map((f) => {
               const no = slot === 'p1' && locked(f);
               const mine = picks[slot] === f.index;
@@ -178,7 +190,7 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
                 ?
               </Txt>
             </Pressable>
-          </View>
+          </ScrollView>
         )}
       </View>
     </View>

@@ -10,9 +10,9 @@ import { auraOf } from '../sprites/awakening';
 import { FOOT, frameOf } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
 import { FLOOR_H, FLOOR_W, SKY_W, STAGE_H, STAGE_W } from '../sprites/stageArt';
-import { FIGHTERS, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView } from '../types';
-import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isPhaseTwo } from './awakening';
-import { drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky, drawFall } from './awakenedMoves';
+import { FIGHTERS, LAST_PHASE, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView } from '../types';
+import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isLastPhase } from './awakening';
+import { aimed, drawAirTrail, drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky, drawFall } from './awakenedMoves';
 import { drawCutInCrest, drawUltra, drawUltraShot, drawUltraShotBack } from './ultraMoves';
 import { getFx, getPaints, getPortrait, getPose, getSheet, getStage, silhouette } from './assets';
 import { clipPoly, oval, picture, poly, rect, sprite, text, textW } from './draw';
@@ -115,6 +115,44 @@ function ambience(c: SkCanvas, id: string, t: number, vw: number, cam: number, f
         rect(c, x - 0.5, y - 4 * k, 1, 8 * k + 1, i % 2 ? '#9ff0e4' : '#ffc0e4', k);
       }
       break;
+    case 'moonlit_savanna':
+      for (let i = 0; i < (front ? 7 : 13); i++) {
+        // Fireflies over the grass
+        const k = Math.sin(t * 0.045 + i * 1.9);
+        if (k > 0) rect(c, drift(i, Math.sin(i * 3) * 0.3, w) + Math.sin(t * 0.02 + i) * 14, 170 + ((i * 31) % 110) + Math.sin(t * 0.03 + i * 2) * 9, front ? 3 : 2, front ? 3 : 2, i % 3 ? '#fff2a8' : '#c8ff9a', k * 0.9);
+      }
+      break;
+    case 'paper_garden':
+      for (let i = 0; i < (front ? 6 : 11); i++) {
+        // Petals of paper, and a few that somebody wrote on
+        const y = ((i * 59 + t * (0.45 + (i % 3) * 0.14)) % 310) - 6;
+        const turn = Math.abs(Math.sin(t * 0.05 + i * 1.7));
+        const x = drift(i, -0.6 - (i % 3) * 0.2, w) + Math.sin(t * 0.025 + i) * 16;
+        rect(c, x, y, 3 + turn * 5, 4, i % 4 ? '#fff8ea' : '#ff7a5c', 0.92);
+        if (i % 4 && turn > 0.5) rect(c, x + 2, y + 1, turn * 3, 1, '#38305f', 0.9);
+      }
+      break;
+    case 'elder_forest':
+      for (let i = 0; i < (front ? 6 : 14); i++) {
+        const y = ((i * 47 + t * (0.32 + (i % 3) * 0.1)) % 300) + Math.sin(t * 0.03 + i) * 6;
+        if (i % 3) rect(c, drift(i, -0.35, w), y, 2, 2, '#ffe9a8', 0.35 + 0.35 * Math.sin(t * 0.05 + i));
+        else rect(c, drift(i, -0.7, w) + Math.sin(t * 0.04 + i) * 12, y, 5, 3, i % 2 ? '#ffb347' : '#a8d25a', 0.9);
+      }
+      break;
+    case 'crown_of_noon':
+      for (let i = 0; i < (front ? 8 : 16); i++) {
+        const life = (t * (0.5 + (i % 4) * 0.16) + i * 37) % 280;
+        const s = i % 3 ? 2 : 4;
+        rect(c, drift(i, Math.sin(i * 4) * 0.3, w), GROUND_Y - life, s, s, ['#ffffff', '#fff0b0', '#ffc3d4'][i % 3], 0.95 * (1 - life / 290));
+      }
+      if (!front) {
+        // Slow rays that go from one side to the other
+        for (let i = 0; i < 3; i++) {
+          const x = ((t * 0.35 + i * 330) % (vw + 260)) - 130;
+          poly(c, [x, -60, x + 46, -60, x - 60, GROUND_Y, x - 170, GROUND_Y], '#fffbe0', 0.13);
+        }
+      }
+      break;
     case 'edge_of_night':
       for (let i = 0; i < (front ? 8 : 15); i++) {
         // What is left of the day goes up and goes out
@@ -171,6 +209,8 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
   const melting = f.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
   const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'skill' && f.action !== 'dash' && f.action !== 'power' && m.frame % 4 < 2;
   drawMoveBack(c, m, f);
+  const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], f.power) : [metaOf(f).accent, '#ffffff'];
+  drawAirTrail(c, f, glow, light);
   if (!melting) drawAura(c, sheet, name, f, scene.looks[i], x, m.frame);
   paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
   sprite(c, sheet, name, x, f.y, PX, flip, paint);
@@ -221,8 +261,11 @@ function drawWarning(c: SkCanvas, p: ProjectileView, color: string, t: number): 
 
 function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   const t = m.frame;
-  if (drawUltraShot(c, p, m.fighters[p.owner === 1 ? 1 : 0], t)) return;
-  if (drawAwakenedShot(c, p, m.fighters[p.owner === 1 ? 1 : 0], t)) return;
+  const by = m.fighters[p.owner === 1 ? 1 : 0];
+  if (drawUltraShot(c, p, by, t)) return;
+  let own = false;
+  aimed(c, p, () => (own = drawAwakenedShot(c, p, by, t)));
+  if (own) return;
   const fx = getFx();
   const { sprite: paint } = getPaints();
   const kind = SHOTS[p.kind] ?? 'orb';
@@ -244,14 +287,28 @@ function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
     } else sprite(c, fx, name, p.x, GROUND_Y + 4, PX, false, paint, PX * open * close);
     return;
   }
-  if (kind === 'ice' || kind === 'thunder' || kind === 'mirror') {
-    const color = kind === 'ice' ? '#8fdcf5' : kind === 'thunder' ? '#fff27a' : '#d2f2f7';
+  if (kind === 'shock') {
+    sprite(c, fx, name, p.x, GROUND_Y + 4, PX, flip, paint, PX);
+    return;
+  }
+  if (kind === 'blot') {
+    // It spreads, waits, and dries at the end
+    const open = clamp(p.age / Math.max(1, p.delay), 0.15, 1) * clamp(p.life / 10, 0, 1);
+    paint.setAlphaf(p.age < p.delay ? 0.65 : 1);
+    sprite(c, fx, `blot${Math.floor(t / 9) % n}`, p.x, GROUND_Y + 9, PX * (0.6 + 0.4 * open), false, paint, PX * 0.86 * open);
+    paint.setAlphaf(1);
+    return;
+  }
+  if (kind === 'ice' || kind === 'thunder' || kind === 'mirror' || kind === 'thorn' || kind === 'dawn') {
+    const color = kind === 'ice' ? '#8fdcf5' : kind === 'thunder' ? '#fff27a' : kind === 'thorn' ? '#b6ea62' : kind === 'dawn' ? '#ffb02e' : '#d2f2f7';
     if (p.age < p.delay) drawWarning(c, p, color, t);
     if (p.age < p.delay && kind !== 'mirror') return;
     const open = clamp((p.age - (kind === 'mirror' ? 0 : p.delay)) / (kind === 'mirror' ? p.delay || 1 : 3), 0.2, 1);
     const close = clamp(p.life / 5, 0, 1);
     paint.setAlphaf(p.age < p.delay ? 0.6 : 1);
     if (kind === 'ice') sprite(c, fx, name, p.x, GROUND_Y + 4, PX * open, false, paint, PX * close);
+    else if (kind === 'thorn') sprite(c, fx, name, p.x, GROUND_Y + 5, ((p.h + 14) / 58) * open, false, paint, ((p.h + 30) / 58) * close);
+    else if (kind === 'dawn') sprite(c, fx, name, p.x, GROUND_Y + 4, PX * open, false, paint, PX * 0.86 * close);
     else sprite(c, fx, name, p.x, GROUND_Y + 4, PX, false, paint, PX * open * close);
     paint.setAlphaf(1);
     return;
@@ -281,12 +338,12 @@ function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   oval(c, p.x, GROUND_Y + 1, p.w * 0.6, 4, '#08081a', 0.3);
   // The sun of an awakened Solis is a bigger one
   const big = kind === 'orb' ? p.w / 24 : 1;
-  if (kind === 'pulse' || kind === 'orb' || kind === 'gear' || kind === 'shard' || kind === 'prism' || kind === 'wave') {
+  if (kind === 'pulse' || kind === 'orb' || kind === 'gear' || kind === 'shard' || kind === 'prism' || kind === 'wave' || kind === 'ray' || kind === 'aurora') {
     paint.setAlphaf(0.3);
-    sprite(c, fx, name, p.x - Math.sign(p.vx) * 13 * big, p.y, PX * 0.8 * big, flip, paint);
+    aimed(c, p, () => sprite(c, fx, name, p.x - Math.sign(p.vx) * 13 * big, p.y, PX * 0.8 * big, flip, paint));
     paint.setAlphaf(1);
   }
-  sprite(c, fx, name, p.x, p.y, PX * big, flip, paint);
+  aimed(c, p, () => sprite(c, fx, name, p.x, p.y, PX * big, flip, paint));
 }
 
 const SPARKS = ['hit', 'heavy', 'block', 'parry', 'dust', 'super', 'counter'];
@@ -373,17 +430,17 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
     const sy = my + 10;
     const awake = isAwake(f);
     const lasts = f.powerTimer / Math.max(1, f.powerTotal);
-    const last = isPhaseTwo(f);
+    const last = isLastPhase(f);
     const share = last ? lasts : (f.spirit || 0) / 100;
     const ready = !last && share >= 1;
     const sf = mw * clamp(share, 0, 1);
-    const [flame, light] = auraOf(f.kind, scene.looks[i], last ? 2 : f.power + 1);
+    const [flame, light] = auraOf(f.kind, scene.looks[i], last ? LAST_PHASE : f.power + 1);
     rect(c, at(x - 2, mw + 4), sy - 1, mw + 4, 7, '#0a0a18');
     rect(c, at(x, mw), sy, mw, 4, '#232a4a');
     rect(c, at(x, sf), sy, sf, 4, (ready || (last && f.powerTimer < 120)) && m.frame % 12 < 6 ? '#ffffff' : flame);
     rect(c, at(x, sf), sy, sf, 1, light, 0.8);
     if (awake && !last) {
-      // Phase 1 also shows its time, on a line of its own
+      // The others also show their time, on a line of its own
       const tf = mw * lasts;
       rect(c, at(x - 2, mw + 4), sy + 5, mw + 4, 4, '#0a0a18');
       rect(c, at(x, tf), sy + 6, tf, 2, f.powerTimer < 120 && m.frame % 12 < 6 ? '#ffffff' : auraOf(f.kind, scene.looks[i], f.power)[0]);

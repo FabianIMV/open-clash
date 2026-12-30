@@ -1,5 +1,6 @@
 // Bundles the preview with a CanvasKit stand-in for Skia, and runs it:
 //   npm run preview -- [output folder] [fighter fighter stage]...
+//   npm run preview -- moves [output folder] [fighter stage phase]...
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -7,10 +8,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'open-clash-preview-'));
+const args = process.argv.slice(2);
+const script = args[0] === 'moves' ? args.shift() : 'match';
 const outfile = join(dir, 'preview.cjs');
 try {
   await build({
-    entryPoints: ['scripts/preview/match.ts'],
+    entryPoints: [`scripts/preview/${script}.ts`],
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -18,7 +21,7 @@ try {
     outfile,
     logLevel: 'warning',
   });
-  const r = spawnSync(process.execPath, ['scripts/preview/run.cjs', outfile, ...process.argv.slice(2)], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, ['scripts/preview/run.cjs', outfile, ...args], { stdio: 'inherit' });
   process.exitCode = r.status ?? 1;
 } finally {
   rmSync(dir, { recursive: true, force: true });

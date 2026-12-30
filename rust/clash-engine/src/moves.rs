@@ -14,6 +14,8 @@ pub enum Level {
     Low,
     /// Only standing.
     Over,
+    /// Cannot be blocked: jump, parry or get away.
+    Grab,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -39,7 +41,7 @@ pub struct Hit {
     pub is_super: bool,
 }
 
-const JAB: Hit = Hit {
+pub(crate) const JAB: Hit = Hit {
     from: 4,
     to: 8,
     bit: 1,
@@ -58,7 +60,7 @@ const JAB: Hit = Hit {
     is_super: false,
 };
 
-const BLOW: Hit = Hit {
+pub(crate) const BLOW: Hit = Hit {
     from: 8,
     to: 13,
     top: 74.0,
@@ -79,6 +81,7 @@ fn rush(kind: FighterKind) -> (u16, u16, u16) {
         FighterKind::Niva => (5, 9, 6),
         FighterKind::Nadir => (4, 10, 8),
         FighterKind::Zarek => (5, 9, 6),
+        FighterKind::Mirela => (5, 9, 6),
         _ => (3, 10, 9),
     }
 }
@@ -94,6 +97,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
         Action::Sweep => 34,
         Action::AirLight => 28,
         Action::AirHeavy => 32,
+        Action::Special if kind == FighterKind::Boldo => 42,
         Action::Special => {
             if kind.spec().special_projectile {
                 32
@@ -114,11 +118,14 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             FighterKind::Oriel => 32,
             FighterKind::Nadir => 38,
             FighterKind::Zarek => 44,
+            FighterKind::Mirela => 34,
+            FighterKind::Boldo => 40,
+            FighterKind::Alba => 38,
         },
         Action::Super => {
             if kind.spec().super_projectile {
                 44
-            } else if matches!(kind, FighterKind::Bram | FighterKind::Tambo) {
+            } else if matches!(kind, FighterKind::Bram | FighterKind::Tambo | FighterKind::Boldo) {
                 52
             } else {
                 let (n, start, gap) = rush(kind);
@@ -126,6 +133,7 @@ pub fn total(kind: FighterKind, action: Action) -> u16 {
             }
         }
         Action::Ultra => crate::ultra::ultra_total(kind),
+        Action::AirPower => crate::air::TOTAL,
         Action::Throw => 30,
         _ => 0,
     }
@@ -197,6 +205,19 @@ pub fn hit_at(kind: FighterKind, action: Action, af: u16) -> Option<Hit> {
             level: Level::Over,
             ..BLOW
         },
+        // Old Embrace: a grab, so a block does not stop it
+        Action::Special if kind == FighterKind::Boldo => Hit {
+            from: 14,
+            to: 18,
+            dmg: spec.special_dmg,
+            reach: spec.special_range,
+            bottom: 0.0,
+            knock_x: 6.0,
+            knock_y: -8.6,
+            level: Level::Grab,
+            launch: true,
+            ..BLOW
+        },
         Action::Special if !spec.special_projectile => {
             if af < 15 {
                 Hit {
@@ -225,6 +246,7 @@ pub fn hit_at(kind: FighterKind, action: Action, af: u16) -> Option<Hit> {
         Action::Skill => skill_hit(kind, af)?,
         Action::Super => super_hit(kind, af)?,
         Action::Ultra => crate::ultra::ultra_hit(kind, af, BLOW)?,
+        Action::AirPower => crate::air::air_hit(kind, af)?,
         _ => return None,
     };
     if af >= hit.from && af <= hit.to {
@@ -340,13 +362,14 @@ fn skill_hit(kind: FighterKind, af: u16) -> Option<Hit> {
             ..BLOW
         },
         // The rest are projectiles
-        FighterKind::Solis | FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir => return None,
+        FighterKind::Solis | FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir
+        | FighterKind::Mirela | FighterKind::Boldo | FighterKind::Alba => return None,
     })
 }
 
 fn super_hit(kind: FighterKind, af: u16) -> Option<Hit> {
     let spec = kind.spec();
-    if spec.super_projectile || kind == FighterKind::Tambo {
+    if spec.super_projectile || matches!(kind, FighterKind::Tambo | FighterKind::Boldo) {
         return None;
     }
     if kind == FighterKind::Bram {
