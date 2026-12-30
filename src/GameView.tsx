@@ -26,6 +26,9 @@ import { landscape, type Screen as Landscape } from './game/screen';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
   FIGHTERS,
+  formOf,
+  INVERSE_FORM,
+  isFusion,
   STAGES,
   packInput,
   type GameModeId,
@@ -121,6 +124,9 @@ export const GameView: React.FC = () => {
   const [superReady, setSuperReady] = useState(false);
   const [powerReady, setPowerReady] = useState(false);
   const [ultra, setUltra] = useState(false);
+  /** The form and the phase of the player, for the names of the buttons. */
+  const [form, setForm] = useState(0);
+  const [level, setLevel] = useState(0);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -229,6 +235,8 @@ export const GameView: React.FC = () => {
       setSuperReady(false);
       setPowerReady(false);
       setUltra(false);
+      setForm(0);
+      setLevel(0);
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -433,8 +441,11 @@ export const GameView: React.FC = () => {
       setSuperReady((prev) => (prev === full ? prev : full));
       const awakens = s.view.fighters[0].spirit >= 100;
       setPowerReady((prev) => (prev === awakens ? prev : awakens));
-      const top = s.view.fighters[0].power >= ULTRA_PHASE && !s.view.fighters[0].inverse;
+      const now = formOf(s.view.fighters[0]);
+      const top = isFusion(now) || (s.view.fighters[0].power >= ULTRA_PHASE && now !== INVERSE_FORM);
       setUltra((prev) => (prev === top ? prev : top));
+      setForm(now);
+      setLevel(s.view.fighters[0].power);
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
       return s.rumble.step(s.view);
     };
@@ -618,7 +629,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} form={form} level={level} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

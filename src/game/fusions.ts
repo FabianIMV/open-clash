@@ -1,10 +1,11 @@
 // ============================================================================
-// The two fusions of each fighter: their names, and the styles of their powers,
-// as in `fusion.rs` (`npm run verify` compares them). The first one is that of
+// The two fusions of each fighter: their names and the styles of their powers,
+// and how the ordinary blows change with each form. All of it as in `fusion.rs`
+// (`npm run verify` compares them). The first one is that of
 // the inverse form in command, and then awakened; the second one, the other way.
 // ============================================================================
 
-import { INVERSE_FIRST, type FighterId } from './types';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, type FighterId, type TOUCHES } from './types';
 
 /** What the form that joins adds to a power. */
 export type EchoStyle = 'rise' | 'twin' | 'fly' | 'surge' | 'drop' | 'halo' | 'mine' | 'return';
@@ -96,3 +97,73 @@ export const FUSIONS: Record<FighterId, [inverseFirst: FusionMeta, awakeFirst: F
 };
 
 export const fusionOf = (id: FighterId, form: number): FusionMeta => FUSIONS[id][form - INVERSE_FIRST];
+
+type Touch = Exclude<(typeof TOUCHES)[number], ''>;
+
+/**
+ * How the ordinary blows are in the awakening and in the inverse form (`touches`
+ * in `fusion.rs`). A fusion throws the heavy ones as the form that commands, and
+ * the light ones as the other.
+ */
+export const TOUCHES_OF: Record<FighterId, [awake: Touch, inverse: Touch]> = {
+  kairo: ['swift', 'hook'],
+  bram: ['breaker', 'quake'],
+  vesper: ['double', 'swift'],
+  cora: ['edge', 'hook'],
+  solis: ['edge', 'breaker'],
+  umbra: ['double', 'hook'],
+  rumbo: ['rising', 'quake'],
+  niva: ['swift', 'edge'],
+  tambo: ['quake', 'breaker'],
+  oriel: ['double', 'edge'],
+  nadir: ['quake', 'rising'],
+  zarek: ['rising', 'double'],
+  mirela: ['hook', 'edge'],
+  boldo: ['quake', 'hook'],
+  alba: ['edge', 'swift'],
+  reves: ['hook', 'double'],
+  bruma: ['edge', 'rising'],
+  ascua: ['breaker', 'edge'],
+};
+
+/** What each way to hit does: to the light blows, and to the heavy ones. */
+export const TOUCH_SAYS: Record<Touch, [light: string, heavy: string]> = {
+  edge: ['Longer blows', 'Longer blows'],
+  double: ['Every blow lands twice', 'Every blow lands twice'],
+  quake: ['Also hits behind', 'Also hits behind'],
+  rising: ['Harder to escape', 'Lifts the rival'],
+  swift: ['Faster blows', 'Faster blows'],
+  hook: ['A bit longer', 'Pulls the rival in'],
+  breaker: ['Harder blows', 'Slow and hard: only blocked standing'],
+};
+
+/** What the awakening gives to the fusion that the inverse form commands (`gift_of` in `fusion.rs`). The other one keeps both perks. */
+export const GIFTS: Record<FighterId, string> = {
+  kairo: 'Jumps again in the air',
+  bram: 'Its heavy blows burn through blocks',
+  vesper: 'Its Super bar fills faster',
+  cora: 'Every blow reaches farther',
+  solis: 'Its heavy blows burn through blocks',
+  umbra: 'Every blow feeds it',
+  rumbo: 'Jumps again in the air',
+  niva: 'Every blow reaches farther',
+  tambo: 'Its Super bar fills faster',
+  oriel: 'Every blow hurts it less',
+  nadir: 'Nothing stops its heavy blows',
+  zarek: 'Runs faster than its prey',
+  mirela: 'Its wounds keep hurting',
+  boldo: 'Every blow hurts it less',
+  alba: 'Its health comes back slowly',
+  reves: 'Runs faster than its prey',
+  bruma: 'Every blow hurts it less',
+  ascua: 'Its heavy blows burn through blocks',
+};
+
+/** The ordinary blows of a form: light and heavy ones. None in the usual form. */
+export function blowsOf(id: FighterId, form: number): [light: Touch, heavy: Touch] | null {
+  if (!form) return null;
+  const [awake, inverse] = TOUCHES_OF[id];
+  if (form === INVERSE_FIRST) return [awake, inverse];
+  if (form === AWAKE_FIRST) return [inverse, awake];
+  return form === INVERSE_FORM ? [inverse, inverse] : [awake, awake];
+}

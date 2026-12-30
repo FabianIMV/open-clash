@@ -411,6 +411,7 @@ const TEMPLATES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [/^(\d+) DMG$/, (m) => `${m[1]} DAÑO`],
   [/^STAGE (\d+)\/(\d+)$/, (m) => `COMBATE ${m[1]}/${m[2]}`],
   [/^STREAK (\d+)$/, (m) => `RACHA ${m[1]}`],
+  [/^PHASE (\d+)$/, (m) => `FASE ${m[1]}`],
   [/^LV (\d+)$/, (m) => `NV ${m[1]}`],
   [/^CHAPTER (\d+)$/, (m) => `CAPÍTULO ${m[1]}`],
   [/^(\w+) UNLOCKED!$/, (m) => `¡${m[1]} YA SE PUEDE ELEGIR!`],

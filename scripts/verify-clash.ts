@@ -4,6 +4,7 @@
 //   - Core fighting mechanics (combos, blocking, perfect parry, dash, projectiles,
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Both ways of the awakening: the phases, and the inverse form of each fighter
+//   - The 36 fusions of both: how they come, their powers, their bodies and drawings
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
@@ -17,28 +18,36 @@ import { clashEngine } from '../src/engine/jsEngine';
 import {
   ALL_BGM,
   ALL_SFX,
+  AWAKE_FIRST,
   DUMMIES,
   FERALS,
   FIGHTERS,
   formOf,
+  INVERSE_FIRST,
   INVERSE_FORM,
   INVERSE_MOVES,
+  isFusion,
   LAST_PHASE,
   NOTES,
   packInput,
   POWER_BURST,
+  SHOTS,
   STAGES,
+  TOUCHES,
   ULTRA_PHASE,
   type InputState,
   type MatchView,
 } from '../src/game/types';
+import { blowsOf, FUSIONS, GIFTS, TOUCH_SAYS } from '../src/game/fusions';
+import type { FusionPiece, FxArt } from '../src/game/sprites/art';
+import type { PixelCanvas } from '../src/game/sprites/pixels';
 import { INVERSE_ART } from '../src/game/sprites/inverse';
-import { FRAME_NAMES, FighterSheetJob, frameOf, lastPhaseJob, paintPortrait, phaseJob, type Look } from '../src/game/sprites/fightersArt';
+import { FRAME_NAMES, FighterSheetJob, frameOf, lastPhaseJob, paintPortrait, paintPose, phaseJob, type Look } from '../src/game/sprites/fightersArt';
 import { AWAKENED_FX } from '../src/game/sprites/awakenedFx';
 import { auraOf } from '../src/game/sprites/awakening';
 import { buildFxAtlas, FX_FRAMES } from '../src/game/sprites/fxArt';
 import { paintStage } from '../src/game/sprites/stageArt';
-import { artOf, AwakenedFxJob, PHASE_TWO_ONLY, RecolorJob } from '../src/game/sprites/phaseTwo';
+import { artOf, AwakenedFxJob, FusionFxJob, PHASE_TWO_ONLY, RecolorJob } from '../src/game/sprites/phaseTwo';
 import type { AtlasData } from '../src/game/sprites/atlas';
 import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
@@ -81,6 +90,25 @@ const EMPTY_INPUT: InputState = {
 
 function inp(overrides: Partial<InputState> = {}): number {
   return packInput({ ...EMPTY_INPUT, ...overrides });
+}
+
+/**
+ * Whether a drawing goes on out of its canvas: one pixel out of each edge, where
+ * a flat side of more than a few would show. What stands on the floor may go under it.
+ */
+function cutBy(at: FxArt['at'], n: number, w: number, h: number, standing = false): string {
+  const out = (x: number, y: number) => at(n, x - w / 2 + 0.5, y - h / 2 + 0.5) !== null;
+  const sides = {
+    top: Array.from({ length: w }, (_, x) => out(x, -1)),
+    bottom: standing ? [] : Array.from({ length: w }, (_, x) => out(x, h)),
+    left: Array.from({ length: h }, (_, y) => out(-1, y)),
+    right: Array.from({ length: h }, (_, y) => out(w, y)),
+  };
+  return Object.entries(sides)
+    .map(([side, px]) => [side, px.filter(Boolean).length] as const)
+    .filter(([, cut]) => cut > 8)
+    .map(([side, cut]) => `${side}, ${cut} px`)
+    .join('; ');
 }
 
 function skipIntro(h: number): MatchView {
@@ -338,7 +366,8 @@ console.log('\n2. Core Fighting Mechanics');
       const hp = v.fighters[1].hp;
       v = clashEngine.step(h, inp({ light: true }), 0);
       let low = hp;
-      for (let i = 0; i < 12; i++) {
+      // Some of them hit twice once awakened: the second one counts
+      for (let i = 0; i < 22; i++) {
         v = clashEngine.step(h, 0, 0);
         low = Math.min(low, v.fighters[1].hp);
       }
@@ -456,16 +485,15 @@ console.log('\n2. Core Fighting Mechanics');
   check('Its X, down + X and Super are the ones that INVERSE_MOVES says', moves.length === 0, moves.join(', '));
   check('Each one of them hurts from close by', silent.length === 0, silent.join(', '));
 
-  // Every full bar goes up one phase, on the side of the button that is pressed
+  // With its own button it goes up the three phases, and never has an Ultra
   const paths: string[] = [];
   for (const f of FIGHTERS) {
     const h = clashEngine.create(f.index, 1, 0, 3, 1);
     let v = clashEngine.snapshot(h);
-    const sides: Array<'power' | 'invert'> = f.index % 2 ? ['power', 'invert', 'invert'] : ['invert', 'power', 'invert'];
-    sides.forEach((side, n) => {
-      for (let i = 0; i < 700 && v.fighters[0].power < n + 1; i++) v = clashEngine.step(h, i % 9 === 0 && v.fighters[0].spirit >= 100 ? inp({ [side]: true }) : 0, 0);
-      if (v.fighters[0].power !== n + 1 || v.fighters[0].inverse !== Number(side === 'invert')) paths.push(`${f.name}: ${side} gives phase ${v.fighters[0].power}, inverse ${v.fighters[0].inverse}`);
-    });
+    for (let phase = 1; phase <= LAST_PHASE; phase++) {
+      for (let i = 0; i < 700 && v.fighters[0].power < phase; i++) v = clashEngine.step(h, i % 9 === 0 && v.fighters[0].spirit >= 100 ? inp({ invert: true }) : 0, 0);
+      if (v.fighters[0].power !== phase || formOf(v.fighters[0]) !== INVERSE_FORM) paths.push(`${f.name}: phase ${v.fighters[0].power} instead of ${phase}, form ${formOf(v.fighters[0])}`);
+    }
     // Down and the star is still its only Super
     for (let i = 0; i < 40; i++) v = clashEngine.step(h, 0, 0);
     v = clashEngine.step(h, inp({ down: true, superMove: true }), 0);
@@ -474,7 +502,7 @@ console.log('\n2. Core Fighting Mechanics');
     if (v.fighters[0].power || v.fighters[0].inverse) paths.push(`${f.name} never comes back`);
     clashEngine.destroy(h);
   }
-  check('Either button goes up a phase, each one on its side, and an inverse form has no Ultra', paths.length === 0, paths.join(', '));
+  check('The same button takes an inverse form up to phase 3, with no Ultra', paths.length === 0, paths.join(', '));
 
   // A wild rival: inverse from the first frame to the last, in every round
   const tame: string[] = [];
@@ -500,6 +528,98 @@ console.log('\n2. Core Fighting Mechanics');
     clashEngine.destroy(h);
   }
   check('A wild rival stays in its inverse form for whole rounds, and the hero starts them with the bar full', tame.length === 0, tame.join(', '));
+}
+
+{
+  // The fusions: in a form, the button of the other one. The form that was first commands
+  const wrong: string[] = [];
+  const moves: string[] = [];
+  const silent: string[] = [];
+  const blows: string[] = [];
+  const ECHOES: readonly string[] = ['rise', 'fly', 'surge', 'drop', 'halo', 'mine', 'return'];
+  for (const f of FIGHTERS) {
+    /** Turns with these buttons, one after the other, as soon as the bar is full, and waits until it can move. */
+    const turn = (h: number, keys: Array<'power' | 'invert'>): MatchView => {
+      let v = clashEngine.snapshot(h);
+      keys.forEach((key, n) => {
+        for (let i = 0; i < 900 && v.fighters[0].power < n + 1; i++) v = clashEngine.step(h, i % 9 === 0 && v.fighters[0].spirit >= 100 ? inp({ [key]: true }) : 0, 0);
+      });
+      for (let i = 0; i < 60 && v.fighters[0].action !== 'idle'; i++) v = clashEngine.step(h, 0, 0);
+      return v;
+    };
+    const paths: Array<[number, Array<'power' | 'invert'>]> = [
+      [INVERSE_FIRST, ['invert', 'power']],
+      [AWAKE_FIRST, ['power', 'invert']],
+      // From phase 2, and a fusion that goes up: the button does not matter any more
+      [INVERSE_FIRST, ['invert', 'invert', 'power']],
+      [AWAKE_FIRST, ['power', 'power', 'invert']],
+      [INVERSE_FIRST, ['invert', 'power', 'power']],
+      [AWAKE_FIRST, ['power', 'invert', 'invert']],
+    ];
+    for (const [form, keys] of paths) {
+      const h = clashEngine.create(f.index, 1, 0, 3, 1);
+      let v = turn(h, keys);
+      const g = v.fighters[0];
+      if (formOf(g) !== form || g.power !== keys.length) wrong.push(`${f.name}: ${keys.join(' + ')} gives form ${formOf(g)} at phase ${g.power}`);
+      const m = FUSIONS[f.id][form - INVERSE_FIRST];
+      if (keys.length === 2) {
+        // Each power, with its echo, and both Supers
+        const presses: Array<[string, Partial<InputState>, string]> = [
+          ['X', { special: true }, m.styles[0]],
+          ['down + X', { down: true, special: true }, m.styles[1]],
+          ['the star', { superMove: true }, m.styles[2]],
+          ['down + the star', { down: true, superMove: true }, 'ultra'],
+        ];
+        for (const [name, buttons, style] of presses) {
+          for (let i = 0; i < 1500 && !(formOf(v.fighters[0]) === form && v.fighters[0].action === 'idle' && v.fighters[0].powerTimer > 220 && v.projectiles.length === 0 && v.fighters[0].meter >= 100); i++) {
+            // It calmed down: once again
+            if (!v.fighters[0].power) v = turn(h, keys);
+            else v = clashEngine.step(h, 0, 0);
+          }
+          for (let k = 0; k < 160 && Math.abs(v.fighters[1].x - v.fighters[0].x) > 90; k++) v = clashEngine.step(h, inp(v.fighters[1].x > v.fighters[0].x ? { right: true } : { left: true }), 0);
+          const hp = v.fighters[1].hp;
+          let low = hp;
+          let seen = '';
+          for (let k = 0; k < 190; k++) {
+            v = clashEngine.step(h, k < 2 ? inp(buttons) : 0, 0);
+            const g = v.fighters[0];
+            low = Math.min(low, v.fighters[1].hp);
+            if (g.action === 'ultra') seen = 'ultra';
+            else if (g.action === 'fused') seen = FERALS[g.feral];
+            const out = v.projectiles.filter((p) => p.owner === 0 && ECHOES.includes(SHOTS[p.kind]));
+            if (seen || !out.length) continue;
+            const kind: string = SHOTS[out[0].kind];
+            seen = kind === 'rise' && out.length > 1 ? 'twin' : kind;
+            if (out[0].second !== Number(name === 'down + X')) moves.push(`${f.name} ${name}: the other echo`);
+          }
+          if (seen !== style) moves.push(`${f.name} ${m.name}, ${name}: ${seen || 'nothing'} instead of ${style}`);
+          if (low >= hp) silent.push(`${f.name} ${m.name}, ${name}`);
+        }
+      }
+      clashEngine.destroy(h);
+    }
+    // The ordinary blows, in every form
+    for (const [form, keys] of [[0, []], [1, ['power']], [INVERSE_FORM, ['invert']], [INVERSE_FIRST, ['invert', 'power']], [AWAKE_FIRST, ['power', 'invert']]] as Array<[number, Array<'power' | 'invert'>]>) {
+      const h = clashEngine.create(f.index, 1, 0, 3, 1);
+      skipIntro(h);
+      if (keys.length) turn(h, keys);
+      const want = blowsOf(f.id, form) ?? ['', ''];
+      (['light', 'heavy'] as const).forEach((key, i) => {
+        let v = clashEngine.step(h, inp({ [key]: true }), 0);
+        for (let k = 0; k < 3 && v.fighters[0].action !== key; k++) v = clashEngine.step(h, 0, 0);
+        const got = TOUCHES[v.fighters[0].touch];
+        if (v.fighters[0].action !== key || got !== want[i]) blows.push(`${f.name} form ${form}, ${key}: ${got || 'plain'} instead of ${want[i] || 'plain'}`);
+        for (let k = 0; k < 80 && v.fighters[0].action !== 'idle'; k++) v = clashEngine.step(h, 0, 0);
+      });
+      clashEngine.destroy(h);
+    }
+  }
+  check(`The ${FIGHTERS.length * 2} fusions come with the button of the other form, and the first one commands`, wrong.length === 0, wrong.join(', '));
+  check('Their powers bring the echoes and the Super that FUSIONS says, and they have the Ultra', moves.length === 0, moves.join(', '));
+  check('Each one of those powers hurts', silent.length === 0, silent.join(', '));
+  check('The ordinary blows change with the form, as TOUCHES_OF says', blows.length === 0, blows.join(', '));
+  const names = FIGHTERS.flatMap((f) => FUSIONS[f.id].flatMap((m) => [m.name, m.special, m.skill, m.best]));
+  check(`The ${names.length} names of the fusions are all different`, new Set(names).size === names.length, names.filter((n, i) => names.indexOf(n) !== i).join(', '));
 }
 
 {
@@ -649,23 +769,91 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
       if (name === 'crest' && frames !== 4) badBeastFx.push(`${f.id} crest has ${frames} frames`);
       for (let n = 0; n < frames; n++) {
         if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 6) badBeastFx.push(`${f.id} ${name}${n} is empty`);
-        // One pixel out of each edge: a flat side of more than a few would show.
-        // What stands on the floor may go under it
-        const out = (x: number, y: number) => at(n, x - w / 2 + 0.5, y - h / 2 + 0.5) !== null;
-        const sides = {
-          top: Array.from({ length: w }, (_, x) => out(x, -1)),
-          bottom: standing ? [] : Array.from({ length: w }, (_, x) => out(x, h)),
-          left: Array.from({ length: h }, (_, y) => out(-1, y)),
-          right: Array.from({ length: h }, (_, y) => out(w, y)),
-        };
-        for (const [side, px] of Object.entries(sides)) {
-          const cut = px.filter(Boolean).length;
-          if (cut > 8) badBeastFx.push(`${f.id} ${name}${n} is cut (${side}, ${cut} px)`);
-        }
+        const cut = cutBy(at, n, w, h, standing);
+        if (cut) badBeastFx.push(`${f.id} ${name}${n} is cut (${cut})`);
       }
     }
   }
   check(`The five effects of each inverse form paint and fit (slowest frame ${slowestBeastFx.toFixed(0)} ms)`, badBeastFx.length === 0, badBeastFx.join(', '));
+
+  // The fusions: the body of one form with something of the other
+  const fused = new Map<string, AtlasData>();
+  const lazy: string[] = [];
+  let slowestFused = 0;
+  /** How much of two pictures is not the same: of the shape, and of the colors where both have something. */
+  const apart = (a: PixelCanvas, b: PixelCanvas): [shape: number, color: number] => {
+    let [area, edge, both, other] = [0, 0, 0, 0];
+    for (let i = 0; i < a.data.length; i += 4) {
+      const [on, was] = [a.data[i + 3] > 0, b.data[i + 3] > 0];
+      if (was) area++;
+      if (on !== was) edge++;
+      if (!on || !was) continue;
+      both++;
+      if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) other++;
+    }
+    return [edge / area, other / both];
+  };
+  const LEADS: Array<[form: number, lead: number]> = [[INVERSE_FIRST, INVERSE_FORM], [AWAKE_FIRST, 2]];
+  for (const f of FIGHTERS) {
+    const stand = (form: number, look: Look = 0) => paintPose(f.id, look, 'idle0', 1, form);
+    for (const [form, lead] of LEADS) {
+      const who = `${f.id} ${FUSIONS[f.id][form - INVERSE_FIRST].name}`;
+      const job = phaseJob(f.id, 0, sheets.get(`${f.id}0`)!, form);
+      const t0 = performance.now();
+      let sheet: AtlasData | null = null;
+      while (!sheet) sheet = job.step(1000);
+      slowestFused = Math.max(slowestFused, performance.now() - t0);
+      fused.set(`${f.id}${form}`, sheet);
+      const lost = FRAME_NAMES.filter((n) => (sheet!.frames.get(n)?.w ?? 0) < 8);
+      if (lost.length || sheet.height > 2048) lazy.push(`${who}: ${sheet.height} high, without ${lost.join(' ') || 'nothing'}`);
+      const [shape, color] = apart(stand(form), stand(lead));
+      if (shape < 0.08 || color < 0.25) lazy.push(`${who} is its lead again (shape ${Math.round(shape * 100)}%, color ${Math.round(color * 100)}%)`);
+      const looks = apart(stand(form, 1), stand(form))[1];
+      if (looks < 0.15) lazy.push(`${who}: both looks are alike (${Math.round(looks * 100)}%)`);
+    }
+    const [shape] = apart(stand(INVERSE_FIRST), stand(AWAKE_FIRST));
+    if (shape < 0.2) lazy.push(`${f.id}: its two fusions are alike (${Math.round(shape * 100)}%)`);
+  }
+  check(`${FIGHTERS.length * 2} fusions × ${FRAME_NAMES.length} frames paint, none like the form it comes from (slowest ${slowestFused.toFixed(0)} ms)`, lazy.length === 0, lazy.join(', '));
+
+  // Their six drawings: with the shape that each style needs, whole, and moving
+  const badFusedFx: string[] = [];
+  const STANDS = ['rise', 'twin', 'surge', 'mine', 'pincer', 'avatar'];
+  for (const f of FIGHTERS) {
+    for (const [form] of LEADS) {
+      const { name: who, styles } = FUSIONS[f.id][form - INVERSE_FIRST];
+      const job = new FusionFxJob(f.id, form);
+      let art: AtlasData | null = null;
+      while (!art) art = job.step(1000);
+      const flat = (name: string): string => {
+        const c = art!.frames.get(name)!;
+        const rows: string[] = [`${c.w}x${c.h}`];
+        for (let y = 0; y < c.h; y++) rows.push(Buffer.from(art!.pixels.buffer, art!.pixels.byteOffset + ((c.y + y) * art!.width + c.x) * 4, c.w * 4).toString('latin1'));
+        return rows.join();
+      };
+      const pieces: Array<[FusionPiece, string]> = [['edge', ''], ['echo', styles[0]], ['second', styles[1]], ['best', styles[2]], ['avatar', ''], ['crest', '']];
+      for (const [name, style] of pieces) {
+        const { frames, w, h, standing, at } = artOf(f.id, name, form);
+        const bad = (what: string) => badFusedFx.push(`${f.id} ${who}, ${name}${style && ` (${style})`} ${what}`);
+        if (w > 180 || h > 130 || w < 20 || h < 16) bad(`measures ${w}x${h}`);
+        if (frames < 2 || frames > 6 || ((name === 'crest' || name === 'avatar') && frames > 4)) bad(`has ${frames} frames`);
+        if (style && Boolean(standing) !== STANDS.includes(style)) bad(standing ? 'stands on the floor' : 'does not stand on the floor');
+        let last = '';
+        for (let n = 0; n < frames; n++) {
+          if ((art.frames.get(`${name}${n}`)?.w ?? 0) < 6) {
+            bad(`frame ${n} is empty`);
+            continue;
+          }
+          const now = flat(`${name}${n}`);
+          if (now === last) bad(`frame ${n} is the one before`);
+          last = now;
+          const cut = cutBy(at, n, w, h, standing);
+          if (cut) bad(`frame ${n} is cut (${cut})`);
+        }
+      }
+    }
+  }
+  check('The six drawings of each fusion paint, move, fit and stand where their style says', badFusedFx.length === 0, badFusedFx.join(', '));
 
   let slowest = 0;
   const plain: string[] = [];
@@ -719,6 +907,8 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
   const missing = new Set<string>();
   const actions = new Set<string>();
   const events = new Set<string>();
+  /** Fusions that the CPU got to. */
+  const forms = new Set<string>();
   for (const f of FIGHTERS) {
     for (let r = 1; r <= 2; r++) {
       const h = clashEngine.create(f.index, (f.index + r) % FIGHTERS.length, f.homeStage, 1, 2, 0, 7 * r + f.index);
@@ -729,17 +919,22 @@ console.log('\n3. Pixel-Art Sprites, Effects & Arenas');
         for (const g of v.fighters) {
           actions.add(g.action);
           const name = frameOf(g, k);
-          if (!(formOf(g) === INVERSE_FORM ? beasts : sheets).get(`${g.kind}0`)!.frames.has(name)) missing.add(`${g.kind}:${name}`);
+          const form = formOf(g);
+          const sheet = isFusion(form) ? fused.get(`${g.kind}${form}`)! : (form === INVERSE_FORM ? beasts : sheets).get(`${g.kind}0`)!;
+          if (isFusion(form)) forms.add(`${g.kind}${form}`);
+          if (!sheet.frames.has(name)) missing.add(`${g.kind}:${name}`);
         }
       }
       clashEngine.destroy(h);
     }
   }
-  check(`${FIGHTERS.length * 2} CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && ['power', 'ultra', 'feral', 'feral_skill', 'feral_super'].every((a) => actions.has(a)), [...missing].join(', '));
+  check(`${FIGHTERS.length * 2} CPU matches only use frames that exist (${actions.size} actions seen)`, missing.size === 0 && actions.size >= 15 && ['power', 'ultra', 'feral', 'feral_skill', 'feral_super', 'fused'].every((a) => actions.has(a)), [...missing].join(', '));
+  check(`The CPU fuses too (${forms.size} of ${FIGHTERS.length * 2} in those matches)`, forms.size >= 10);
   check('The engine only asks for sounds that exist', [...events].every((e) => (ALL_SFX as string[]).includes(e)), [...events].join(', '));
 
+  const alike = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => v === b[i]);
   const solid = (px: Uint8Array) => px.some((v, i) => i % 4 === 3 && v > 0);
-  check('Portraits of both looks, and of the inverse form', FIGHTERS.every((f) => solid(paintPortrait(f.id, 0).data) && solid(paintPortrait(f.id, 1, true).data) && solid(paintPortrait(f.id, 0, true, INVERSE_FORM).data)));
+  check('Portraits of both looks, of the inverse form and of the fusions', FIGHTERS.every((f) => solid(paintPortrait(f.id, 0).data) && solid(paintPortrait(f.id, 1, true).data) && solid(paintPortrait(f.id, 0, true, INVERSE_FORM).data) && LEADS.every(([form, lead]) => !alike(paintPortrait(f.id, 0, false, form).data, paintPortrait(f.id, 0, false, lead).data))));
   const fx = buildFxAtlas();
   check(`Effects atlas (${fx.frames.size} frames)`, Object.entries(FX_FRAMES).every(([name, n]) => n > 0 && [...fx.frames.keys()].some((k) => k.startsWith(name))));
   const bare = STAGES.filter((s) => {
@@ -791,6 +986,8 @@ check(`All app icon PNGs present in assets/`, missingAssets.length === 0, `missi
 // or `name`/`label` that the menus and the HUD pass on
 const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
 for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.phaseThreeName, f.airName, f.ultraName, f.inverseName, f.inverseSpecial, f.inverseSkill, f.inverseSuper, f.inversePerk, f.quote, f.ending]) texts.add(s);
+for (const f of FIGHTERS) for (const m of FUSIONS[f.id]) for (const s of [m.name, m.special, m.skill, m.best]) texts.add(s);
+for (const s of [...Object.values(TOUCH_SAYS).flat(), ...Object.values(GIFTS), 'FUSION']) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
 const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
@@ -809,7 +1006,7 @@ for (const notText of ['story', 'survival', 'versus', 'arcade', 'training', 'fer
 setLang('es');
 const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);
 const dynOk =
-  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2' && tr('CHAPTER 10') === 'CAPÍTULO 10' && tr('NADIR UNLOCKED!') === '¡NADIR YA SE PUEDE ELEGIR!' && tr('LV 1') === 'NV 1';
+  tr('4 HITS') === '4 GOLPES' && tr('120 DMG') === '120 DAÑO' && tr('STAGE 3/6') === 'COMBATE 3/6' && tr('STREAK 2') === 'RACHA 2' && tr('ROUND 2') === 'RONDA 2' && tr('CHAPTER 10') === 'CAPÍTULO 10' && tr('NADIR UNLOCKED!') === '¡NADIR YA SE PUEDE ELEGIR!' && tr('LV 1') === 'NV 1' && tr('PHASE 2') === 'FASE 2';
 setLang('en');
 check(`All ${texts.size} texts translated to ES`, missingEs.length === 0, missingEs.join(' | '));
 check('Texts with numbers are translated', dynOk);
