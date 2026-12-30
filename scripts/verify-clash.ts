@@ -38,7 +38,7 @@ import { Rumble, TAPS } from '../src/game/rumble';
 import { landscape } from '../src/game/screen';
 import { steerStick, type Dirs } from '../src/controls/stick';
 import { DEFAULT_PROGRESS, mergeProgress, readProgress, sameProgress } from '../src/game/progress';
-import { ALL_CHAPTERS, ARCS, arcToGoOn, BOSS_HINTS, CHAPTERS, chapterWon, fighterIndex, isArcOpen, isUnlocked, rungOf, stageIndex, wonOf } from '../src/game/story';
+import { afterChapter, ALL_CHAPTERS, ARCS, arcToGoOn, BOSS_HINTS, CHAPTERS, chapterWon, fighterIndex, isArcOpen, isUnlocked, rungOf, stageIndex, wonOf } from '../src/game/story';
 import { newCopy, readCode, showCode, syncCopy, type Send } from '../src/storage/cloudSave';
 import { loadProgress, saveProgress, type Store } from '../src/storage/saveStorage';
 import { getSong } from '../src/audio/songs';
@@ -437,6 +437,24 @@ console.log('\n2. Core Fighting Mechanics');
     p = chapterWon(id, wonOf(id, p), p);
   }
   check(`The stories go on one after the other (${order.join(', ')})`, order.length === ARCS.length && FIGHTERS.every((f) => f.id === 'umbra' || isUnlocked(f, p)) && sameProgress(chapterWon('ink', 0, p), p));
+  // The same, but only pressing "continue": after every chapter comes one that
+  // is not won yet, and the end of a story leads to the next one
+  const stuck: string[] = [];
+  let now = { arc: ARCS[0].id, at: 0 };
+  let q = DEFAULT_PROGRESS;
+  for (let n = 0; n < ALL_CHAPTERS; n++) {
+    if (wonOf(now.arc, q) !== now.at) stuck.push(`${now.arc} ${now.at + 1} again`);
+    q = chapterWon(now.arc, now.at, q);
+    now = afterChapter(now.arc, now.at, q);
+  }
+  // Whoever finishes a story in any other order goes on too
+  for (const a of ARCS) {
+    const last = a.chapters.length - 1;
+    const only = chapterWon(a.id, last, { ...DEFAULT_PROGRESS, storyChapter: night });
+    const to = afterChapter(a.id, last, only);
+    if (to.arc === a.id || to.at !== 0) stuck.push(`${a.id} ends in ${to.arc} ${to.at + 1}`);
+  }
+  check('Going on from the last chapter of a story leads to the next one', stuck.length === 0 && sameProgress(q, p) && now.arc === 'day', stuck.join(', '));
   check('The last story waits for the first', !isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night - 1 }) && isArcOpen(ARCS[3], { ...DEFAULT_PROGRESS, storyChapter: night }));
 }
 

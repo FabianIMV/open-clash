@@ -259,6 +259,15 @@ export function arcToGoOn(p: SaveProgress): ArcId {
   return (left.find((a) => wonOf(a.id, p) > 0) ?? left[0] ?? ARCS[0]).id;
 }
 
+/** Where the story goes after winning chapter `at` (from 0) and its last scene:
+ *  the next chapter or, when the story is over, the next one to win of another
+ *  story. With nothing left to win anywhere, it stays. */
+export function afterChapter(id: ArcId, at: number, p: SaveProgress): { arc: ArcId; at: number } {
+  if (at + 1 < arcOf(id).chapters.length) return { arc: id, at: at + 1 };
+  const next = arcToGoOn(p);
+  return wonOf(next, p) < arcOf(next).chapters.length ? { arc: next, at: wonOf(next, p) } : { arc: id, at };
+}
+
 /** How clever the rival of a chapter plays (the `rung` of the engine). It goes up every two chapters. */
 export const rungOf = (at: number, id: ArcId = 'night'): number => arcOf(id).rung + Math.floor(at / 2);
 
