@@ -21,46 +21,46 @@ export const BRAM: GiantArt = {
   tones: ['#fffbe0', '#ffe07a', '#ffa22e', '#f2541b', '#5a1420'],
   body: {
     w: 116,
-    h: 92,
+    h: 100,
     frames: 1,
-    pivot: [58, 90],
+    pivot: [58, 98],
     paint: (pc) => {
       // Slag that keeps it on the floor
-      lump(pc, 58, 90, 50, 13, IRON, { bumps: 4, size: 9, seed: 5, grain: 0.3 });
+      lump(pc, 58, 98, 50, 13, IRON, { bumps: 4, size: 9, seed: 5, grain: 0.3 });
       // Hips and belly of riveted plates
-      lump(pc, 58, 66, 36, 26, IRON, { grain: 0.18, seed: 2 });
+      lump(pc, 58, 74, 36, 26, IRON, { grain: 0.18, seed: 2 });
       // Chest: a wide yoke of steel
-      lump(pc, 58, 34, 45, 22, STEEL, { grain: 0.1, seed: 4 });
-      const flank: Pt[] = [[18, 28], [34, 16], [44, 40], [40, 58], [24, 50]];
+      lump(pc, 58, 42, 45, 22, STEEL, { grain: 0.1, seed: 4 });
+      const flank: Pt[] = [[18, 36], [34, 24], [44, 48], [40, 66], [24, 58]];
       plate(pc, flank, STEEL, { light: 0.62, seed: 7 });
       plate(pc, mirror(flank, 58), STEEL, { light: 0.7, seed: 8 });
       // The furnace
-      lump(pc, 62, 60, 25, 21, RUST, { grain: 0.2, seed: 9 });
-      for (let y = 42; y < 80; y++) {
+      lump(pc, 62, 68, 25, 21, RUST, { grain: 0.2, seed: 9 });
+      for (let y = 50; y < 88; y++) {
         for (let x = 38; x < 88; x++) {
-          const d = Math.hypot((x - 62) / 19, (y - 60) / 15.5);
-          if (d < 1) pc.set(x, y, d > 0.9 ? hex('#1a0d18') : fire(x - 62, y - 62));
+          const d = Math.hypot((x - 62) / 19, (y - 68) / 15.5);
+          if (d < 1) pc.set(x, y, d > 0.9 ? hex('#1a0d18') : fire(x - 62, y - 70));
         }
       }
-      for (const x of [48, 55, 62, 69, 76]) for (let y = 45; y < 76; y++) if (Math.hypot((x - 62) / 19, (y - 60) / 15.5) < 0.98) {
+      for (const x of [48, 55, 62, 69, 76]) for (let y = 53; y < 84; y++) if (Math.hypot((x - 62) / 19, (y - 68) / 15.5) < 0.98) {
         pc.set(x, y, hex('#1a1524'));
         pc.set(x + 1, y, hex('#4a4660'));
       }
       // Smokestacks behind the shoulders
       for (const x of [20, 96]) {
-        limb(pc, [x, 22], [x + (x < 58 ? -4 : 4), 3], 7, 6, RUST, { grain: 0.24, seed: x });
-        lump(pc, x + (x < 58 ? -4 : 4), 4, 7.4, 2.6, IRON);
+        limb(pc, [x, 30], [x + (x < 58 ? -4 : 4), 11], 7, 6, RUST, { grain: 0.24, seed: x });
+        lump(pc, x + (x < 58 ? -4 : 4), 12, 7.4, 2.6, IRON);
       }
-      for (const [x, y] of [[25, 32], [37, 24], [79, 24], [91, 32], [32, 52], [90, 54], [58, 22], [70, 20], [46, 20]]) {
+      for (const [x, y] of [[25, 40], [37, 32], [79, 32], [91, 40], [32, 60], [90, 62], [58, 30], [70, 28], [46, 28]]) {
         pc.disc(x, y, 1.6, STEEL[4]);
         pc.set(x, y - 1, STEEL[0]);
       }
-      vein(pc, [[30, 70], [36, 78], [34, 88]], HOT[2], 1.4, HOT[4], 4);
-      vein(pc, [[90, 68], [84, 80], [90, 88]], HOT[2], 1.4, HOT[4], 6);
+      vein(pc, [[30, 78], [36, 86], [34, 96]], HOT[2], 1.4, HOT[4], 4);
+      vein(pc, [[90, 76], [84, 88], [90, 96]], HOT[2], 1.4, HOT[4], 6);
       pc.outline(INK);
     },
   },
-  neck: [60, 22],
+  neck: [60, 30],
   head: {
     w: 74,
     h: 48,
@@ -88,8 +88,8 @@ export const BRAM: GiantArt = {
   },
   mouth: [46, 32],
   arms: {
-    near: [94, 34],
-    far: [22, 34],
+    near: [94, 42],
+    far: [22, 42],
     upper: {
       w: 34,
       h: 48,
@@ -118,19 +118,19 @@ export const BRAM: GiantArt = {
     },
     hand: {
       w: 56,
-      h: 46,
+      h: 54,
       frames: 2,
-      pivot: [28, 6],
+      pivot: [28, 14],
       paint: (pc, n) => {
         // A hammer head at the end of the arm. White-hot when it strikes
-        limb(pc, [28, 4], [28, 18], 7, 6, IRON);
-        plate(pc, [[6, 14], [50, 14], [53, 20], [53, 36], [50, 42], [6, 42], [3, 36], [3, 20]], STEEL, { light: 0.55, edge: 3.4, seed: 12 });
-        stain(pc, 0, 30, 56, 16, (x, y) => {
-          const k = (y - 30) / 12;
+        limb(pc, [28, 12], [28, 26], 7, 6, IRON);
+        plate(pc, [[6, 22], [50, 22], [53, 28], [53, 44], [50, 50], [6, 50], [3, 44], [3, 28]], STEEL, { light: 0.55, edge: 3.4, seed: 12 });
+        stain(pc, 0, 38, 56, 16, (x, y) => {
+          const k = (y - 38) / 12;
           return n && k > 0.2 ? HOT[k > 0.8 ? 0 : k > 0.5 ? 1 : 2] : k > 0.75 ? mix(RUST[2], HOT[3], 0.4) : null;
         });
-        limb(pc, [16, 15], [16, 41], 2, 2, RUST);
-        limb(pc, [40, 15], [40, 41], 2, 2, RUST);
+        limb(pc, [16, 23], [16, 49], 2, 2, RUST);
+        limb(pc, [40, 23], [40, 49], 2, 2, RUST);
         pc.outline(INK);
       },
     },
