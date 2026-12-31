@@ -23,6 +23,7 @@ import { showcase } from './game/render/showcase';
 import { DEFAULT_PROGRESS, mergeProgress, sameProgress } from './game/progress';
 import { afterChapter, arcOf, arcToGoOn, chapterWon, fighterIndex, isUnlocked, stageIndex, rungOf, wonOf, type ArcId } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
+import { callOf, type GiantCall } from './game/giants';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
   FIGHTERS,
@@ -127,6 +128,7 @@ export const GameView: React.FC = () => {
   /** The form and the phase of the player, for the names of the buttons. */
   const [form, setForm] = useState(0);
   const [level, setLevel] = useState(0);
+  const [giant, setGiant] = useState<GiantCall>('');
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -237,6 +239,7 @@ export const GameView: React.FC = () => {
       setUltra(false);
       setForm(0);
       setLevel(0);
+      setGiant('');
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -446,6 +449,7 @@ export const GameView: React.FC = () => {
       setUltra((prev) => (prev === top ? prev : top));
       setForm(now);
       setLevel(s.view.fighters[0].power);
+      setGiant(callOf(s.view.giants[0], s.view.giants[1]));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
       return s.rumble.step(s.view);
     };
@@ -629,7 +633,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} form={form} level={level} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} form={form} level={level} giant={giant} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

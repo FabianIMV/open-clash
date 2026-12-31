@@ -10,6 +10,7 @@ import { DUEL_FRAMES, DUEL_LOCK, GIANTS, RECOVER, STANDS, type BlowStyle, type G
 import { GIANT_ART } from '../sprites/giants';
 import type { GiantArt, Pt } from '../sprites/giants/kit';
 import { hash2 } from '../sprites/pixels';
+import { tr } from '../../i18n';
 import { SHOTS, type FighterId, type MatchView, type ProjectileView } from '../types';
 import { getGiant, getPaints, NEAREST, silhouette, type Sheet } from './assets';
 import { oval, poly, rect, text, textW } from './draw';
@@ -402,7 +403,7 @@ function drawPuppet(c: SkCanvas, m: MatchView, scene: GiantScene, i: number, par
   // Whose it is, all around it
   const rim = silhouette(SIDES[i]);
   const side = 0.8 * alpha;
-  if (!p.broken) for (const [dx, dy] of [[-1.5, 0], [1.5, 0], [0, -1.5]]) pass(rim, side, dx, dy);
+  if (!p.broken) for (const [dx, dy] of [[-1.5, -1], [1.5, -1]]) pass(rim, side, dx, dy);
   pass(paint, alpha, 0, 0, true);
   paint.setAlphaf(1);
   if (twins(m) && i === 1) pass(silhouette('#b3123f'), 0.3 * alpha);
@@ -707,7 +708,7 @@ export function drawDuel(c: SkCanvas, m: MatchView, font: SkFont | null | undefi
   const w = Math.min(280, vw * 0.4);
   const go = m.duel >= DUEL_LOCK;
   const pop = m.duel < 8 ? 1 + (8 - m.duel) * 0.12 : 1;
-  if (!go) text(c, font, 'GIANT DUEL', mid, y, '#ffe9a8', Math.min(1.1, (vw - 60) / textW('GIANT DUEL', 1)) * pop, 0.5, '#c4431f');
+  if (!go) text(c, font, tr('GIANT DUEL'), mid, y, '#ffe9a8', Math.min(1.1, (vw - 60) / textW(tr('GIANT DUEL'), 1)) * pop, 0.5, '#c4431f');
   const k = clamp(0.5 + m.duelPush / 200, 0.02, 0.98);
   const x = mid - w / 2;
   rect(c, x - 3, y + 9, w + 6, 18, '#0a0a18');
@@ -717,7 +718,7 @@ export function drawDuel(c: SkCanvas, m: MatchView, font: SkFont | null | undefi
   rect(c, x + w * k - 3, y + 6, 6, 24, '#ffffff');
   rect(c, mid - 1, y + 9, 2, 18, '#0a0a18', 0.7);
   rect(c, x, y + 29, w * clamp((DUEL_FRAMES - m.duel) / (DUEL_FRAMES - DUEL_LOCK), 0, 1), 3, '#ffe9a8');
-  if (go && playing) text(c, font, 'MASH THE BUTTONS!', mid, vh - 22, m.frame % 10 < 5 ? '#ffffff' : '#ffd83d', 0.8 + (m.frame % 10 < 5 ? 0.06 : 0), 0.5, '#a11d1d');
+  if (go && playing) text(c, font, tr('MASH THE BUTTONS!'), mid, vh - 22, m.frame % 10 < 5 ? '#ffffff' : '#ffd83d', 0.8 + (m.frame % 10 < 5 ? 0.06 : 0), 0.5, '#a11d1d');
 }
 
 /** Whether the player can call theirs right now: half a bar, or a quarter to answer another one. */

@@ -49,6 +49,16 @@ export interface GiantView {
 /** Nobody has been called. */
 export const NO_GIANT: GiantView = { stand: 0, frame: 0, total: 0, hp: 0, maxHp: 0, timer: 0, cool: 0, rest: 0, ready: 0, at: 0, side: 1, flash: 0 };
 
+/** What the button does right now; '' when it does nothing yet. */
+export type GiantCall = '' | 'GIANT' | 'ANSWER' | 'STRIKE' | 'busy';
+export function callOf(mine: GiantView, theirs: GiantView): GiantCall {
+  const stand = STANDS[mine.stand];
+  if (stand === 'standing') return mine.cool > 0 ? 'busy' : 'STRIKE';
+  if (stand !== 'gone') return 'busy';
+  if (!mine.ready) return '';
+  return STANDS[theirs.stand] === 'standing' || STANDS[theirs.stand] === 'striking' ? 'ANSWER' : 'GIANT';
+}
+
 export interface GiantMeta {
   name: string;
   wrathName: string;

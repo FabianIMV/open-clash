@@ -3,6 +3,7 @@
 //   npm run preview -- giants [output folder] [fighter rival stage]...
 // Rows: the call, its blow, its wrath, and a duel with the giant of the rival.
 // `ROWS=012`: only some of them. `SMALL=1`: as it is seen on a small phone.
+// `ES=1`: in Spanish.
 // ============================================================================
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,12 +15,14 @@ import { drawMatch, type HudInfo } from '../../src/game/render/renderer';
 import { MatchScene } from '../../src/game/render/scene';
 import { GIANT_ART } from '../../src/game/sprites/giants';
 import { checkGiant } from '../giant-check';
+import { setLang } from '../../src/i18n';
 import { packInput, STAGES, type FighterId, type InputState } from '../../src/game/types';
 
 const args = process.argv.slice(3);
 const out = args[0] ?? 'preview-out';
 const [W, H] = process.env.SMALL ? [667, 375] : [844, 390];
 mkdirSync(out, { recursive: true });
+if (process.env.ES) setLang('es');
 
 const face = Skia.Typeface.MakeFreeTypeFaceFromData(Skia.Data.fromBytes((globalThis as unknown as { __FONT__: Uint8Array }).__FONT__))!;
 const font = Skia.Font(face, 16);
