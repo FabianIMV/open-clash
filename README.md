@@ -1,4 +1,4 @@
-# Open Clash (`v6.0.0`)
+# Open Clash (`v7.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -321,6 +321,24 @@ A fusion throws the heavy ones of the form that leads and the light ones of the 
 | ASCUA | Breaker | Edge |
 
 The numbers of the fusions and of the blows live in `rust/clash-engine/src/fusion.rs`. The phases are rows of `LEVELS` in `rust/clash-engine/src/power.rs`, the Ultras live in `ultra.rs` and the powers in the air in `air.rs`.
+
+## Forged Fighters
+
+New in 7.0.0. In the **Workshop** (the gold button of the title, or the `+` before the faces when choosing a fighter) you put together a fighter out of three others, and see it move in any of its forms while you do. There are 5814 of them, and each one has a name of its own.
+
+| Part | What it brings |
+|---|---|
+| **Head** | The Super, the Ultra, the Super of the inverse form and of the fusions, and what each form gives |
+| **Body** | Health, speed, jump, throws, its weapon, and `A` and `B` in every form |
+| **Element** | `X`, `▼`+`X`, the power in the air, those of the inverse form, the echoes of the fusions, the hands and the aura |
+
+- Twelve can be kept, and they go with the save and its copy in the cloud.
+- They fight in Arcade, Versus (also as the rival), Survival and Training. The stories keep their own heroes.
+- A boss can be used as a part once it can be played.
+- When what a head gives was meant for one of its own powers (two blades, a bigger sun), that gift goes with the element, and the head brings another one.
+- Each part hits a bit more or less so that no mix wins too much, and the eighth blow of a combo always knocks down.
+
+The rules are in `rust/clash-engine/src/mix.rs`.
 
 ## Saved Progress
 
