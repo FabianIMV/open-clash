@@ -332,5 +332,108 @@ export function synthesizeSfxWav(id: SfxId): Uint8Array {
         ],
         0.34
       );
+    case 'titan_step':
+      // Far away and very low; the short knock on top is what a phone can play
+      return renderToneEvents(
+        [
+          { wave: 'triangle', startSec: 0, durSec: 0.26, freqStart: 84, freqEnd: 34, gain: 0.4 },
+          { wave: 'pulse50', startSec: 0, durSec: 0.1, freqStart: 150, freqEnd: 60, gain: 0.11 },
+          { wave: 'noise', startSec: 0.01, durSec: 0.12, freqStart: 500, gain: 0.06 },
+        ],
+        0.28
+      );
+    case 'titan_roar':
+      // A throat made of short grains: each one falls a little, and all of them swell, shake and sink
+      return renderToneEvents(
+        [
+          ...Array.from({ length: 26 }, (_, i): ToneEvent[] => {
+            const t = i / 25;
+            const swell = t < 0.25 ? 0.25 + t * 3 : 1 - ((t - 0.25) / 0.75) * 0.75;
+            const f = (t < 0.25 ? 80 + t * 240 : 140 - (t - 0.25) * 110) * (i % 2 ? 1.12 : 0.94);
+            return [
+              { wave: 'pulse50', startSec: i * 0.046, durSec: 0.062, freqStart: f, freqEnd: f * 0.86, gain: 0.27 * swell },
+              { wave: 'pulse25', startSec: i * 0.046, durSec: 0.062, freqStart: f * 2.03, freqEnd: f * 1.7, gain: 0.14 * swell },
+              { wave: 'noise', startSec: i * 0.046, durSec: 0.055, freqStart: 700, gain: 0.17 * swell },
+            ];
+          }).flat(),
+          { wave: 'triangle', startSec: 0, durSec: 1.24, freqStart: 98, freqEnd: 40, gain: 0.3 },
+        ],
+        1.26
+      );
+    case 'titan_slam':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.42, freqStart: 3800, freqEnd: 200, gain: 0.32 },
+          { wave: 'triangle', startSec: 0, durSec: 0.6, freqStart: 150, freqEnd: 30, gain: 0.42 },
+          { wave: 'pulse50', startSec: 0, durSec: 0.24, freqStart: 210, freqEnd: 44, gain: 0.16 },
+          // The rubble that falls after
+          ...[0.3, 0.39, 0.46, 0.56, 0.64, 0.76].map((at, i) => ({ wave: 'noise' as WaveKind, startSec: at, durSec: 0.07, freqStart: i % 2 ? 1500 : 3000, gain: 0.17 - i * 0.02 })),
+          ...[0.32, 0.47, 0.65].map((at, i) => ({ wave: 'triangle' as WaveKind, startSec: at, durSec: 0.07, freqStart: 260 - i * 40, freqEnd: 110, gain: 0.18 - i * 0.04 })),
+        ],
+        0.86
+      );
+    case 'titan_warn':
+      // Two round pips, the second one longer. C and F belong to the three titan songs
+      return renderToneEvents(
+        [
+          ...[0, 0.11].flatMap((at, i): ToneEvent[] => [
+            { wave: 'triangle', startSec: at, durSec: 0.09 + i * 0.09, freqStart: midiFreq(84), gain: 0.24 },
+            { wave: 'pulse25', startSec: at, durSec: 0.07 + i * 0.07, freqStart: midiFreq(77), gain: 0.1 },
+          ]),
+        ],
+        0.3
+      );
+    case 'spark':
+      return renderToneEvents(
+        [
+          { wave: 'triangle', startSec: 0, durSec: 0.04, freqStart: midiFreq(96), gain: 0.14 },
+          { wave: 'triangle', startSec: 0.028, durSec: 0.07, freqStart: midiFreq(101), gain: 0.15 },
+          { wave: 'pulse12', startSec: 0.028, durSec: 0.04, freqStart: midiFreq(101), gain: 0.035 },
+        ],
+        0.1
+      );
+    case 'smash':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.15, freqStart: 4200, freqEnd: 600, gain: 0.3 },
+          { wave: 'triangle', startSec: 0, durSec: 0.14, freqStart: 260, freqEnd: 70, gain: 0.3 },
+          { wave: 'pulse50', startSec: 0, durSec: 0.05, freqStart: 520, freqEnd: 190, gain: 0.14 },
+          // The pieces
+          ...[0.09, 0.15, 0.22].flatMap((at, i): ToneEvent[] => [
+            { wave: 'noise', startSec: at, durSec: 0.05, freqStart: 3000, gain: 0.15 - i * 0.03 },
+            { wave: 'pulse50', startSec: at, durSec: 0.03, freqStart: 430 - i * 70, freqEnd: 200, gain: 0.08 },
+          ]),
+        ],
+        0.3
+      );
+    case 'core_break':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.16, freqStart: 6000, gain: 0.24 },
+          { wave: 'triangle', startSec: 0, durSec: 0.24, freqStart: 210, freqEnd: 46, gain: 0.34 },
+          { wave: 'pulse12', startSec: 0, durSec: 0.12, freqStart: 2300, freqEnd: 1300, gain: 0.14 },
+          // The glitter goes up
+          ...[84, 89, 91, 96, 101, 103, 108].flatMap((n, i): ToneEvent[] => [
+            { wave: 'triangle', startSec: 0.08 + i * 0.055, durSec: 0.2, freqStart: midiFreq(n), gain: 0.15 },
+            { wave: 'pulse12', startSec: 0.08 + i * 0.055, durSec: 0.1, freqStart: midiFreq(n), gain: 0.06 },
+          ]),
+        ],
+        0.64
+      );
+    case 'grow':
+      // Every beat is higher and louder than the last, and then the whole chord stands up
+      return renderToneEvents(
+        [
+          ...[41, 48, 53, 57, 60, 65, 69, 72].flatMap((n, i): ToneEvent[] => [
+            { wave: 'pulse25', startSec: i * 0.08, durSec: 0.13, freqStart: midiFreq(n), freqEnd: midiFreq(n + 2), gain: 0.09 + i * 0.012 },
+            { wave: 'triangle', startSec: i * 0.08, durSec: 0.1, freqStart: 60 + i * 16, freqEnd: 74 + i * 18, gain: 0.16 + i * 0.012 },
+            { wave: 'noise', startSec: i * 0.08, durSec: 0.08, freqStart: 1200 + i * 400, gain: 0.02 + i * 0.012 },
+          ]),
+          { wave: 'triangle', startSec: 0.64, durSec: 0.44, freqStart: 175, freqEnd: 44, gain: 0.34 },
+          { wave: 'noise', startSec: 0.64, durSec: 0.26, freqStart: 4600, freqEnd: 400, gain: 0.16 },
+          ...[65, 72, 77, 81].map((n) => ({ wave: 'pulse25' as WaveKind, startSec: 0.64, durSec: 0.46, freqStart: midiFreq(n), gain: 0.07 })),
+        ],
+        1.12
+      );
   }
 }

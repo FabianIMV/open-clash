@@ -1,0 +1,53 @@
+// ============================================================================
+// Which effect sounds with each thing that happens in the world of the titans.
+// ============================================================================
+
+import type { SfxId } from '../types';
+import type { RunEvent } from './types';
+
+export const RUN_SFX: Partial<Record<RunEvent, SfxId>> = {
+  count: 'round_bell',
+  go: 'fight_start',
+  jump: 'jump',
+  jump2: 'jump',
+  land: 'land',
+  slide: 'whoosh_light',
+  dash: 'dash',
+  hit: 'whoosh_light',
+  smash: 'smash',
+  crack: 'block',
+  spark: 'spark',
+  heart: 'parry',
+  spring: 'warp',
+  stomp: 'thud',
+  shot: 'special_cast',
+  best: 'super_flash',
+  shot_hits: 'hit_heavy',
+  hand_hurt: 'hit_heavy',
+  power: 'power_up',
+  invert: 'power_up',
+  fuse: 'super_flash',
+  form_ends: 'power_down',
+  hurt: 'hit_heavy',
+  caught: 'hit_super',
+  fall: 'thud',
+  beacon: 'tech',
+  step: 'titan_step',
+  roar: 'titan_roar',
+  warn: 'titan_warn',
+  slam: 'titan_slam',
+  sweep: 'whoosh_heavy',
+  wave: 'burst',
+  rock_lands: 'thud',
+  burst: 'titan_slam',
+  breath: 'projectile',
+  shake: 'titan_step',
+  swat: 'whoosh_heavy',
+  trap: 'counter',
+  core_hit: 'hit_heavy',
+  core_break: 'core_break',
+  titan_falls: 'ko',
+  grow: 'grow',
+  duel_hit: 'hit_super',
+  lost: 'defeat',
+};

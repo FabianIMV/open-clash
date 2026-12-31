@@ -125,7 +125,7 @@ export interface Solid {
   x1: number;
   /** Height of its top. */
   y: number;
-  /** A weak one that was stepped on: frames since then. It falls at `WEAK_FRAMES`. */
+  /** A weak one that was stepped on: frames since then, -1 before. It falls at `WEAK_FRAMES`. */
   at: number;
   /** In the climb: it only comes out once this many cores are broken. */
   after: number;
@@ -152,6 +152,8 @@ export interface Thing {
   at: number;
   /** In the climb, as in `Solid`. */
   after: number;
+  /** Where a critter walks to. */
+  dir?: 1 | -1;
 }
 
 /** What the player throws. */
@@ -192,6 +194,8 @@ export interface Duel {
   at: number;
   warn: number;
   live: number;
+  /** Where the hands of its `slam` fall. It follows the player until 16 frames before. */
+  x: number;
   /** Round of its fury, from 0: each one is faster. */
   fury: number;
 }

@@ -8,7 +8,7 @@
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
-//   - 22 chiptune tracks & 32 SFX WAV synthesis
+//   - 25 chiptune tracks & 40 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
