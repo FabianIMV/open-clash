@@ -1102,7 +1102,7 @@ export class RunSim implements World {
       }
       const gap = r.x - t.x;
       // An endless race gets faster little by little
-      const far = this.endless ? Math.min(0.38, this.metres / 6000) : 0;
+      const far = this.endless ? Math.min(0.55, this.metres / 4200) : 0;
       const eq = hard.gap * (1 - far);
       const k = gap < eq ? 1 - (hard.slack - far) * (1 - gap / eq) : 1 + 1.3 * Math.min(1, (gap - eq) / 300);
       t.speed += clamp(this.speed * k - t.speed, -0.6, 0.6);
@@ -1205,7 +1205,7 @@ export class RunSim implements World {
     const { runner: r, titan: t } = this;
     if (this.phase !== 'go') return null;
     // Far into an endless race there is less time to look
-    const base = this.hard.warn * (this.endless ? 1 - Math.min(0.4, this.metres / 6000) : 1);
+    const base = this.hard.warn * (this.endless ? 1 - Math.min(0.5, this.metres / 4200) : 1);
     const warn = Math.round(kind === 'low' || kind === 'high' || kind === 'wave' ? base * 0.62 : base);
     const { live, rest, hp } = HANDS[kind];
     const make = (at: number, more = 0): Attack => {

@@ -27,7 +27,7 @@ interface Props {
 }
 
 /** The demo match leaves this part of the screen to the buttons. */
-export const TITLE_STRIP_H = 100;
+export const TITLE_STRIP_H = 136;
 
 const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'] as const;
 
