@@ -88,7 +88,7 @@ fn feral_buttons(my: &Fighter, dist: f32, r: u32) -> Option<u32> {
 
 impl MatchWorld {
     pub(crate) fn cpu_input(&mut self, me: usize) -> u32 {
-        let want = self.cpu_decide(me);
+        let want = self.cpu_decide(me) | self.cpu_giant(me, self.level_of(me));
         // A button has to be let go before it can be pressed again
         let bits = want & !(self.brains[me].last & IN_BUTTONS);
         self.brains[me].last = bits;
@@ -97,7 +97,7 @@ impl MatchWorld {
 
     /// The level of the CPU. The boss of the arcade plays one step better; in the
     /// story it plays like the rest of its chapter.
-    fn level_of(&self, idx: usize) -> usize {
+    pub(crate) fn level_of(&self, idx: usize) -> usize {
         if let Some(levels) = self.level_override {
             return levels[idx] as usize;
         }
@@ -201,7 +201,7 @@ impl MatchWorld {
             .projectiles
             .iter()
             .filter(|p| p.owner as usize == foe_idx && p.hits > 0)
-            .map(|p| ((p.x - my.x).abs(), p.age, p.delay, p.travels(), p.vx.abs()))
+            .map(|p| ((p.x - my.x).abs() - if p.is_giant() { p.w * 0.5 - 20.0 } else { 0.0 }, p.age, p.delay, p.travels(), p.vx.abs()))
             .filter(|s| if s.3 { s.0 < s.4 * 15.0 + 20.0 } else { s.0 < 46.0 })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, age, delay, travels, _)) = shot {

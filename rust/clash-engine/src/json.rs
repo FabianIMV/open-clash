@@ -125,6 +125,34 @@ impl MatchWorld {
         }
         j.raw("],");
 
+        j.kint("duel", self.duel as i64);
+        j.kint("duelPush", self.duel_push as i64);
+        j.key("giants");
+        j.raw("[");
+        for (i, g) in self.giants.iter().enumerate() {
+            if i > 0 {
+                j.raw(",");
+            }
+            j.raw("{");
+            j.kint("stand", g.stand as i64);
+            j.kint("frame", g.frame as i64);
+            j.kint("total", g.total as i64);
+            j.kint("hp", g.hp as i64);
+            j.kint("maxHp", g.max_hp as i64);
+            j.kint("timer", g.timer as i64);
+            j.kint("cool", g.cool as i64);
+            j.kint("rest", g.rest as i64);
+            j.kint("ready", self.can_call(i) as i64);
+            j.kf1("at", g.at);
+            j.kint("side", g.side as i64);
+            j.kint("flash", g.flash as i64);
+            if j.s.ends_with(',') {
+                j.s.pop();
+            }
+            j.raw("}");
+        }
+        j.raw("],");
+
         j.key("projectiles");
         j.raw("[");
         for (i, p) in self.projectiles.iter().enumerate() {
