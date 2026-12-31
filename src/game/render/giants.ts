@@ -34,7 +34,7 @@ export const isOut = (g: GiantView) => g.stand > 0;
 const landsAt = (g: GiantView, style: BlowStyle) => g.total - RECOVER - (style === 'breath' ? 14 : 0);
 
 /** From the middle of a duel to each giant. */
-const LOCKED = 122;
+const LOCKED = 146;
 
 /** Where each giant is, that follows its fighter from behind. One step per step of the match. */
 export class GiantScene {
@@ -111,7 +111,7 @@ function way(style: BlowStyle, f: number, d: number, s: Pt, r: Pt, t: Pt, long: 
   const back = (p: Pt, at: number, n = 1): Reach => ({ to: between(p, r, out((f - at) / (RECOVER - 8))), n: f - at > 8 ? 0 : n });
   switch (style) {
     case 'slam': {
-      const up: Pt = [s[0] + long * 0.1, s[1] - long * 0.72];
+      const up: Pt = [s[0] - long * 0.34, s[1] - long * 0.66];
       const down: Pt = [t[0], -tall];
       if (f < d - 6) return { to: between(r, up, out(f / (d - 10))), n: 0 };
       if (f < d) return { to: between(up, down, into((f - d + 6) / 6)), n: 1 };
@@ -126,15 +126,19 @@ function way(style: BlowStyle, f: number, d: number, s: Pt, r: Pt, t: Pt, long: 
     }
     case 'cut': {
       const at = (deg: number, k: number): Pt => [s[0] + Math.cos(deg * RAD) * long * k, s[1] + Math.sin(deg * RAD) * long * k];
-      const a = at(-142, 0.8);
+      // A head does not go over the life bars
+      const flat = (q: Pt): Pt => [q[0], Math.max(q[1], -118)];
+      const a = flat(at(-150, 0.78));
       const reach = Math.hypot(t[0] + 44 - s[0], t[1] - s[1]) / long;
       if (f < d - 5) return { to: between(r, a, out(f / (d - 9))), n: 0 };
       if (f < d + 6) {
-        const k = clamp((f - d + 5) / 9, 0, 1);
+        // Across the rival at the moment it lands, and a bit past it
+        const k = clamp((f - d + 6) / 6, 0, 1.12);
         const end = Math.atan2(t[1] - s[1], t[0] + 44 - s[0]) / RAD;
-        return { to: at(mix(-142, end + 12, k), mix(0.8, reach, out(k * 1.5))), n: 1 };
+        return { to: flat(at(mix(-150, end, k), mix(0.78, reach, out(k * 1.5)))), n: 1 };
       }
-      return back(at(Math.atan2(t[1] - s[1], t[0] + 44 - s[0]) / RAD + 12, reach), d + 6);
+      const end = Math.atan2(t[1] - s[1], t[0] + 44 - s[0]) / RAD;
+      return back(at(mix(-150, end, 1.12), reach), d + 6);
     }
     case 'grasp': {
       const a: Pt = [s[0] - long * 0.2, s[1] + long * 0.2];
@@ -212,7 +216,7 @@ function poseOf(art: GiantArt, m: MatchView, i: number, gx: number, turn: number
     }
     case 'striking': {
       const d = landsAt(g, meta.blow);
-      const target = local(g.at, meta.blow === 'cut' ? GROUND_Y - 88 : GROUND_Y);
+      const target = local(g.at, meta.blow === 'cut' ? GROUND_Y - 62 : GROUND_Y);
       const wind = af < d - 6 ? out(af / (d - 10)) : 1 - out((af - d + 6) / 9);
       p.lean = af < d - 6 ? -7 * wind : 11 * (1 - wind) * (1 - out((af - d - 10) / 14));
       p.roar = af > 6 && af < d + 14;
@@ -250,8 +254,8 @@ function poseOf(art: GiantArt, m: MatchView, i: number, gx: number, turn: number
         p.over = af > 30;
       } else if (meta.wrath === 'ray') {
         const k = out(af / 14);
-        p.head = [6 * k, 8 * k];
-        p.headTurn = af < 28 ? -12 * k : 10 + Math.sin(t * 1.4) * 1.5;
+        p.head = [6 * k, -4 * k];
+        p.headTurn = af < 28 ? -14 * k : 8 + Math.sin(t * 1.4) * 1.5;
         p.lean = af < 28 ? -6 * k : 6;
         raise(0.5 * k);
       } else raise(out(af / 12) * (0.85 + Math.sin(t * 0.4) * 0.12));
@@ -461,7 +465,7 @@ export function drawGiantsFront(c: SkCanvas, m: MatchView, scene: GiantScene): v
       const d = landsAt(g, meta.blow);
       if (meta.blow === 'cut') cutTrail(c, art, g.at, face, g.frame - d + 4);
       if (meta.blow === 'sweep' && g.frame > d - 5 && g.frame < d + 10) sweepTrail(c, art, g.at, face, (g.frame - d + 5) / 15, m.frame);
-      if (meta.blow === 'breath' && g.frame >= d - 2 && g.frame < d + 34) stream(c, art, mouthOf(art, m, scene, i), [g.at + face * 118, GROUND_Y - 40], 40, (g.frame - d + 2) / 36, m.frame, 7);
+      if (meta.blow === 'breath' && g.frame >= d - 7 && g.frame < d + 34) stream(c, art, mouthOf(art, m, scene, i), [g.at + face * 118, GROUND_Y - 40], 40, (g.frame - d + 7) / 41, m.frame, 7);
       // It gathers in its mouth before it comes out
       if (meta.blow === 'breath' && g.frame < d) gather(c, art, mouthOf(art, m, scene, i), g.frame / d, m.frame);
     } else if (standOf(g) === 'wrath' && meta.wrath === 'ray') {
@@ -699,11 +703,11 @@ export function drawGiantBars(c: SkCanvas, m: MatchView): void {
 export function drawDuel(c: SkCanvas, m: MatchView, font: SkFont | null | undefined, vw: number, vh: number, top: number, playing: boolean): void {
   if (!m.duel) return;
   const mid = vw / 2;
-  const y = top + 62;
+  const y = top + (m.duel < DUEL_LOCK ? 62 : 40);
   const w = Math.min(280, vw * 0.4);
   const go = m.duel >= DUEL_LOCK;
   const pop = m.duel < 8 ? 1 + (8 - m.duel) * 0.12 : 1;
-  text(c, font, 'GIANT DUEL', mid, y, '#ffe9a8', Math.min(1.1, (vw - 60) / textW('GIANT DUEL', 1)) * pop, 0.5, '#c4431f');
+  if (!go) text(c, font, 'GIANT DUEL', mid, y, '#ffe9a8', Math.min(1.1, (vw - 60) / textW('GIANT DUEL', 1)) * pop, 0.5, '#c4431f');
   const k = clamp(0.5 + m.duelPush / 200, 0.02, 0.98);
   const x = mid - w / 2;
   rect(c, x - 3, y + 9, w + 6, 18, '#0a0a18');
