@@ -199,6 +199,8 @@ export function solve(pose: FullPose, body: Body, ground: Pt, zoom: number): Bon
 /** Paints one body part at a time, each with an inner line over what is behind. */
 export class RigPainter {
   readonly out: PixelCanvas;
+  /** Where the head goes, for the portraits. */
+  headAt: Pt = [0, 0];
   private part: PixelCanvas;
   private x0 = 1e9;
   private y0 = 1e9;

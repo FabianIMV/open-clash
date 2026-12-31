@@ -95,8 +95,7 @@ export const PORTRAIT = 72;
 /** How far to the right and down the face is, for whoever has too much on the head. */
 const FACE_AT: Partial<Record<FighterId, [body: Pt, beast: Pt]>> = { zarek: [[6, 11], [20, 16]], alba: [[0, 43], [0, 43]] };
 
-function faceAt(any: AnyId, form: number): Pt {
-  const id = partsOf(any).head;
+function faceAt(id: FighterId, form: number): Pt {
   if (isFusion(form)) return FUSION_ART[id][form - INVERSE_FIRST].face ?? faceAt(id, form === INVERSE_FIRST ? INVERSE_FORM : 2);
   if (form === INVERSE_FORM) return INVERSE_ART[id].face ?? [0, 0];
   const own = REMADE[id]?.face ?? (id in BOSS_ART ? BOSS_ART[id as keyof typeof BOSS_ART].face : undefined);
@@ -108,6 +107,8 @@ const PORTRAIT_ZOOM = 4;
 /** The portrait of a form, a bit at a time: the body behind it takes as long as ten frames of a match. */
 export class PortraitJob {
   private body: RigPainter;
+  /** The one that the head comes from, when nobody has framed it yet. */
+  private guide: RigPainter | null = null;
 
   constructor(
     readonly id: AnyId,
@@ -117,15 +118,51 @@ export class PortraitJob {
     later = true
   ) {
     this.body = portraitBody(id, look, form, later);
+    const { head } = partsOf(id);
+    if (head !== id && !corners.has(`${head}${form}`)) this.guide = portraitBody(head, 0, form, later);
   }
 
   step(ms: number): PixelCanvas | null {
-    return this.body.work(Date.now() + ms) ? framePortrait(this.id, this.look, this.bust, this.form, this.body.out) : null;
+    const end = Date.now() + ms;
+    const { head } = partsOf(this.id);
+    if (this.guide) {
+      if (!this.guide.work(end)) return null;
+      cornerOf(head, this.form, this.guide);
+      this.guide = null;
+    }
+    if (!this.body.work(end)) return null;
+    // The same piece of the head for whoever wears it
+    const [x, y] = this.id === head ? cornerOf(head, this.form, this.body) : corners.get(`${head}${this.form}`)!;
+    return framePortrait(this.id, this.look, this.bust, this.form, this.body.out, [Math.round(this.body.headAt[0] + x), Math.round(this.body.headAt[1] + y)]);
   }
 }
 
 /** Head and shoulders, over the fighter's colors or cut out (`bust`). */
-export const paintPortrait = (id: AnyId, look: Look, bust = false, form = 0): PixelCanvas => framePortrait(id, look, bust, form, portraitBody(id, look, form, false).out);
+export function paintPortrait(id: AnyId, look: Look, bust = false, form = 0): PixelCanvas {
+  const job = new PortraitJob(id, look, bust, form, false);
+  for (;;) {
+    const done = job.step(1000);
+    if (done) return done;
+  }
+}
+
+/** The corner of the frame of each head in each form, from where the head goes. */
+const corners = new Map<string, Pt>();
+
+function cornerOf(id: FighterId, form: number, { out: pc, headAt }: RigPainter): Pt {
+  // Find the top of the head, and frame from there
+  const cx = (FOOT[0] + 2) * PORTRAIT_ZOOM;
+  let top = 0;
+  for (; top < pc.h; top++) {
+    let hit = false;
+    for (let x = cx - 14; x < cx + 14; x++) if (pc.alpha(x, top) > 0) hit = true;
+    if (hit) break;
+  }
+  const [right, down] = faceAt(id, form);
+  const corner: Pt = [cx - PORTRAIT / 2 + right - headAt[0], top - 5 + down - headAt[1]];
+  corners.set(`${id}${form}`, corner);
+  return corner;
+}
 
 function portraitBody(id: AnyId, look: Look, form: number, later: boolean): RigPainter {
   const stand = poseOf(id, 'idle0', form);
@@ -142,8 +179,7 @@ function portraitBody(id: AnyId, look: Look, form: number, later: boolean): RigP
   );
 }
 
-function framePortrait(id: AnyId, look: Look, bust: boolean, form: number, pc: PixelCanvas): PixelCanvas {
-  const z = PORTRAIT_ZOOM;
+function framePortrait(id: AnyId, look: Look, bust: boolean, form: number, pc: PixelCanvas, [dx, dy]: Pt): PixelCanvas {
   const out = new PixelCanvas(PORTRAIT, PORTRAIT);
   const c = form ? awakenedColors(id, look, form) : colorsOf(id, look);
   const night = hex('#0b0f24');
@@ -155,17 +191,6 @@ function framePortrait(id: AnyId, look: Look, bust: boolean, form: number, pc: P
       out.set(x, y, mix(a, b, Math.min(1, Math.floor((t + (((x + y * 2) % 4) - 1.5) * 0.02) * 7) / 6)));
     }
   }
-  // Find the top of the head, and frame from there
-  const cx = (FOOT[0] + 2) * z;
-  let top = 0;
-  for (; top < pc.h; top++) {
-    let hit = false;
-    for (let x = cx - 14; x < cx + 14; x++) if (pc.alpha(x, top) > 0) hit = true;
-    if (hit) break;
-  }
-  const [right, down] = faceAt(id, form);
-  const dx = cx - PORTRAIT / 2 + right;
-  const dy = top - 5 + down;
   for (let y = 0; y < PORTRAIT; y++) {
     for (let x = 0; x < PORTRAIT; x++) {
       if (pc.alpha(x + dx, y + dy) > 0) out.set(x, y, pc.get(x + dx, y + dy));

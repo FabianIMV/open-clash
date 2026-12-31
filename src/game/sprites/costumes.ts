@@ -834,7 +834,8 @@ export function paintFighter(id: AnyId, look: 0 | 1, pose: FullPose, phase = 0, 
   const art = body.head;
   const swap = pose.face === 'calm' ? {} : art[pose.face];
   const rows = art.calm.map((r, i) => (swap as Record<number, string>)[i] ?? r);
-  p.head(rows, { ...headPalette(c, partsOf(id).head), ...body.palette(c) }, [b.neck[0] + body.headAt[0] * z, b.neck[1] + body.headAt[1] * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
+  p.headAt = [b.neck[0] + body.headAt[0] * z, b.neck[1] + body.headAt[1] * z];
+  p.head(rows, { ...headPalette(c, partsOf(id).head), ...body.palette(c) }, p.headAt, pose.spin + pose.tilt + pose.lean * 0.35, z);
   p.end();
   kit.weapon?.(p, b, pose);
   arm(b.shoulderN, b.elbowN, b.handN, false);
