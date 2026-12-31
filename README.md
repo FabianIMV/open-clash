@@ -1,4 +1,4 @@
-# Open Clash (`v7.0.0`)
+# Open Clash (`v8.0.0`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -10,6 +10,7 @@ It is the sibling of **Open Realms**: its hero Rumbo is one of the fighters, and
 | ![A match in Root Village](docs/fight.png) | ![Super move](docs/super.png) |
 | ![A scene of the story](docs/story.png) | ![Nadir, the last boss](docs/nadir.png) |
 | ![Umbra awakens](docs/awakening.png) | ![Vesper and Cora, both awakened](docs/awakened.png) |
+| ![Running from Musgar](docs/titans.png) | ![Climbing Abisma](docs/titan-climb.png) |
 
 ## Roster & Worlds
 
@@ -74,6 +75,25 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels. When both are the same fighter, in any mode, an arrow says which one is yours and the rival is a shadow with a red edge.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
+- **World of the Titans**: no rival here, only something enormous that comes after you, and no giant to call (`G`). See below.
+
+## World of the Titans
+
+New in 8.0.0, from the wide button of the title screen. Five titans wait on a road, and each one opens when the one before has fallen. Any fighter you have can run.
+
+| Titan | Who it is | Land |
+|---|---|---|
+| **MUSGAR** | The Hill That Woke Up | Valley of Footprints |
+| **ABISMA** | The Tide That Walks | Drowned Causeway |
+| **OSARIO** | What the Desert Kept | Glass Dunes |
+| **FRAGUA** | The Mountain That Swallowed a Factory | Burning Stairs |
+| **OCASO** | The Last Evening | Roof Of The Sky |
+
+1. **Run.** It is behind you all the way, and it does not get tired. Jump (`A`, twice in the air), slide (`▼`), break walls (`B`), and dash through what you cannot avoid (`Y`). Its hands slam, sweep and come out of the ground, always with a mark before. A shot (`X`) or the Super (`★`) slows it down, and the orange sparks fill the bar for the awakening, the inverse form and the fusions.
+2. **Climb.** At the end of the way a trap holds it, and you go up its body while its other hand looks for you. Break its three cores.
+3. **Grow.** Only the last one: your fighter becomes as big as it is, and they settle it.
+
+Each titan gives up to three stars: for beating it, for doing it without being caught, and for 80% of the sparks. A fallen titan can be run from **without an end**, faster and faster, and the farthest metre is kept. The CPU level of the title screen also counts here: hearts, how close it runs, and how long the marks last.
 
 ## Combat System & Controls
 
@@ -375,8 +395,9 @@ From the first win there is also a copy in the cloud (Supabase), with no account
   - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; the two fusions are painted while the match goes on; giants are puppets, whose pieces are painted once and moved every frame; effects and eighteen arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
   - `src/game/story.ts`, `storyDay.ts`, `stories/`: the chapters of the stories and what everybody says in them.
+  - `src/game/titans/`: the World of the Titans, a game of its own (TypeScript, without the Rust engine): the race, the climb and the duel, the five titans and their lands.
   - `src/storage/`: the save on the phone and its copy in the cloud.
-  - `src/audio/`: 22 original 4-channel chiptune tracks + 36 synthesized combat SFX.
+  - `src/audio/`: 25 original 4-channel chiptune tracks + 44 synthesized SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI
@@ -391,6 +412,8 @@ npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
 npm run preview       # Play CPU matches in Node and save screenshots to preview-out/
 npm run preview -- moves out 0 0 11   # Every power of a fighter (Kairo, in the first world) at a phase: 0 to 3, 11 to 13 for the inverse form, or 22, 23, 32, 33 for the fusions
 npm run preview -- giants out 3 1 3   # The giant of a fighter (Cora against Bram, in her harbor): call, blow, wrath and duel
+npm run preview -- titans out musgar 0 run   # A race from a titan (or climb, duel, intro) with a fighter, by index
+npx tsx scripts/titan-bot.ts          # Bots run from every titan: who wins, and how close it was
 npx tsx scripts/preview/roster.ts out.png 2 4 idle0,face kairo   # Contact sheets of fighters, effects and worlds
 npm start             # Launch in Expo Go
 ```

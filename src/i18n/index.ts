@@ -10,6 +10,7 @@ import { ES_GIANTS } from './giants';
 import { ES_INVERSE } from './inverse';
 import { ES_REVES } from './reves';
 import { ES_SCREENS } from './screens';
+import { ES_TITANS } from './titans';
 
 export type Lang = 'en' | 'es';
 let currentLang: Lang = 'en';
@@ -39,6 +40,7 @@ export const ES: Record<string, string> = {
   ...ES_ASCUA,
   ...ES_REVES,
   ...ES_SCREENS,
+  ...ES_TITANS,
   'OPEN CLASH': 'OPEN CLASH',
   'ARCADE': 'ARCADE',
   'VERSUS CPU': 'VERSUS CPU',
@@ -417,6 +419,10 @@ const TEMPLATES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [/^LV (\d+)$/, (m) => `NV ${m[1]}`],
   [/^CHAPTER (\d+)$/, (m) => `CAPÍTULO ${m[1]}`],
   [/^(\w+) UNLOCKED!$/, (m) => `¡${m[1]} YA SE PUEDE ELEGIR!`],
+  [/^(\w+) HAS FALLEN!$/, (m) => `¡${m[1]} HA CAÍDO!`],
+  [/^Beat (\w+) to go on$/, (m) => `Derriba a ${m[1]} para seguir`],
+  [/^Beat (\w+) to run without an end$/, (m) => `Derriba a ${m[1]} para correr sin fin`],
+  [/^(\d+)% of the sparks$/, (m) => `${m[1]}% de las chispas`],
   [/^ROUND (\d+)$/, (m) => `RONDA ${m[1]}`],
 ];
 

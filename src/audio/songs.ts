@@ -1,10 +1,13 @@
 // ============================================================================
-// Original 4-channel chiptune soundtrack for Open Clash (22 themes).
+// Original 4-channel chiptune soundtrack for Open Clash (25 themes).
 // ============================================================================
 
 import { fogMoorSong } from './beyond/fogMoor';
 import { dragonsCradleSong } from './beyond/dragonsCradle';
 import { overturnedLakeSong } from './beyond/overturnedLake';
+import { titanChaseSong } from './beyond/titanChase';
+import { titanClimbSong } from './beyond/titanClimb';
+import { titanDuelSong } from './beyond/titanDuel';
 import type { Song } from './chiptune';
 import { arp, ARP, bars, BASS, bassLine, drumLoop, LEAD, LEAD_SHARP } from './compose';
 import type { BgmTrackId } from '../game/types';
@@ -467,6 +470,9 @@ const BUILDERS: Record<BgmTrackId, () => Song> = {
   dragons_cradle: dragonsCradleSong,
   story: storySong,
   victory: victorySong,
+  titan_chase: titanChaseSong,
+  titan_climb: titanClimbSong,
+  titan_duel: titanDuelSong,
 };
 
 export function getSong(track: BgmTrackId): Song {

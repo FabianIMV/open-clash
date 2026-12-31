@@ -34,9 +34,13 @@ const POOL_SIZES: Partial<Record<SfxId, number>> = {
   land: 2,
   dash: 2,
   menu_move: 2,
+  spark: 3,
+  titan_step: 2,
+  smash: 2,
+  titan_slam: 2,
 };
 
-const SFX_VOLUME: Partial<Record<SfxId, number>> = { land: 0.5, whoosh_light: 0.55, menu_move: 0.55 };
+const SFX_VOLUME: Partial<Record<SfxId, number>> = { land: 0.5, whoosh_light: 0.55, menu_move: 0.55, spark: 0.45, titan_step: 0.55 };
 
 class ClashSoundManager {
   private initialized = false;

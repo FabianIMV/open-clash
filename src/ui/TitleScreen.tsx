@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
 import { ALL_CHAPTERS, ARCS, wonOf } from '../game/story';
+import { fallen, REALMS } from '../game/titans/realms';
 import type { GameModeId, GameSettings, SaveProgress } from '../game/types';
 import type { Cloud } from '../storage/useCloud';
 import { CloudPanel } from './CloudPanel';
@@ -22,10 +23,11 @@ interface Props {
   height: number;
   onSelectMode: (mode: GameModeId) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onTitans: () => void;
 }
 
 /** The demo match leaves this part of the screen to the buttons. */
-export const TITLE_STRIP_H = 100;
+export const TITLE_STRIP_H = 136;
 
 const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'] as const;
 
@@ -37,7 +39,7 @@ const MODES: Array<{ id: GameModeId; name: string; sub: string; color: string; e
   { id: 'training', name: 'TRAINING', sub: 'Practice every move', color: '#1f7f56', edge: '#8ff0b8' },
 ];
 
-export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets, width, height, onSelectMode, onUpdateSettings }) => {
+export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets, width, height, onSelectMode, onUpdateSettings, onTitans }) => {
   const [help, setHelp] = useState(false);
   const [clouds, setClouds] = useState(false);
   const chapters = ARCS.reduce((n, a) => n + wonOf(a.id, progress), 0);
@@ -61,6 +63,14 @@ export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets
       </View>
 
       <View>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr('WORLD OF THE TITANS')} onPress={onTitans} style={({ pressed }) => [styles.mode, styles.titans, pressed && kit.btnDown]}>
+          <Txt size={12} color={C.gold} lines={1}>
+            {tr('WORLD OF THE TITANS')}
+          </Txt>
+          <Txt size={7} color={C.cream} lines={1}>
+            {`${tr('Run, climb and bring them down')}  ${fallen(progress)}/${REALMS.length}`}
+          </Txt>
+        </Pressable>
         <View style={styles.modes}>
           {MODES.map((m) => (
             <Pressable
@@ -137,6 +147,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 11,
   },
+  /** Over the others, and as wide as three of them. */
+  titans: { flex: 0, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8, backgroundColor: '#0f5a4c', borderTopColor: '#6ff0c8' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 11 },
   help: { backgroundColor: 'rgba(6, 6, 20, 0.7)', alignItems: 'center', justifyContent: 'center' },
   helpBox: { width: '88%', maxWidth: 680, padding: 16 },

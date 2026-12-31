@@ -67,7 +67,7 @@ function toImage(width: number, height: number, pixels: Uint8Array): SkImage {
   return img;
 }
 
-function toSheet(data: AtlasData): Sheet {
+export function toSheet(data: AtlasData): Sheet {
   const frames = new Map<string, SpriteFrame>();
   for (const [name, f] of data.frames) {
     frames.set(name, { src: Skia.XYWHRect(f.x, f.y, f.w, f.h), w: f.w, h: f.h, ax: f.ax, ay: f.ay });
@@ -75,7 +75,7 @@ function toSheet(data: AtlasData): Sheet {
   return { image: toImage(data.width, data.height, data.pixels), frames };
 }
 
-function toPicture(pc: PixelCanvas): Picture2D {
+export function toPicture(pc: PixelCanvas): Picture2D {
   return { image: toImage(pc.w, pc.h, pc.data), src: Skia.XYWHRect(0, 0, pc.w, pc.h), w: pc.w, h: pc.h };
 }
 
