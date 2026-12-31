@@ -76,7 +76,7 @@ function wake(c: SkCanvas, f: FighterView, p: ProjectileView, name: FusionPiece,
 }
 
 /** Pieces of the floor that jump. `k` from 0 to 1. */
-function rubble(c: SkCanvas, pal: readonly string[], x: number, k: number, wide: number, tall: number): void {
+export function rubble(c: SkCanvas, pal: readonly string[], x: number, k: number, wide: number, tall: number): void {
   if (k < 0 || k >= 1) return;
   for (let i = 0; i < 10; i++) {
     const s = 4 + (i % 3) * 3;
@@ -86,7 +86,7 @@ function rubble(c: SkCanvas, pal: readonly string[], x: number, k: number, wide:
 }
 
 /** A ring of blocks that opens. */
-function ring(c: SkCanvas, x: number, y: number, r: number, tall: number, color: string, alpha: number): void {
+export function ring(c: SkCanvas, x: number, y: number, r: number, tall: number, color: string, alpha: number): void {
   if (alpha <= 0) return;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;

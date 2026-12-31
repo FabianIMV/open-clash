@@ -21,6 +21,7 @@ import { TRANSFORMS } from '../sprites/costumes';
 import { FighterSheetJob, lastPhaseJob, paintPortrait, PortraitJob, paintPose, phaseJob, type Look, type TransformJob } from '../sprites/fightersArt';
 import { buildFxAtlas } from '../sprites/fxArt';
 import { AwakenedFxJob, FusionFxJob, RecolorJob } from '../sprites/phaseTwo';
+import { GiantJob } from '../sprites/giants';
 import { paintStage } from '../sprites/stageArt';
 import type { PixelCanvas } from '../sprites/pixels';
 import { AWAKE_FIRST, formOf, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, POWER_BURST, type FighterId, type FighterView, type MatchView, type StageId } from '../types';
@@ -118,11 +119,15 @@ const jobs = new Map<string, FighterSheetJob>();
 const awakenJobs = new Map<string, AwakenJob | TransformJob>();
 const awakenedFx = new Recent<Partial<Record<Form, Sheet>>>(4);
 const awakenedFxJobs = new Map<string, AwakenedFxJob | RecolorJob>();
+const giants = new Recent<Sheet>(4);
+const giantJobs = new Map<FighterId, GiantJob>();
 let fx: Sheet | null = null;
 
 /** Shares of the work: its usual sheet, then every form. The rest, its awakened effects. */
 const PAINTING = 0.4;
 const SWAPPING = 0.42;
+/** And its giant. */
+const GIANT = 0.04;
 
 /** The inverse form is painted from nothing: it takes most of that time. */
 const SHARE: Record<(typeof FORMS)[number], number> = { 1: 0.05, 2: 0.05, 3: 0.05, [INVERSE_FORM]: 0.85 };
@@ -170,7 +175,7 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
       done += PAINTING;
       const swaps = sum(FORMS.map((form) => prepareSwap(ready, id, look, form, end) * SHARE[form]));
       done += SWAPPING * swaps;
-      if (swaps > 1 - 1e-6) done += ((1 - PAINTING - SWAPPING) * sum(FORMS.map((phase) => prepareFx(id, phase, end)))) / FORMS.length;
+      if (swaps > 1 - 1e-6) done += GIANT * prepareGiant(id, end) + ((1 - PAINTING - SWAPPING - GIANT) * sum(FORMS.map((phase) => prepareFx(id, phase, end)))) / FORMS.length;
       continue;
     }
     if (Date.now() >= end) {
@@ -200,6 +205,22 @@ export function prepare(ms: number, stage: StageId, cast: Array<[FighterId, Look
     done++;
   }
   return done > total - 1e-6 ? 1 : done / total;
+}
+
+/** The pieces of the giant of a fighter, or null while they are being painted. */
+export function getGiant(id: FighterId): Sheet | null {
+  return giants.get(id) ?? null;
+}
+
+function prepareGiant(id: FighterId, end: number): number {
+  if (giants.get(id)) return 1;
+  let job = giantJobs.get(id);
+  if (!job) giantJobs.set(id, (job = new GiantJob(id)));
+  const data = Date.now() < end ? job.step(end - Date.now()) : null;
+  if (!data) return Math.min(0.99, job.progress);
+  giants.set(id, toSheet(data));
+  giantJobs.delete(id);
+  return 1;
 }
 
 /** Effects of an awakened fighter, or null while they are being painted. */

@@ -399,6 +399,9 @@ export function frameOf(f: FighterView, clock: number): FrameName {
       return af < 3 ? 'crouch_in' : 'crouch';
     case 'jump':
       return f.vy < -3 ? 'jump_up' : f.vy < 3.5 ? 'jump_top' : 'jump_fall';
+    case 'call':
+      // Down to the floor, and up with it
+      return af < 5 ? 'power_a' : af < 32 ? 'power_b' : 'idle0';
     case 'dash':
       return f.vx * f.facing < 0 ? 'backdash' : 'dash';
     case 'block':

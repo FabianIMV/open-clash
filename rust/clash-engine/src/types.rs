@@ -2,6 +2,8 @@
 // Core data types, fighter specs, frame data, and constants for Open Clash.
 // ============================================================================
 
+use crate::giant::Giant;
+
 /// The arena is wider than the screen: the client's camera follows the fight.
 pub const WORLD_W: f32 = 1080.0;
 pub const ARENA_LEFT: f32 = 44.0;
@@ -33,7 +35,9 @@ pub const IN_SUPER: u32 = 1 << 8;
 pub const IN_POWER: u32 = 1 << 9;
 /// Turns into the inverse form (see `inverse.rs`), with the same gauge.
 pub const IN_INVERT: u32 = 1 << 10;
-pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER | IN_POWER | IN_INVERT;
+/// Calls the giant, and tells it to strike (see `giant.rs`).
+pub const IN_GIANT: u32 = 1 << 11;
+pub const IN_BUTTONS: u32 = IN_LIGHT | IN_HEAVY | IN_SPECIAL | IN_DASH | IN_SUPER | IN_POWER | IN_INVERT | IN_GIANT;
 /// Passed instead of a bitmask: the CPU plays that fighter.
 pub const IN_CPU: u32 = 0xFFFF_FFFF;
 
@@ -48,7 +52,8 @@ pub const B_SUPER: usize = 4;
 pub const B_UP: usize = 5;
 pub const B_POWER: usize = 6;
 pub const B_INVERT: usize = 7;
-pub const BUTTONS: usize = 8;
+pub const B_GIANT: usize = 8;
+pub const BUTTONS: usize = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -564,6 +569,7 @@ pub enum Action {
     FeralSkill = 28,
     FeralSuper = 29,
     Fused = 30, // The Super of a fusion (see `fusion.rs`)
+    Call = 31, // Calls its giant (see `giant.rs`)
 }
 
 impl Action {
@@ -600,6 +606,7 @@ impl Action {
             Self::FeralSkill => "feral_skill",
             Self::FeralSuper => "feral_super",
             Self::Fused => "fused",
+            Self::Call => "call",
         }
     }
 }
@@ -698,6 +705,8 @@ pub struct Fighter {
     pub note_timer: u8,
     pub low_guard: bool,
     pub prev_input: u32,
+    /// Buttons pressed since the last frame of a duel of giants.
+    pub mash: u8,
     pub buf: [u8; BUTTONS],
     pub tap_dir: i8,
     pub tap_timer: u8,
@@ -756,6 +765,7 @@ impl Fighter {
             note_timer: 0,
             low_guard: false,
             prev_input: 0,
+            mash: 0,
             buf: [0; BUTTONS],
             tap_dir: 0,
             tap_timer: 0,
@@ -899,6 +909,9 @@ pub mod shot {
     pub const MISSILE: u8 = 43;
     pub const WALL: u8 = 44;
     pub const FIST: u8 = 45;
+    /// Those of the giants: a blow, and all they have.
+    pub const BLOW: u8 = 46;
+    pub const WRATH: u8 = 47;
 }
 
 #[derive(Clone, Debug)]
@@ -935,6 +948,7 @@ impl Projectile {
                 | shot::BLOT | shot::THORN | shot::DAWN | shot::RIPPLE | shot::FLOCK | shot::EMBER
                 | shot::BREATH | shot::BEAM | shot::FANG
                 | shot::RISE | shot::DROP | shot::HALO | shot::MINE | shot::VORTEX | shot::WALL | shot::FIST
+                | shot::BLOW | shot::WRATH
         )
     }
 }
@@ -987,6 +1001,10 @@ pub struct MatchWorld {
     /// Story: the second fighter is a boss, tougher and always ready to awaken.
     pub boss: bool,
     pub fighters: [Fighter; 2],
+    pub giants: [Giant; 2],
+    /// Frames of the duel of the giants, 0 when there is none, and who is winning it: 100 is the first one.
+    pub duel: u16,
+    pub duel_push: i32,
     pub projectiles: Vec<Projectile>,
     pub sparks: Vec<Spark>,
     pub phase: MatchPhase,

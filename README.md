@@ -75,7 +75,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 - **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels. When both are the same fighter, in any mode, an arrow says which one is yours and the rival is a shadow with a red edge.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
-- **World of the Titans**: no rival here, only something enormous that comes after you. See below.
+- **World of the Titans**: no rival here, only something enormous that comes after you, and no giant to call (`G`). See below.
 
 ## World of the Titans
 
@@ -105,6 +105,7 @@ Each titan gives up to three stars: for beating it, for doing it without being c
 - **`▼`+`X` in the air**: a third one, only from a jump.
 - **`Y`**: **parry** without a direction (no damage and more meter), **dash** with one.
 - **`★ SUPER`**: with the bar full, a cinematic freeze-frame and your fighter's Super move.
+- **`G`**: with half of the Super bar, your fighter's **giant** (see below).
 - Hitting a rival in the middle of an attack is a **counter**: more damage and more stun.
 
 ## Awakening (`Z`)
@@ -305,6 +306,45 @@ With the bar full once more, either button takes it to phase 3.
 | BRUMA | Shepherd With Horns | Flock of Lanterns | Black Sheep | The Ram Counts You Too |
 | ASCUA | Dragon of Rain and Fire | Fangs and Downpour | The Egg Under the Water | Storm Over the Nest |
 
+## Giants (`G`)
+
+New in 7.0.0. With **half of the Super bar**, `G` calls the giant of your fighter: a creature that fills the screen behind them and fights by their side for **10 seconds**. Nothing has to be awakened first, so it is the earliest of the great powers, and it goes with any form.
+
+- **`G` again**: the giant strikes. Every few moments, as the light of the button says.
+- **`▼` + `G`**: its **wrath**, the strongest blow it has, and it leaves.
+- **It covers you**: it takes part of every blow that you take, throws aside, and has a life of its own (the small bar under your feet). It breaks when it runs out.
+- **Answer**: with the giant of the rival out, yours costs only a **quarter** of the bar.
+- **Duel**: when two giants stand and one strikes, they lock hands. Any button pushes: whoever presses faster shatters the other one, and hurts the fighter behind it (it never finishes a round).
+
+A light blue edge is always yours, and a red one, of the rival. With two of the same fighter, the giant of the rival is red all over. The CPU calls them, answers and has duels too.
+
+| Fighter | Giant | Blow | Wrath | Kind |
+|---|---|---|---|---|
+| KAIRO | Whale of the High Winds | Sweep | The Sky Falls In (crush) | Colossus |
+| BRAM | The Anvil That Stood Up | Slam | Last Blow of the Shift (crush) | Colossus |
+| VESPER | Chameleon of a Thousand Signs | Grasp | Every Sign Goes Out (rain) | Beast |
+| CORA | Octopus of the Drowned Lighthouse | Sweep | Night of Shipwrecks (rain) | Shell |
+| SOLIS | Giant of Boiling Glass | Breath | Noon in a Bottle (ray) | Shell |
+| UMBRA | The Bell Tower That Walks | Cut | The Hour Nobody Rang (ray) | Colossus |
+| RUMBO | The Inn on the Snail | Slam | No Vacancies (crush) | Shell |
+| NIVA | Mammoth of the Frozen Bells | Sweep | Avalanche in C Major (rain) | Shell |
+| TAMBO | Rhino of the First Storm | Slam | The Ground Claps (crush) | Colossus |
+| ORIEL | Peacock of Mirrors | Breath | A Hundred Eyes of Light (ray) | Shell |
+| NADIR | The Moth That Ate the Moon | Grasp | Crumbs of the Moon (rain) | Shell |
+| ZAREK | Crocodile of the Moon River | Cut | The River Closes Its Mouth (crush) | Beast |
+| MIRELA | Tiger of Seven Brushstrokes | Cut | The Inkwell Tips Over (rain) | Beast |
+| BOLDO | The Tortoise With a Valley | Slam | The Valley Sits Down (crush) | Shell |
+| ALBA | The Rooster That Wakes the Sun | Breath | First Crow of the World (ray) | Beast |
+| REVES | The Puppet Without Strings | Grasp | The Theater Turns Around (ray) | Colossus |
+| BRUMA | The Dog That Guards the Fog | Slam | The Moon Rains Lanterns (rain) | Beast |
+| ASCUA | Mother of Ash | Breath | What the Mother Kept (ray) | Colossus |
+
+- **Blows**: a *slam* falls on the rival, a *sweep* has to be jumped, a *cut* can be ducked, a *breath* burns three times and a *grasp* brings the rival from far away. All of them can be blocked.
+- **Wraths**: *crush* (it falls on the rival), *rain* (all over the arena) and *ray* (from side to side).
+- **Kinds**: a *shell* takes half of each blow, a *beast* strikes more often and a *colossus* hits the hardest.
+
+The rules live in `rust/clash-engine/src/giant.rs`, and the art in `src/game/sprites/giants/`, a file for each.
+
 ## Blows of Each Form
 
 `A` and `B` also change with the form, in one of seven ways:
@@ -350,14 +390,14 @@ From the first win there is also a copy in the cloud (Supabase), with no account
 
 ## Architecture
 
-- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `inverse.rs`, `fusion.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
+- **Rust Engine** (`rust/clash-engine`): zero-dependency 60 Hz simulation (`types.rs`, `moves.rs`, `sim.rs`, `power.rs`, `ultra.rs`, `inverse.rs`, `fusion.rs`, `giant.rs`, `air.rs`, `ai.rs`, `json.rs`, `lib.rs`, `tests.rs`) compiled to `wasm32-unknown-unknown` and converted to pure JS (`src/engine/generated/clashEngine.js`) using Binaryen's `wasm2js`.
 - **TypeScript + Skia Client** (`src/`):
-  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; the two fusions are painted while the match goes on; effects and eighteen arenas in parallax layers.
+  - `src/game/sprites/`: procedural pixel art. Fighters are skeletons with poses and costumes, painted into 78 frames per fighter and look while the versus screen is up, and as many again for the body of the inverse form; the two fusions are painted while the match goes on; giants are puppets, whose pieces are painted once and moved every frame; effects and eighteen arenas in parallax layers.
   - `src/game/render/`: camera, afterimages, hit effects, HUD, versus screen and Super cut-in.
   - `src/game/story.ts`, `storyDay.ts`, `stories/`: the chapters of the stories and what everybody says in them.
   - `src/game/titans/`: the World of the Titans, a game of its own (TypeScript, without the Rust engine): the race, the climb and the duel, the five titans and their lands.
   - `src/storage/`: the save on the phone and its copy in the cloud.
-  - `src/audio/`: 25 original 4-channel chiptune tracks + 40 synthesized SFX.
+  - `src/audio/`: 25 original 4-channel chiptune tracks + 44 synthesized SFX.
   - `src/i18n/`: full **English / Español** support; the first start follows the phone's language.
 
 ## Development & CI
@@ -371,6 +411,7 @@ npm run typecheck     # TypeScript strict typecheck
 npm run verify        # End-to-end engine, sprite, audio, asset & i18n checks
 npm run preview       # Play CPU matches in Node and save screenshots to preview-out/
 npm run preview -- moves out 0 0 11   # Every power of a fighter (Kairo, in the first world) at a phase: 0 to 3, 11 to 13 for the inverse form, or 22, 23, 32, 33 for the fusions
+npm run preview -- giants out 3 1 3   # The giant of a fighter (Cora against Bram, in her harbor): call, blow, wrath and duel
 npm run preview -- titans out musgar 0 run   # A race from a titan (or climb, duel, intro) with a fighter, by index
 npx tsx scripts/titan-bot.ts          # Bots run from every titan: who wins, and how close it was
 npx tsx scripts/preview/roster.ts out.png 2 4 idle0,face kairo   # Contact sheets of fighters, effects and worlds

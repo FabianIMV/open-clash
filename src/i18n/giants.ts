@@ -1,0 +1,68 @@
+// ============================================================================
+// Spanish of the giants: their names, how they leave, and what their button
+// says. `index.ts` joins it.
+// ============================================================================
+
+export const ES_GIANTS: Record<string, string> = {
+  // The giant, and its last blow
+  'Whale of the High Winds': 'Ballena de los Vientos Altos',
+  'The Sky Falls In': 'El Cielo se Viene Abajo',
+  'The Anvil That Stood Up': 'El Yunque que se Puso de Pie',
+  'Last Blow of the Shift': 'Último Golpe del Turno',
+  'Chameleon of a Thousand Signs': 'Camaleón de los Mil Letreros',
+  'Every Sign Goes Out': 'Se Apagan Todos los Letreros',
+  'Octopus of the Drowned Lighthouse': 'Pulpo del Faro Hundido',
+  'Night of Shipwrecks': 'Noche de Naufragios',
+  'Giant of Boiling Glass': 'Gigante de Vidrio Hirviendo',
+  'Noon in a Bottle': 'Mediodía en una Botella',
+  'The Bell Tower That Walks': 'El Campanario que Camina',
+  'The Hour Nobody Rang': 'La Hora que Nadie Tocó',
+  'The Inn on the Snail': 'La Posada del Caracol',
+  'No Vacancies': 'No Quedan Habitaciones',
+  'Mammoth of the Frozen Bells': 'Mamut de las Campanas Heladas',
+  'Avalanche in C Major': 'Avalancha en Do Mayor',
+  'Rhino of the First Storm': 'Rino de la Primera Tormenta',
+  'The Ground Claps': 'El Suelo Aplaude',
+  'Peacock of Mirrors': 'Pavo Real de Espejos',
+  'A Hundred Eyes of Light': 'Cien Ojos de Luz',
+  'The Moth That Ate the Moon': 'La Polilla que se Comió la Luna',
+  'Crumbs of the Moon': 'Migajas de la Luna',
+  'Crocodile of the Moon River': 'Cocodrilo del Río de la Luna',
+  'The River Closes Its Mouth': 'El Río Cierra la Boca',
+  'Tiger of Seven Brushstrokes': 'Tigre de Siete Pinceladas',
+  'The Inkwell Tips Over': 'Se Vuelca el Tintero',
+  'The Tortoise With a Valley': 'La Tortuga con un Valle',
+  'The Valley Sits Down': 'El Valle se Sienta',
+  'The Rooster That Wakes the Sun': 'El Gallo que Despierta al Sol',
+  'First Crow of the World': 'El Primer Canto del Mundo',
+  'The Puppet Without Strings': 'La Marioneta sin Hilos',
+  'The Theater Turns Around': 'El Teatro se Da la Vuelta',
+  'The Dog That Guards the Fog': 'El Perro que Guarda la Niebla',
+  'The Moon Rains Lanterns': 'Llueven Faroles de la Luna',
+  'Mother of Ash': 'Madre de la Ceniza',
+  'What the Mother Kept': 'Lo que Guardó la Madre',
+
+  // Its button, and the duel
+  'GIANT': 'GIGANTE',
+  'ANSWER': 'RESPONDE',
+  'STRIKE': 'ATACA',
+  'GIANTS': 'GIGANTES',
+  'GIANT DUEL': 'DUELO DE GIGANTES',
+  'MASH THE BUTTONS!': '¡PULSA SIN PARAR!',
+
+  // The list of moves
+  'Falls on the rival': 'Cae sobre el rival',
+  'Sweeps the floor: it has to be jumped': 'Barre el suelo: hay que saltarlo',
+  'Cuts at chest height: it can be ducked': 'Corta a la altura del pecho: se esquiva agachándose',
+  'Breathes and burns three times': 'Su aliento quema tres veces',
+  'Grabs from far away and brings the rival': 'Agarra desde lejos y trae al rival',
+  'Takes half of every blow': 'Recibe la mitad de cada golpe',
+  'Strikes more often': 'Ataca más seguido',
+  'Hits the hardest': 'Es el que pega más fuerte',
+  'Call your giant: half of the Super bar': 'Llama a tu gigante: media barra de súper',
+  'With it by your side: it strikes': 'Con tu gigante al lado: él ataca',
+  'Its last blow, the strongest one, and it leaves': 'Su último golpe, el más fuerte, y se va',
+  'It stays 10 seconds and takes part of the blows meant for you. Two giants face to face fight a duel: press any button faster than the rival': 'Se queda 10 segundos y recibe parte de los golpes que van para ti. Dos gigantes frente a frente pelean un duelo: pulsa cualquier botón más rápido que el rival',
+  'If the rival has one out, yours costs half as much': 'Si el rival ya tiene uno, el tuyo cuesta la mitad',
+  '18 fighters, each with a giant to call': '18 luchadores, cada uno con su gigante',
+};
