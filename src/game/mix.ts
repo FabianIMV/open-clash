@@ -81,6 +81,10 @@ export function acting(m: MatchView): PureMatch {
   return { ...m, fighters: [pieceOf(a, partOf(a.action)), pieceOf(b, partOf(b.action))] };
 }
 
+/** Those whose awakening gives something to one of their powers: it goes with the power, and the head brings another gift (`gift_is_a_move` in the engine). */
+const MOVE_GIFTS: readonly FighterId[] = ['vesper', 'solis', 'rumbo', 'niva', 'tambo', 'oriel', 'mirela'];
+export const giftIsAMove = (id: FighterId): boolean => MOVE_GIFTS.includes(id);
+
 // ------------------------------------------------------------------ its name
 
 /** Syllables of each fighter, as a head, as a body and as a power. */

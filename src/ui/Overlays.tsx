@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { tr } from '../i18n';
+import { fighterAt } from '../game/mix';
 import { DUMMIES, FIGHTERS, type GameModeId } from '../game/types';
 import type { Look } from '../game/sprites/fightersArt';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
@@ -28,7 +29,7 @@ export const PauseMenu: React.FC<PauseProps> = ({ fighter, mode, dummy, height, 
     <View style={[kit.cover, styles.shade]}>
       <View style={[kit.panel, styles.box, moves && styles.wide]}>
         <Txt size={12} color={C.gold} style={styles.center}>
-          {moves ? `${FIGHTERS[fighter].name} · ${tr('MOVES')}` : tr('PAUSE')}
+          {moves ? `${fighterAt(fighter).name} · ${tr('MOVES')}` : tr('PAUSE')}
         </Txt>
         {moves ? (
           <>
@@ -79,7 +80,7 @@ interface ResultProps {
 }
 
 export const ResultPanel: React.FC<ResultProps> = ({ result: r, onNext, onRematch, onFighters, onExit }) => {
-  const winner = FIGHTERS[r.won ? r.p1 : r.p2];
+  const winner = fighterAt(r.won ? r.p1 : r.p2);
   const goesOn = r.won && ((r.mode === 'arcade' && !r.arcadeDone) || r.mode === 'survival' || r.mode === 'story');
   const title = r.arcadeDone ? 'ARCADE CHAMPION!' : r.won && r.mode === 'story' ? 'CHAPTER CLEARED!' : r.won ? 'YOU WIN!' : r.mode === 'survival' ? 'SURVIVAL OVER' : 'DEFEAT';
   return (

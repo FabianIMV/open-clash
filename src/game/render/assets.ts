@@ -109,15 +109,16 @@ export type Form = (typeof FORMS)[number] | typeof INVERSE_FIRST | typeof AWAKE_
 interface Cast {
   base: Sheet;
   forms: Partial<Record<Form, Sheet>>;
+  /** The forms that are being painted. */
+  jobs: Partial<Record<Form, AwakenJob | TransformJob>>;
 }
 
 /** Bodies: both of a match, and the two before them. */
 const casts = new Recent<Cast>(4);
 const stages = new Recent<StageImages>(3);
 const pictures = new Recent<Picture2D>(44);
-const jobs = new Map<string, FighterSheetJob>();
-/** The last part of the key is the form. */
-const awakenJobs = new Map<string, AwakenJob | TransformJob>();
+/** Half painted fighters. In the workshop there can be a new one with every touch. */
+const jobs = new Recent<FighterSheetJob>(6);
 /** By who they are of: a forged fighter takes them from its three parts. */
 const awakenedFx = new Recent<Partial<Record<Form, Sheet>>>(8);
 const awakenedFxJobs = new Map<string, AwakenedFxJob | RecolorJob>();
@@ -187,10 +188,11 @@ export function prepare(ms: number, stage: StageId, cast: Array<[AnyId, Look]>):
     }
     const data = job.step(Math.max(1, end - Date.now()));
     if (data) {
-      casts.set(key, { base: toSheet(data), forms: {} });
+      const own: Cast = { base: toSheet(data), forms: {}, jobs: {} };
+      casts.set(key, own);
       jobs.delete(key);
       // The third form of who changes of body comes out of the second one
-      for (const phase of FORMS) if (phase !== 3 || !transforms(id)) awakenJobs.set(`${key}${phase}`, phaseJob(id, look, data, phase));
+      for (const phase of FORMS) if (phase !== 3 || !transforms(id)) own.jobs[phase] = phaseJob(id, look, data, phase);
       done += PAINTING;
     } else {
       done += job.progress * PAINTING;
@@ -212,13 +214,12 @@ export function getAwakenedFx(id: FighterId, phase: Form): Sheet | null {
 
 function prepareSwap(cast: Cast, id: AnyId, look: Look, phase: Form, end: number): number {
   if (cast.forms[phase]) return 1;
-  const key = `${keyOf(id, look)}${phase}`;
-  const job = awakenJobs.get(key);
+  const job = cast.jobs[phase];
   const data = job && Date.now() < end ? job.step(end - Date.now()) : null;
   if (!data) return Math.min(0.99, job?.progress ?? 0);
   cast.forms[phase] = toSheet(data);
-  awakenJobs.delete(key);
-  if (phase === 2 && transforms(id)) awakenJobs.set(`${keyOf(id, look)}3`, lastPhaseJob(id, look, data));
+  delete cast.jobs[phase];
+  if (phase === 2 && transforms(id)) cast.jobs[3] = lastPhaseJob(id, look, data);
   return 1;
 }
 

@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type
 import { Canvas, FilterMode, Image, MipmapMode } from '@shopify/react-native-skia';
 import { getPortrait } from '../game/render/assets';
 import type { Look } from '../game/sprites/fightersArt';
-import type { FighterId } from '../game/types';
+import type { AnyId } from '../game/types';
 
 export const FONT = 'PressStart2P_400Regular';
 
@@ -83,7 +83,7 @@ export const Chip: React.FC<{ label: string; value?: string; on?: boolean; onPre
 );
 
 /** The portrait of a fighter in any of its forms, crisp at any size. */
-export const Face: React.FC<{ id: FighterId; look?: Look; form?: number; size: number; flip?: boolean; dim?: boolean }> = React.memo(({ id, look = 0, form = 0, size, flip = false, dim = false }) => (
+export const Face: React.FC<{ id: AnyId; look?: Look; form?: number; size: number; flip?: boolean; dim?: boolean }> = React.memo(({ id, look = 0, form = 0, size, flip = false, dim = false }) => (
   <View pointerEvents="none" style={{ width: size, height: size, opacity: dim ? 0.35 : 1, transform: [{ scaleX: flip ? -1 : 1 }] }}>
     <Canvas style={{ width: size, height: size }}>
       <Image image={getPortrait(id, look, false, form).image} x={0} y={0} width={size} height={size} fit="fill" sampling={{ filter: FilterMode.Nearest, mipmap: MipmapMode.None }} />
