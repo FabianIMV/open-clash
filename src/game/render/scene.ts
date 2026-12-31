@@ -3,6 +3,7 @@
 // bars that drain. Runs once per simulation step; drawing only reads it.
 // ============================================================================
 
+import { lookAlike } from '../mix';
 import { isGone, type Look } from '../sprites/fightersArt';
 import { formOf, isFusion, type FighterView, type MatchView } from '../types';
 
@@ -37,6 +38,8 @@ export class MatchScene {
   looks: [Look, Look];
   /** The rival came in its inverse form, and never leaves it: it has no fusions. */
   readonly wild: boolean;
+  /** Both are the same fighter, or two forged with the same head and body: `twins.ts` tells them apart. */
+  readonly twins: boolean;
   private lastFusion: [number, number] = [0, 0];
   private hold: [number, number] = [0, 0];
   private hand: [boolean, boolean] = [false, false];
@@ -44,8 +47,9 @@ export class MatchScene {
   private started = false;
 
   constructor(first: MatchView) {
-    const same = first.fighters[0].kind === first.fighters[1].kind;
+    const same = lookAlike(first.fighters[0].kind, first.fighters[1].kind);
     this.looks = [0, same ? 1 : 0];
+    this.twins = same;
     this.wild = first.fighters[1].power > 0;
     this.trail = [first.fighters[0].hp, first.fighters[1].hp];
     this.update(first);

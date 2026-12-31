@@ -54,6 +54,7 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/render/assets.ts` | Paints and caches images a few ms per frame (`prepare`). A form is 0 (usual), 1 to 3 (phases), `INVERSE_FORM`, or a fusion (`INVERSE_FIRST`, `AWAKE_FIRST`): `formOf` in `types.ts` says which one a fighter is in |
 | `src/game/screen.ts` | The screen, always landscape: the only place where the window size and its margins are read |
 | `src/game/rumble.ts` | What the phone vibrates in a match, from the player's side: steps, blows landed and taken, powers. Pure and frame by frame; `GameView` plays the taps |
+| `src/game/render/twins.ts` | Two of the same fighter in a match: the arrow over the player's head and the red edge of the rival. Look at them with `npm run preview -- twins out 6 6 1` (fighter, arena, and 1 if the rival comes in its inverse form) |
 | `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |
 | `src/audio/` | 4-channel chiptune tracker (`songs.ts`, `chiptune.ts`), the tools to write songs with (`compose.ts`), the songs that have a file of their own (`beyond/`), and WAV SFX (`wavSynth.ts`) |

@@ -56,6 +56,12 @@ export function partsAt(index: number): Parts {
   return { head: at(0), body: at(1), power: at(2) };
 }
 
+/** The same head on the same body: in a match, one has to be told from the other. */
+export function lookAlike(a: AnyId, b: AnyId): boolean {
+  const [p, q] = [partsOf(a), partsOf(b)];
+  return p.head === q.head && p.body === q.body;
+}
+
 // ------------------------------------------------------------ which part acts
 
 const HEAD_MOVES = ['super', 'ultra', 'feral_super', 'fused'];
