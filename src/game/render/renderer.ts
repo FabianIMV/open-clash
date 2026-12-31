@@ -20,6 +20,7 @@ import { AMBIENCE } from './bosses';
 import { getFace, getFx, getPaints, getPortrait, getPose, getSheet, getStage, paintLater, silhouette } from './assets';
 import { clipPoly, drawWarning, oval, picture, poly, rect, sprite, text, textW } from './draw';
 import { WORLD_W, type MatchScene } from './scene';
+import { drawMine, drawRivalEdge, drawRivalShade, MINE, THEIR_NAME, THEIRS } from './twins';
 
 const VIEW_H = 360;
 const MIN_VIEW_W = 660;
@@ -221,9 +222,12 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
   const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], formOf(f)) : [metaOf(f).accent, '#ffffff'];
   drawAirTrail(c, f, glow, light);
   if (!melting) drawAura(c, sheet, name, f, scene.looks[i], x, m.frame);
+  const twin = scene.twins && i === 1 && !melting;
+  if (twin) drawRivalEdge(c, sheet, name, x, f.y, flip, blink ? 0.55 : 1);
   paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
   sprite(c, sheet, name, x, f.y, PX, flip, paint);
   paint.setAlphaf(1);
+  if (twin) drawRivalShade(c, sheet, name, x, f.y, flip, blink ? 0.55 : 1);
 
   const tint = (color: string, alpha: number) => {
     const p = silhouette(color);
@@ -386,7 +390,7 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
     const shake = f.flash > 0 ? (m.frame % 2 ? 2 : -2) : 0;
 
     rect(c, at(0, P) - 2, top - 2, P + 4, P + 4, '#0a0a18');
-    rect(c, at(0, P) - 1, top - 1, P + 2, P + 2, meta.accent);
+    rect(c, at(0, P) - 1, top - 1, P + 2, P + 2, scene.twins ? (i ? THEIRS : MINE) : meta.accent);
     picture(c, getFace(f.kind, scene.looks[i], false, formOf(f)), at(0, P) + shake, top, P, P, 1, i === 1);
     if (f.hp <= 0) rect(c, at(0, P), top, P, P, '#0a0a18', 0.55);
 
@@ -448,7 +452,8 @@ function drawBars(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | n
     }
     if (awake || ready) text(c, font, ready ? 'READY' : isFused(f) ? 'FUSION' : `LV ${f.power}`, at(x, 0) + s * (mw + 8), sy + (full ? 9 : 5), ready && m.frame % 12 < 6 ? '#ffffff' : light, isFused(f) && !ready ? 0.42 : 0.5, i);
 
-    text(c, font, meta.name, at(x, 0), my + (awake && !last ? 29 : 26), '#ffffff', 0.5, i);
+    // A rival that came as a beast is called what it is
+    text(c, font, scene.wild && i === 1 ? tr(meta.inverseName).toUpperCase() : meta.name, at(x, 0), my + (awake && !last ? 29 : 26), scene.twins ? (i ? THEIR_NAME : MINE) : '#ffffff', 0.5, i);
     // Rounds won
     for (let r = 0; r < 2; r++) {
       const px = at(x + w - 12 - r * 15, 10);
@@ -608,6 +613,13 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
   const seenR = cam - half + at + (vw - at) / scene.zoom;
   for (const f of m.fighters) drawNote(c, font, f, seenL, seenR);
   m.fighters.forEach((f, i) => drawFormName(c, font, f, scene.looks[i], m.frame, seenL, seenR));
+  if (scene.twins && info && m.superFreeze === 0 && m.phase !== 'match_end') {
+    const mine = m.fighters[0];
+    // The head of each form is at its own height, and what the zoom leaves on screen ends under the bars
+    const tall = getSheet(mine.kind, scene.looks[0], formOf(mine))?.frames.get('idle0')?.ay ?? FOOT[1];
+    const under = (62 + info.insetTop / s - up - 316) / scene.zoom + 316;
+    drawMine(c, font, mine, tall * PX * (mine.down ? 0.5 : mine.low ? 0.8 : 1), m.frame, seenL, seenR, under);
+  }
   c.restore();
   ambience(c, m.stage, m.frame, vw, cam, true);
   c.restore();
@@ -651,23 +663,26 @@ export function drawVersus(
   rect(c, 0, 0, vw, vh, '#0a0a18');
   for (const i of [0, 1]) {
     const meta = i === 0 ? fa : fb;
+    // The same fighter twice: each side says whose it is
+    const tone = a !== b ? meta.accent : i ? THEIRS : MINE;
     const slide = (1 - inn) * vw * 0.6 * (i === 0 ? -1 : 1);
     c.save();
     c.translate(slide, 0);
     const side = i === 0 ? [0, 0, mid + lean - 4, 0, mid - lean - 4, vh, 0, vh] : [mid + lean + 4, 0, vw, 0, vw, vh, mid - lean + 4, vh];
     clipPoly(c, side);
     rect(c, 0, 0, vw, vh, '#14122e');
-    rect(c, 0, 0, vw, vh, meta.accent, 0.42);
+    rect(c, 0, 0, vw, vh, tone, 0.42);
     for (let k = 0; k < 22; k++) {
       const x = ((k * 173 + t * (9 + (k % 5) * 4)) % (vw + 300)) - 150;
-      rect(c, i === 0 ? x : vw - x, (k * 53) % vh, 150, k % 3 ? 2 : 4, k % 4 ? meta.accent : '#ffffff', 0.4);
+      rect(c, i === 0 ? x : vw - x, (k * 53) % vh, 150, k % 3 ? 2 : 4, k % 4 ? tone : '#ffffff', 0.4);
     }
     const size = Math.min(vh * 0.72, mid * 0.86);
     const cx = i === 0 ? mid * 0.44 : vw - mid * 0.44;
     picture(c, getPortrait(meta.id, i === 1 && a === b ? 1 : 0, true, i === 1 && wild ? INVERSE_FORM : 0), cx - size / 2, vh * 0.5 - size * 0.56, size, size, 1, i === 1);
     rect(c, 0, vh - 84, vw, 84, '#0a0a18', 0.72);
-    text(c, font, meta.name, cx, vh - 48, '#ffffff', 1.5, 0.5, meta.accent);
-    text(c, font, i === 1 && wild ? meta.inverseName : meta.title, cx, vh - 28, meta.accent, 0.5, 0.5);
+    text(c, font, meta.name, cx, vh - 48, '#ffffff', 1.5, 0.5, tone);
+    text(c, font, i === 1 && wild ? meta.inverseName : meta.title, cx, vh - 28, tone, 0.5, 0.5);
+    if (a === b) text(c, font, i ? 'RIVAL' : 'YOU', cx, vh - 76, i ? THEIR_NAME : MINE, 0.5, 0.5);
     c.restore();
   }
   const pop = t < 22 ? clamp((t - 10) / 6, 0, 1) * (1 + Math.max(0, 22 - t) * 0.08) : 1;

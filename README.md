@@ -1,4 +1,4 @@
-# Open Clash (`v6.0.0`)
+# Open Clash (`v6.0.1`)
 
 An original 16-bit pixel-art **1v1 arcade fighting game** for iPhone and Android (Expo Go, React Native, Skia) powered by a deterministic 60 Hz **Rust fighting engine** (`rust/clash-engine`) compiled to pure JavaScript via `wasm2js`, with a built-in 4-channel chiptune tracker and procedural WAV SFX.
 
@@ -71,7 +71,7 @@ It can be switched off on the title screen; switching it on gives a strong buzz 
 
   Every chapter is a fight with its own hero, with a scene before and another after, and it is saved when you win it. Won chapters can be played again, and the end of a story leads to the next one. Against a boss, your spirit gauge is full at the start of every round, and the boss's is half full: awaken first. In the chapters marked *Inverse form* the rival fights the whole match in it, and your spirit gauge is full at the start of every round too.
 - **Arcade**: five rivals in random order and then a boss (Umbra, and any of the seven once he is unlocked), each in their own world, with the score adding up and an ending per fighter. Rivals get smarter on the way.
-- **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels.
+- **Versus CPU**: pick your fighter, rival and arena with 3 CPU difficulty levels. When both are the same fighter, in any mode, an arrow says which one is yours and the rival is a shadow with a red edge.
 - **Survival**: endless gauntlet carrying your HP forward with a 35% heal between victories.
 - **Training**: infinite timer, auto-healing, a dummy that can stand, crouch, jump, guard or fight, and the move list in the pause menu.
 
