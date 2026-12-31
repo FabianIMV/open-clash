@@ -3,15 +3,20 @@
 // screen, and strike a pose when they are chosen.
 // ============================================================================
 
-import { NO_GIANT } from '../giants';
-import { FIGHTERS, STAGES, type FighterView, type MatchView } from '../types';
+import { NO_GIANT, STANDS } from '../giants';
+import { fighterAt } from '../mix';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, STAGES, type FighterView, type MatchView } from '../types';
 
 const POSE_FRAMES = 70;
+/** After the forms, the fighter as always with its giant behind. */
+export const WITH_GIANT = AWAKE_FIRST + 1;
 
-function standing(kind: number, x: number, facing: number, since: number, wild = false): FighterView {
+function standing(kind: number, x: number, facing: number, since: number, form = 0): FighterView {
+  const beast = form === INVERSE_FORM || form === INVERSE_FIRST;
+  const fused = form === INVERSE_FIRST || form === AWAKE_FIRST;
   const posing = since < POSE_FRAMES;
   return {
-    kind: FIGHTERS[kind].id,
+    kind: fighterAt(kind).id,
     x,
     y: 296,
     vx: 0,
@@ -21,12 +26,12 @@ function standing(kind: number, x: number, facing: number, since: number, wild =
     maxHp: 1,
     meter: 0,
     spirit: 0,
-    power: wild ? 1 : 0,
-    powerTimer: wild ? 600 : 0,
-    powerTotal: wild ? 720 : 0,
-    inverse: wild ? 1 : 0,
+    power: form === INVERSE_FORM ? 1 : fused ? 2 : form,
+    powerTimer: form ? 600 : 0,
+    powerTotal: form ? 720 : 0,
+    inverse: beast ? 1 : 0,
     turning: 0,
-    fused: 0,
+    fused: fused ? 1 : 0,
     fusing: 0,
     feral: 0,
     touch: 0,
@@ -51,8 +56,8 @@ function standing(kind: number, x: number, facing: number, since: number, wild =
   };
 }
 
-/** `sinceA` and `sinceB` are frames since each fighter was picked. `wild`: the rival is in its inverse form. */
-export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number, wild = false): MatchView {
+/** `form`: the one that the first of them is in, or `WITH_GIANT`. `sinceA` and `sinceB` are frames since each fighter was picked. `wild`: the rival is in its inverse form. */
+export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number, wild = false, form = 0): MatchView {
   return {
     frame,
     mode: 0,
@@ -69,8 +74,8 @@ export function showcase(a: number, b: number | null, stage: number, frame: numb
     banner: '',
     winner: -1,
     score: 0,
-    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild)],
-    giants: [NO_GIANT, NO_GIANT],
+    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA, form === WITH_GIANT ? 0 : form), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild ? INVERSE_FORM : 0)],
+    giants: [form === WITH_GIANT ? { ...NO_GIANT, stand: STANDS.indexOf('standing'), hp: 1, maxHp: 1, timer: 600 } : NO_GIANT, NO_GIANT],
     duel: 0,
     duelPush: 0,
     projectiles: [],

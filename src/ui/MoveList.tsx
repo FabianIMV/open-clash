@@ -4,9 +4,10 @@
 
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { blowsOf, FUSIONS, GIFTS, TOUCH_SAYS } from '../game/fusions';
+import { awakenedPerks, blowsOf, fusionsOf, GIFTS, TOUCH_SAYS } from '../game/fusions';
 import { BLOW_SAYS, GIANTS, GUARD_SAYS } from '../game/giants';
-import { AWAKE_FIRST, FIGHTERS, INVERSE_FIRST, INVERSE_FORM, type FighterId, type FighterMeta } from '../game/types';
+import { fighterAt, partsOf } from '../game/mix';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, type AnyId, type FighterMeta } from '../game/types';
 import { tr } from '../i18n';
 import { C, TurnedZ, Txt } from './kit';
 
@@ -35,8 +36,8 @@ const Turned: React.FC<{ keys?: string; what: string }> = ({ keys = '', what }) 
 );
 
 /** What A and B do in a form. When both do the same, it is said once. */
-const Blows: React.FC<{ id: FighterId; form: number; before?: string; color?: string }> = ({ id, form, before = '', color }) => {
-  const [light, heavy] = blowsOf(id, form)!;
+const Blows: React.FC<{ id: AnyId; form: number; before?: string; color?: string }> = ({ id, form, before = '', color }) => {
+  const [light, heavy] = blowsOf(partsOf(id).body, form)!;
   const [a, b] = [TOUCH_SAYS[light][0], TOUCH_SAYS[heavy][1]];
   const rows: Array<[string, string]> = a === b ? [['A B', a]] : [['A', a], ['B', b]];
   return (
@@ -49,7 +50,7 @@ const Blows: React.FC<{ id: FighterId; form: number; before?: string; color?: st
 /** One of the two fusions: how it is reached, and everything that it changes. */
 const Fused: React.FC<{ f: FighterMeta; form: number }> = ({ f, form }) => {
   const beast = form === INVERSE_FIRST;
-  const m = FUSIONS[f.id][form - INVERSE_FIRST];
+  const m = fusionsOf(f.id)[form - INVERSE_FIRST];
   const color = beast ? C.inverse : C.pink;
   return (
     <View style={{ flex: 1 }}>
@@ -59,7 +60,7 @@ const Fused: React.FC<{ f: FighterMeta; form: number }> = ({ f, form }) => {
       <Row keys="★" what={tr(m.best)} color={color} />
       <Row keys="▼ ★" what={tr(f.ultraName)} color={color} />
       <Blows id={f.id} form={form} color={color} />
-      <Row keys="+" what={[...new Set(beast ? [f.inversePerk, GIFTS[f.id]] : [f.powerPerk, f.inversePerk])].map(tr).join('. ')} color={color} />
+      <Row keys="+" what={[...new Set(beast ? [f.inversePerk, GIFTS[partsOf(f.id).head]] : [...awakenedPerks(f.id), f.inversePerk])].map(tr).join('. ')} color={color} />
     </View>
   );
 };
@@ -82,8 +83,8 @@ const Fuse: React.FC<{ beast: boolean; what: string; size?: number }> = ({ beast
 };
 
 /** The giant: the one of a fighter, or what any of them does. */
-const Called: React.FC<{ id?: FighterId }> = ({ id }) => {
-  const g = id && GIANTS[id];
+const Called: React.FC<{ id?: AnyId }> = ({ id }) => {
+  const g = id && GIANTS[partsOf(id).power];
   return (
     <>
       <Txt size={9} color={C.gold} style={{ textAlign: 'center' }}>
@@ -108,7 +109,7 @@ const Called: React.FC<{ id?: FighterId }> = ({ id }) => {
 
 /** With a fighter, their own moves come with their names. */
 export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fighter, height }) => {
-  const f = fighter === undefined ? null : FIGHTERS[fighter];
+  const f = fighter === undefined ? null : fighterAt(fighter);
   return (
     <ScrollView style={{ maxHeight: height }} contentContainerStyle={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', gap: 16 }}>
@@ -145,7 +146,7 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
           <Row keys="A A B X" what={tr('Combo: A, A, B, X')} />
           <Row keys="Z ★" what={f ? `${tr(f.powerSuper)}. ${tr('New specials and a new Super')}` : tr('New specials and a new Super')} color={C.pink} />
           {f ? <Blows id={f.id} form={1} before="Z " color={C.pink} /> : <Row keys="Z A B" what={tr('Each form also has its own A and B')} color={C.pink} />}
-          <Row keys="Z +" what={f ? `${tr(f.powerPerk)}. ${tr('Stronger and faster for 12 seconds')}` : tr('Stronger and faster for 12 seconds')} color={C.pink} />
+          <Row keys="Z +" what={f ? `${awakenedPerks(f.id).map(tr).join('. ')}. ${tr('Stronger and faster for 12 seconds')}` : tr('Stronger and faster for 12 seconds')} color={C.pink} />
           <Row keys="Z Z" what={f ? `${tr(f.phaseTwoName)}. ${tr('Phase 2: fill the thin bar again')}` : tr('Phase 2: fill the thin bar again')} color={C.pink} />
           <Row keys="▼ ★" what={f ? `${tr(f.ultraName)}. ${tr('Ultra: from phase 2 on')}` : tr('Ultra: from phase 2 on')} color={C.pink} />
           <Row keys="Z Z Z" what={`${f ? `${tr(f.phaseThreeName)}. ` : ''}${tr('Phase 3: fill it once more. The star fills by itself')}`} color={C.pink} />

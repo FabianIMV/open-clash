@@ -21,7 +21,8 @@ import { RunRumble } from './game/titans/rumble';
 import { EMPTY_INPUT, RunSim } from './game/titans/run';
 import { RUN_SFX } from './game/titans/sounds';
 import type { Act, RunInput, RunResult, TitanId } from './game/titans/types';
-import { FIGHTERS, STAGES, type BgmTrackId, type GameSettings, type SaveProgress } from './game/types';
+import { fighterAt } from './game/mix';
+import { STAGES, type BgmTrackId, type GameSettings, type SaveProgress } from './game/types';
 import { STRIP_H } from './ui/SelectScreen';
 import { TitanMap } from './ui/TitanMap';
 import { TitanCaught, TitanHelp, TitanPause, TitanResult, type TitanEnd } from './ui/TitanOverlays';
@@ -86,7 +87,7 @@ function idle(r: Race, steps: number): void {
 export const TitanView: React.FC<Props> = ({ progress, settings, width, height, insets, font, fighter, vibrate, record, onExit }) => {
   // The first one that has not fallen yet
   const [titan, setTitan] = useState<TitanId>(() => (REALMS.find((r, i) => isOpen(i, progress) && !starsOf(r.id, progress)) ?? REALMS[0]).id);
-  const [who, setWho] = useState(() => (isUnlocked(FIGHTERS[fighter], progress) ? fighter : 0));
+  const [who, setWho] = useState(() => (isUnlocked(fighterAt(fighter), progress) ? fighter : 0));
   const [stage, setStage] = useState<Stage>('map');
   const [cover, setCover] = useState<Cover>(null);
   const [end, setEnd] = useState<TitanEnd | null>(null);
@@ -266,7 +267,7 @@ export const TitanView: React.FC<Props> = ({ progress, settings, width, height, 
       const { titan: id, who: f, endless } = chosen.current;
 
       if (stageRef.current === 'map') {
-        const meta = FIGHTERS[f];
+        const meta = fighterAt(f);
         const painted = prepareRealm(id, 7);
         if (painted >= 1 && !getSheet(meta.id, 0)) prepare(6, STAGES[meta.homeStage].id, [[meta.id, 0]]);
         const high = height - STRIP_H;

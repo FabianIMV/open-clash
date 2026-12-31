@@ -4,11 +4,12 @@
 // ============================================================================
 
 import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
+import { fighterAt } from '../../mix';
 import { drawFormName, gloom } from '../../render/awakening';
 import { paintLater } from '../../render/assets';
 import { rect, text, picture } from '../../render/draw';
 import { getPortrait } from '../../render/assets';
-import { FIGHTERS, type MatchView } from '../../types';
+import { type MatchView } from '../../types';
 import { realmOf } from '../realms';
 import type { TitanId, World } from '../types';
 import { getHead, getRealm, paintRunLater } from './assets';
@@ -108,7 +109,7 @@ export function drawIntro(c: SkCanvas, titan: TitanId, fighter: number, viewW: n
   const s = hudScale(viewW, viewH);
   const [vw, vh] = [viewW / s, viewH / s];
   const realm = realmOf(titan);
-  const meta = FIGHTERS[fighter];
+  const meta = fighterAt(fighter);
   const inn = 1 - Math.pow(1 - clamp(t / 18, 0, 1), 3);
   c.save();
   c.scale(s, s);

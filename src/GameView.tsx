@@ -16,10 +16,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { soundManager } from './audio/soundManager';
 import { FightTouchControls } from './controls/FightTouchControls';
 import { clashEngine, CPU_INPUT } from './engine/jsEngine';
-import { prepare } from './game/render/assets';
+import { paintGiant, prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
-import { showcase } from './game/render/showcase';
+import { showcase, WITH_GIANT } from './game/render/showcase';
+import { fighterAt, isMix, partsOf, putOnShelf, shelfOf, winsKey } from './game/mix';
 import { DEFAULT_PROGRESS, mergeProgress, sameProgress } from './game/progress';
 import { afterChapter, arcOf, arcToGoOn, chapterWon, fighterIndex, isUnlocked, stageIndex, rungOf, wonOf, type ArcId } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
@@ -43,6 +44,7 @@ import { setLang } from './i18n';
 import { phoneLanguage } from './i18n/phoneLanguage';
 import { DEFAULT_SETTINGS, loadProgress, loadSettings, saveProgress, saveSettings } from './storage/saveStorage';
 import { useCloud } from './storage/useCloud';
+import { anyMix, ForgeScreen } from './ui/ForgeScreen';
 import { PauseMenu, ResultPanel, type MatchResult } from './ui/Overlays';
 import { SelectScreen, STRIP_H, type Picks } from './ui/SelectScreen';
 import { SceneScreen, StoryScreen } from './ui/StoryScreen';
@@ -51,9 +53,9 @@ import { afterRun } from './game/titans/record';
 import type { RunResult } from './game/titans/types';
 import { TitanView } from './TitanView';
 
-type Screen = 'title' | 'select' | 'story' | 'scene' | 'versus' | 'fight' | 'titans';
+type Screen = 'title' | 'select' | 'forge' | 'story' | 'scene' | 'versus' | 'fight' | 'titans';
 /** Screens where two fighters pose over a strip of buttons. */
-const POSING: Screen[] = ['select', 'story', 'scene'];
+const POSING: Screen[] = ['select', 'forge', 'story', 'scene'];
 
 const STEP = 1 / 60;
 const VERSUS_FRAMES = 100;
@@ -96,6 +98,16 @@ interface Session {
   recorded: boolean;
 }
 
+/** The workshop: what is on the bench, and for whom it is. */
+interface Bench {
+  at: number;
+  form: number;
+  from: 'title' | 'select';
+  slot: 'p1' | 'p2';
+  /** Frames since the last change. */
+  age: number;
+}
+
 /** An arcade ladder or a survival streak. */
 interface Run {
   rivals: number[];
@@ -117,6 +129,7 @@ export const GameView: React.FC = () => {
   const [screen, setScreen] = useState<Screen>('title');
   const [mode, setMode] = useState<GameModeId>('arcade');
   const [picks, setPicks] = useState<Picks>({ p1: 0, p2: 1, stage: 0 });
+  const [bench, setBench] = useState<Bench>({ at: 0, form: 0, from: 'title', slot: 'p1', age: 0 });
   /** Story, chapter, and which of its conversations is on. */
   const [arc, setArc] = useState<ArcId>('night');
   const [chapter, setChapter] = useState(0);
@@ -146,6 +159,7 @@ export const GameView: React.FC = () => {
   const screenRef = useRef(screen);
   const pausedRef = useRef(paused);
   const picksRef = useRef({ ...picks, a: 999, b: 999 });
+  const benchRef = useRef(bench);
   /** The rival of the chapter on screen waits in its inverse form. */
   const wildRef = useRef(false);
   const pickRival = mode === 'versus' || mode === 'training' || mode === 'story';
@@ -348,6 +362,49 @@ export const GameView: React.FC = () => {
     };
   }, [openDemo]);
 
+  // ------------------------------------------------------------ workshop
+
+  const work = useCallback((next: Bench) => {
+    benchRef.current = next;
+    setBench(next);
+  }, []);
+
+  const openBench = (from: Bench['from'], slot: Bench['slot']) => {
+    soundManager.playSfx('menu_select');
+    if (from === 'title') soundManager.playBgm('select');
+    const now = picks[slot];
+    const free = FIGHTERS.filter((f) => isUnlocked(f, progressRef.current));
+    // It starts with the one in use, or with something to be surprised by
+    work({ at: from === 'select' && isMix(fighterAt(now).id) ? now : anyMix(free), form: 0, from, slot, age: 0 });
+    setScreen('forge');
+  };
+
+  const leaveBench = useCallback(() => {
+    if (benchRef.current.from === 'title') return goTo('title');
+    soundManager.playSfx('menu_move');
+    setScreen('select');
+  }, [goTo]);
+
+  const keep = (place: number, at: number | null) => {
+    soundManager.playSfx('menu_select');
+    const after = { ...progressRef.current, forge: putOnShelf(progressRef.current, place, at) };
+    progressRef.current = after;
+    setProgress(after);
+    void saveProgress(after);
+    void syncCloud();
+  };
+
+  /** To fight with what is on the bench. If there is room, it is also kept. */
+  const takeBench = () => {
+    const { at, from, slot } = benchRef.current;
+    const shelf = shelfOf(progressRef.current);
+    if (isMix(fighterAt(at).id) && !shelf.includes(at) && shelf.includes(null)) keep(shelf.indexOf(null), at);
+    else soundManager.playSfx('menu_select');
+    if (from === 'title') setMode('versus');
+    pick({ ...picks, [slot]: at }, slot);
+    setScreen('select');
+  };
+
   // The app goes to the background: the match waits
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -369,12 +426,13 @@ export const GameView: React.FC = () => {
       // The world of the titans answers on its own
       if (screen === 'title' || screen === 'titans') return false;
       if (screen === 'scene') goTo('story');
+      else if (screen === 'forge') leaveBench();
       else if (screen === 'select' || screen === 'story' || result) goTo('title');
       else if (screen === 'fight') pause(!paused);
       return true;
     });
     return () => sub.remove();
-  }, [screen, paused, result, goTo, pause]);
+  }, [screen, paused, result, goTo, pause, leaveBench]);
 
   // ------------------------------------------------------------- results
 
@@ -389,7 +447,7 @@ export const GameView: React.FC = () => {
     const arcadeDone = won && s.mode === 'arcade' && r.at >= r.rivals.length - 1;
     const score = s.mode === 'arcade' ? r.score : s.view.score;
     const counts = won && s.mode !== 'training';
-    const me = FIGHTERS[s.p1].id;
+    const me = winsKey(fighterAt(s.p1).id);
     const stats: SaveProgress = {
       ...before,
       arcadeClears: arcadeDone ? { ...before.arcadeClears, [me]: true } : before.arcadeClears,
@@ -511,15 +569,21 @@ export const GameView: React.FC = () => {
         const p = picksRef.current;
         p.a += steps;
         p.b += steps;
-        const rival = pickRivalRef.current ? p.p2 : null;
-        const view = showcase(p.p1, rival, p.stage, frame, p.a, p.b, wildRef.current);
-        const key = `${p.p1}/${rival}`;
-        if (!select || select.key !== key) select = { key, scene: new MatchScene(view) };
+        const forging = scr === 'forge' ? benchRef.current : null;
+        if (forging) forging.age += steps;
+        const rival = pickRivalRef.current && !forging ? p.p2 : null;
+        const view = forging ? showcase(forging.at, null, p.stage, frame, forging.age, 999, false, forging.form) : showcase(p.p1, rival, p.stage, frame, p.a, p.b, wildRef.current);
+        const giant = forging?.form === WITH_GIANT;
+        const key = `${forging?.at ?? p.p1}/${rival}/${giant}`;
+        if (!select || select.key !== key) {
+          select = { key, scene: new MatchScene(view) };
+          select.scene.giants.x[0] = view.fighters[0].x - 36;
+        }
         const { scene } = select;
         scene.camX = 540;
-        scene.zoom = 1.3;
+        scene.zoom = giant ? 1 : 1.3;
         scene.zoomX = 540;
-        prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
+        if (!giant || paintGiant(partsOf(view.fighters[0].kind).power, 6) >= 1) prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
         picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null), size);
         return;
       }
@@ -584,7 +648,7 @@ export const GameView: React.FC = () => {
     }
     soundManager.playBgm('select');
     // A boss may not be available in this mode
-    const p1 = !isUnlocked(FIGHTERS[picks.p1], progress) && m !== 'training' ? 0 : picks.p1;
+    const p1 = !isUnlocked(fighterAt(picks.p1), progress) && m !== 'training' ? 0 : picks.p1;
     pick({ ...picks, p1 }, 'p1');
     setScreen('select');
   };
@@ -599,7 +663,7 @@ export const GameView: React.FC = () => {
       </Canvas>
 
       {screen === 'title' && (
-        <TitleScreen progress={progress} cloud={cloud} settings={settings} insets={insets} width={width} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} onTitans={() => setScreen('titans')} />
+        <TitleScreen progress={progress} cloud={cloud} settings={settings} insets={insets} width={width} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} onForge={() => openBench('title', 'p1')} onTitans={() => setScreen('titans')} />
       )}
 
       {screen === 'titans' && (
@@ -607,7 +671,31 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'select' && (
-        <SelectScreen mode={mode} progress={progress} insets={insets} width={width} picks={picks} onPick={pick} onBack={() => goTo('title')} onStart={start} />
+        <SelectScreen mode={mode} progress={progress} insets={insets} width={width} picks={picks} onPick={pick} onBack={() => goTo('title')} onStart={start} onForge={(slot) => openBench('select', slot)} first={pickRival && bench.from === 'select' ? bench.slot : 'p1'} />
+      )}
+
+      {screen === 'forge' && (
+        <ForgeScreen
+          progress={progress}
+          insets={insets}
+          width={width}
+          height={height}
+          at={bench.at}
+          form={bench.form}
+          open={bench.from === 'select' && (mode === 'training' || bench.slot === 'p2')}
+          done={bench.from === 'title' ? 'FIGHT' : 'USE'}
+          onChange={(at) => {
+            soundManager.playSfx('menu_move');
+            work({ ...benchRef.current, at, age: 0 });
+          }}
+          onForm={(form) => {
+            soundManager.playSfx('menu_move');
+            work({ ...benchRef.current, form, age: 0 });
+          }}
+          onKeep={keep}
+          onBack={leaveBench}
+          onDone={takeBench}
+        />
       )}
 
       {screen === 'story' && (

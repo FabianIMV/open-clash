@@ -13,6 +13,7 @@
 
 use crate::fusion::{gift_of, FUSED_TIME};
 use crate::inverse::{perk_of, Perk};
+use crate::mix::gift_is_a_move;
 use crate::types::*;
 use crate::ultra::ULTRA_POWER;
 
@@ -79,19 +80,20 @@ impl Fighter {
     }
 
     pub fn awakened_as(&self, kind: FighterKind) -> bool {
-        self.power > 0 && !self.inverse && self.kind == kind
+        self.power > 0 && !self.inverse && kind == if gift_is_a_move(kind) { self.core } else { self.head }
     }
 
     /// What its inverse form does, while it lasts. A fusion has it too.
     pub fn has_perk(&self, perk: Perk) -> bool {
-        let own = perk_of(self.kind) == perk;
-        self.power > 0 && if self.fused { own || (self.inverse && gift_of(self.kind) == perk) } else { self.inverse && own }
+        let own = perk_of(self.head) == perk;
+        let lent = !self.inverse && self.lent_gift() == Some(perk);
+        self.power > 0 && if self.fused { own || lent || (self.inverse && gift_of(self.head) == perk) } else { lent || (self.inverse && own) }
     }
 
     pub fn power_dmg(&self, dmg: i32) -> i32 {
         let fury = if self.has_perk(Perk::Fury) && self.hp * 100 < self.max_hp * FURY_HP { FURY } else { 100 };
         let beast = if self.power > 0 && self.inverse { BEAST } else { 100 };
-        dmg * self.level().map_or(100, |l| l.damage) / 100 * fury / 100 * beast / 100 * self.fused_dmg() / 100
+        self.mixed_dmg(dmg) * self.level().map_or(100, |l| l.damage) / 100 * fury / 100 * beast / 100 * self.fused_dmg() / 100
     }
 
     pub fn power_speed(&self) -> f32 {

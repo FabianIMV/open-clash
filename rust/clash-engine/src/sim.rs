@@ -6,6 +6,7 @@
 
 use crate::inverse::{burrowed, Perk, INVERSE_REACH};
 use crate::fusion::Touch;
+use crate::mix::COMBO_END;
 use crate::moves::{total, Hit, Level};
 use crate::power::{CORA_REACH, SPIRIT_MAX};
 use crate::types::*;
@@ -153,6 +154,7 @@ impl MatchWorld {
         for i in 0..2 {
             let old = &self.fighters[i];
             let (kind, wins, meter, input) = (old.kind, old.wins, old.meter, old.prev_input);
+            let (head, core) = (old.head, old.core);
             let (spirit, power, power_timer) = (old.spirit, old.power, old.power_timer);
             let (inverse, wild, fused) = (old.inverse, old.wild, old.fused);
             let mut f = if i == 0 {
@@ -160,6 +162,8 @@ impl MatchWorld {
             } else {
                 Fighter::new(kind, START_P2, -1)
             };
+            f.head = head;
+            f.core = core;
             f.wins = wins;
             f.meter = meter;
             f.spirit = spirit;
@@ -621,7 +625,7 @@ impl MatchWorld {
             self.start_normal(idx, Action::AirLight);
             return true;
         }
-        if f.buf[B_SPECIAL] > 0 && !down && f.special_cool == 0 && kind.spec().special_projectile && !f.inverse && self.shot_ready(idx) {
+        if f.buf[B_SPECIAL] > 0 && !down && f.special_cool == 0 && f.core.spec().special_projectile && !f.inverse && self.shot_ready(idx) {
             self.fighters[idx].air_used = true;
             self.start_special(idx);
             return true;
@@ -759,7 +763,7 @@ impl MatchWorld {
         let f = &self.fighters[idx];
         // Prism Heart: Rumbo juggles two boomerangs
         let max = if f.awakened_as(FighterKind::Rumbo) { 2 } else { 1 };
-        !f.kind.spec().special_projectile
+        !f.core.spec().special_projectile
             || self.projectiles.iter().filter(|p| p.owner as usize == idx && p.travels() && !p.is_super && !p.is_echo()).count() < max
     }
 
@@ -769,14 +773,14 @@ impl MatchWorld {
 
     fn start_special(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
-        let spec = f.kind.spec();
-        f.set_action(Action::Special, total(f.kind, Action::Special));
+        let spec = f.core.spec();
+        f.set_action(Action::Special, total(f.core, Action::Special));
         f.buf[B_SPECIAL] = 0;
         f.special_cool = 28;
         f.add_meter(3);
         if spec.special_lunge > 0.0 && !spec.special_projectile {
             f.vx = f.facing as f32 * spec.special_lunge;
-            if f.kind == FighterKind::Kairo {
+            if f.core == FighterKind::Kairo {
                 f.vy = -5.0;
             }
         } else if f.on_ground() {
@@ -787,12 +791,12 @@ impl MatchWorld {
 
     fn start_skill(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
-        f.set_action(Action::Skill, total(f.kind, Action::Skill));
+        f.set_action(Action::Skill, total(f.core, Action::Skill));
         f.buf[B_SPECIAL] = 0;
         f.special_cool = 34;
         f.add_meter(3);
         f.vx = 0.0;
-        match f.kind {
+        match f.core {
             FighterKind::Kairo => {
                 f.vx = f.facing as f32 * 2.0;
                 f.invuln = 9;
@@ -819,12 +823,12 @@ impl MatchWorld {
             return;
         }
         let f = &mut self.fighters[idx];
-        f.set_action(Action::Super, total(f.kind, Action::Super));
+        f.set_action(Action::Super, total(f.head, Action::Super));
         f.meter = 0;
         f.buf = [0; BUTTONS];
         f.vx = 0.0;
         // Rumbo's Prism Star makes him untouchable while it shines
-        f.invuln = if f.kind == FighterKind::Rumbo { 38 } else { 16 };
+        f.invuln = if f.head == FighterKind::Rumbo { 38 } else { 16 };
         let (x, y) = (f.x, f.y - 42.0);
         self.super_freeze = 34;
         self.super_owner = idx as u8;
@@ -841,7 +845,7 @@ impl MatchWorld {
             Action::Special => {
                 // Neon Overload: Vesper throws a second blade
                 let again = af == 18 && self.fighters[idx].awakened_as(FighterKind::Vesper);
-                if (af == 11 || again) && self.fighters[idx].kind.spec().special_projectile {
+                if (af == 11 || again) && self.fighters[idx].core.spec().special_projectile {
                     self.spawn_special(idx);
                 }
             }
@@ -937,7 +941,7 @@ impl MatchWorld {
         let f = &mut self.fighters[idx];
         let face = f.facing as f32;
         let (x, y) = (f.x, f.y);
-        match f.kind {
+        match f.core {
             FighterKind::Kairo => {
                 if af == 4 {
                     f.vy = -12.0;
@@ -1150,7 +1154,7 @@ impl MatchWorld {
     }
 
     fn advance_super(&mut self, idx: usize, af: u16) {
-        let kind = self.fighters[idx].kind;
+        let kind = self.fighters[idx].head;
         let spec = kind.spec();
         if spec.super_projectile {
             if af == 14 {
@@ -1337,7 +1341,7 @@ impl MatchWorld {
     fn spawn_special(&mut self, idx: usize) {
         let f = &self.fighters[idx];
         let dir = f.facing as f32;
-        let (kind, speed, w, h, life, hits) = match f.kind {
+        let (kind, speed, w, h, life, hits) = match f.core {
             FighterKind::Vesper => (shot::PULSE, 10.5, 24.0, 14.0, 62, 1),
             FighterKind::Solis => (shot::ORB, 6.4, 24.0, 24.0, 100, 1),
             FighterKind::Rumbo => (shot::BOOMERANG, 12.0, 24.0, 16.0, 120, 2),
@@ -1349,8 +1353,8 @@ impl MatchWorld {
             FighterKind::Bruma => (shot::WISP, 5.6, 26.0, 28.0, 120, 1),
             _ => (shot::GEAR, 8.0, 26.0, 24.0, 76, 1),
         };
-        let dmg = f.kind.spec().special_dmg;
-        let (w, h, hits, dmg) = match f.kind {
+        let dmg = f.core.spec().special_dmg;
+        let (w, h, hits, dmg) = match f.core {
             // High Noon: a bigger sun that burns twice
             FighterKind::Solis if f.awakened_as(FighterKind::Solis) => (42.0, 42.0, 2, dmg * 7 / 10),
             FighterKind::Vesper if f.awakened_as(FighterKind::Vesper) => (w, h, hits, dmg * 3 / 4),
@@ -1382,10 +1386,10 @@ impl MatchWorld {
     fn spawn_super(&mut self, idx: usize) {
         let f = &self.fighters[idx];
         let dir = f.facing as f32;
-        let tide = matches!(f.kind, FighterKind::Cora | FighterKind::Bruma);
+        let tide = matches!(f.head, FighterKind::Cora | FighterKind::Bruma);
         let shot = Projectile {
             owner: idx as u8,
-            kind: match f.kind {
+            kind: match f.head {
                 FighterKind::Cora => shot::TIDE,
                 FighterKind::Oriel => shot::PRISM,
                 FighterKind::Alba => shot::AURORA,
@@ -1398,7 +1402,7 @@ impl MatchWorld {
             vy: 0.0,
             w: 52.0,
             h: if tide { 88.0 } else { 56.0 },
-            dmg: f.kind.spec().super_dmg / 3,
+            dmg: f.head.spec().super_dmg / 3,
             life: 110,
             age: 0,
             delay: 0,
@@ -1417,7 +1421,7 @@ impl MatchWorld {
         self.spawn_special(idx);
         let f = &self.fighters[idx];
         let (dir, y) = (f.facing as f32, f.y);
-        let dmg = crate::air::air_dmg(f.kind);
+        let dmg = crate::air::air_dmg(f.core);
         if let Some(p) = self.projectiles.last_mut() {
             p.vx = dir * if n == 0 { 6.0 } else { 8.4 };
             p.vy = 6.4;
@@ -1486,7 +1490,7 @@ impl MatchWorld {
         // Cora's spinning lance breaks them
         for i in 0..2 {
             let f = &self.fighters[i];
-            if f.kind != FighterKind::Cora || f.action != Action::Skill || !(4..=22).contains(&f.action_frame) {
+            if f.core != FighterKind::Cora || f.action != Action::Skill || !(4..=22).contains(&f.action_frame) {
                 continue;
             }
             let (fx, fy) = (f.x, f.y - 46.0);
@@ -1727,7 +1731,7 @@ impl MatchWorld {
                     _ => {}
                 }
                 let (x, down) = (f.x, f.down);
-                let drill = f.kind == FighterKind::Rumbo && f.action == Action::Skill;
+                let drill = f.core == FighterKind::Rumbo && f.action == Action::Skill;
                 self.spark(4, x, GROUND_Y - 4.0, 12);
                 if down || drill {
                     self.shake = self.shake.max(5);
@@ -1961,6 +1965,7 @@ impl MatchWorld {
         }
         let dmg = self.giant_guard(def_idx, dmg).max(6);
 
+        let mixed = self.fighters[atk_idx].is_mixed();
         let def = &mut self.fighters[def_idx];
         def.hp = (def.hp - dmg).max(0);
         def.combo_dmg = if combo > 1 { def.combo_dmg + dmg } else { dmg };
@@ -1971,8 +1976,10 @@ impl MatchWorld {
         def.vx = push * hit.knock_x;
         def.parry_window = 0;
         let ko = def.hp == 0;
-        if hit.launch || airborne || ko {
-            let juggle = def.juggle;
+        // Powers that were never made to go together can hold a rival for too long
+        let enough = mixed && !hit.is_super && combo >= COMBO_END;
+        if hit.launch || airborne || ko || enough {
+            let juggle = if enough { MAX_JUGGLE } else { def.juggle };
             def.set_action(Action::Knockdown, 0);
             def.down = false;
             def.juggle = juggle + 1;

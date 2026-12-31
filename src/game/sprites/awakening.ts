@@ -6,12 +6,13 @@
 // light up the outline. What else those have is in `phaseTwo.ts`.
 // ============================================================================
 
-import type { FighterId } from '../types';
+import { isMix, partsOf } from '../mix';
+import type { AnyId, FighterId } from '../types';
 import { INVERSE_FIRST, INVERSE_FORM, isFusion } from '../types';
 import type { AwakeLook } from './art';
 import type { AtlasData } from './atlas';
 import { BOSS_ART } from './bosses';
-import { COLORS, dark, type Colors } from './costumes';
+import { blend, COLORS, colorsOf, dark, type Colors } from './costumes';
 import { FUSION_ART } from './fusion';
 import { INVERSE_ART } from './inverse';
 import { hex } from './pixels';
@@ -272,14 +273,27 @@ const lookOf = (id: FighterId, look: 0 | 1, form: number): AwakeLook => {
   return { colors: art.colors[look], aura: art.aura[look], line: art.line[look] };
 };
 
-export function auraOf(id: FighterId, look: 0 | 1, phase = 1): [string, string] {
-  return lookOf(id, look, phase).aura;
+/** The light around a fighter: in a forged one, that of its power. */
+export function auraOf(id: AnyId, look: 0 | 1, phase = 1): [string, string] {
+  return lookOf(partsOf(id).power, look, phase).aura;
 }
 
 /** Color of the outline of a phase. */
-export const lineOf = (id: FighterId, look: 0 | 1, phase: number): string => (phase ? lookOf(id, look, phase).line : undefined) ?? '#0c0a14';
+export const lineOf = (id: AnyId, look: 0 | 1, phase: number): string => (phase ? lookOf(partsOf(id).power, look, phase).line : undefined) ?? '#0c0a14';
 
-export function awakenedColors(id: FighterId, look: 0 | 1, phase = 1): Colors {
+const blended = new Map<string, Colors>();
+
+export function awakenedColors(any: AnyId, look: 0 | 1, phase = 1): Colors {
+  if (isMix(any)) {
+    const key = `${any}${look}${phase}`;
+    let c = blended.get(key);
+    if (!c) {
+      const { head, body, power } = partsOf(any);
+      blended.set(key, (c = blend(awakenedColors(head, look, phase), awakenedColors(body, look, phase), awakenedColors(power, look, phase))));
+    }
+    return c;
+  }
+  const id = any as FighterId;
   if (phase === INVERSE_FORM) return INVERSE_ART[id].colors[look];
   if (isFusion(phase)) return FUSION_ART[id][phase - INVERSE_FIRST].colors[look];
   return { ...COLORS[id][look], ...lookOf(id, look, phase).colors };
@@ -294,7 +308,7 @@ export class AwakenJob {
   private at = 0;
 
   constructor(
-    id: FighterId,
+    id: AnyId,
     look: 0 | 1,
     private data: AtlasData,
     phase = 1,
@@ -304,7 +318,7 @@ export class AwakenJob {
     fromPhase = 0
   ) {
     this.out = data.pixels.slice();
-    const from = fromPhase ? awakenedColors(id, look, fromPhase) : COLORS[id][look];
+    const from = fromPhase ? awakenedColors(id, look, fromPhase) : colorsOf(id, look);
     const to = awakenedColors(id, look, phase);
     this.swaps.set(pack(fromPhase ? hex(lineOf(id, look, fromPhase)) : OUTLINE), hex(lineOf(id, look, phase)));
     if (onlyLine) return;

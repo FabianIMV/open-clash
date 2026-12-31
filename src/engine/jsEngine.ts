@@ -3,7 +3,8 @@
 // ============================================================================
 
 import * as Engine from './generated/clashEngine';
-import type { MatchView } from '../game/types';
+import { MIX_BASE, partsAt } from '../game/mix';
+import { FIGHTERS, type FighterId, type MatchView } from '../game/types';
 
 type Decoder = { decode(input: Uint8Array): string };
 const nativeDecoder: Decoder | null = (() => {
@@ -42,11 +43,19 @@ export const CPU_INPUT = 0xffffffff;
 
 export const clashEngine = {
   version: (): string => readOut(Engine.ce_version()),
-  /** `rung` (arcade ladder) and `seed` make the CPU grow and never repeat itself. */
+  /** `p1` and `p2`: of the roster, or forged. `rung` (arcade ladder) and `seed` make the CPU grow and never repeat itself. */
   create: (p1: number, p2: number, stage: number, mode: number, difficulty: number, rung = 0, seed = 0): number => {
-    const cfgA = (p1 & 0xff) | ((p2 & 0xff) << 8) | ((stage & 0xff) << 16) | ((mode & 0xff) << 24);
+    const roster = (id: FighterId) => FIGHTERS.findIndex((f) => f.id === id);
+    const [a, b] = [p1, p2].map((p) => roster(partsAt(p).body));
+    const cfgA = (a & 0xff) | ((b & 0xff) << 8) | ((stage & 0xff) << 16) | ((mode & 0xff) << 24);
     const cfgB = (difficulty & 0xff) | ((rung & 0xff) << 8) | ((seed & 0xffff) << 16);
-    return Engine.ce_create(cfgA >>> 0, cfgB >>> 0);
+    const handle = Engine.ce_create(cfgA >>> 0, cfgB >>> 0);
+    [p1, p2].forEach((p, side) => {
+      if (p < MIX_BASE) return;
+      const { head, power } = partsAt(p);
+      Engine.ce_forge(handle, ((side << 16) | (roster(power) << 8) | roster(head)) >>> 0);
+    });
+    return handle;
   },
   destroy: (handle: number): void => {
     Engine.ce_destroy(handle);

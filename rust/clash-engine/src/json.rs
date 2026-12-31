@@ -80,7 +80,7 @@ impl MatchWorld {
                 j.raw(",");
             }
             j.raw("{");
-            j.kstr("kind", f.kind.id_str());
+            j.kstr("kind", &f.id());
             j.kf1("x", f.x);
             j.kf1("y", f.y);
             j.kf1("vx", f.vx);
@@ -97,7 +97,7 @@ impl MatchWorld {
             j.kint("turning", f.turning as i64);
             j.kint("fused", f.is_fused() as i64);
             j.kint("fusing", f.fusing as i64);
-            j.kint("feral", crate::inverse::style_of(f.kind, f.action).max(crate::fusion::fused_style(f)) as i64);
+            j.kint("feral", crate::inverse::style_of(f.part(f.action), f.action).max(crate::fusion::fused_style(f)) as i64);
             j.kint("touch", f.touch(f.action).map_or(0, |t| t as i64));
             j.kint("venom", f.venom as i64);
             j.kstr("action", f.action.as_str());

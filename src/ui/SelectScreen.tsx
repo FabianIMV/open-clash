@@ -7,10 +7,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
-import { FUSIONS } from '../game/fusions';
+import { fusionsOf } from '../game/fusions';
 import { GIANTS } from '../game/giants';
-import { BOSS_HINTS, isUnlocked } from '../game/story';
-import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
+import { fighterAt, isMix, MIX_BASE, PARTS, partsOf, shelfOf } from '../game/mix';
+import { BOSS_HINTS, fighterIndex, isUnlocked } from '../game/story';
+import { FIGHTERS, STAGES, type AnyId, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, TurnedZ, Txt } from './kit';
 
 export interface Picks {
@@ -28,6 +29,10 @@ interface Props {
   onPick: (p: Picks, changed: 'p1' | 'p2' | 'stage') => void;
   onBack: () => void;
   onStart: () => void;
+  /** To the workshop, to forge the fighter of a side. */
+  onForge: (slot: 'p1' | 'p2') => void;
+  /** The tab that is open to begin with. */
+  first?: Slot;
 }
 
 /** Height of the strip of tiles: the canvas leaves this part free. */
@@ -51,16 +56,26 @@ const Stat: React.FC<{ name: string; value: number; color: string }> = ({ name, 
   </View>
 );
 
-const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
+/** Who a forged fighter is made of. */
+export const madeOf = (id: AnyId): string => PARTS.map((p) => fighterAt(fighterIndex(partsOf(id)[p])).name).join(' + ');
+
+/** Why a fighter cannot be used yet: what is missing for it, or for the first of its parts that is locked. */
+export function hintOf(f: FighterMeta, progress: SaveProgress): string {
+  const { head, body, power } = partsOf(f.id);
+  const no = [head, body, power].find((id) => !isUnlocked(fighterAt(fighterIndex(id)), progress));
+  return (no && BOSS_HINTS[no]) ?? '';
+}
+
+export const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
   <View style={[kit.panel, styles.info]} pointerEvents="none">
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
       <Txt size={14} color={f.accent}>
         {f.name}
       </Txt>
-      {wins > 0 && <Txt size={6.5} color={C.gold}>{`${tr('WINS')}: ${wins}`}</Txt>}
+      {wins > 0 && !isMix(f.id) && <Txt size={6.5} color={C.gold}>{`${tr('WINS')}: ${wins}`}</Txt>}
     </View>
     <Txt size={7} style={{ marginBottom: 4 }}>
-      {tr(f.title)}
+      {isMix(f.id) ? madeOf(f.id) : tr(f.title)}
     </Txt>
     <Stat name="POWER" value={f.power} color="#ff7a5c" />
     <Stat name="SPEED" value={f.speed} color={C.blue} />
@@ -79,11 +94,11 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
     </View>
     <View style={styles.fusion}>
       <Txt size={6.5} color={C.giant}>G</Txt>
-      <Txt size={Math.min(5.8, GIANT_W / tr(GIANTS[f.id].name).length)} lines={1} color={C.giant} style={{ flex: 1, marginLeft: 6.5 * 3 }}>
-        {tr(GIANTS[f.id].name)}
+      <Txt size={Math.min(5.8, GIANT_W / tr(GIANTS[partsOf(f.id).power].name).length)} lines={1} color={C.giant} style={{ flex: 1, marginLeft: 6.5 * 3 }}>
+        {tr(GIANTS[partsOf(f.id).power].name)}
       </Txt>
     </View>
-    {FUSIONS[f.id].map((m, i) => (
+    {fusionsOf(f.id).map((m, i) => (
       <View key={m.name} style={styles.fusion}>
         {i === 0 ? <TurnedZ size={6.5} /> : <Txt size={6.5} color={C.pink}>Z</Txt>}
         {i === 0 ? <Txt size={6.5} color={C.pink}>Z</Txt> : <TurnedZ size={6.5} />}
@@ -95,8 +110,8 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
   </View>
 );
 
-export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, picks, onPick, onBack, onStart }) => {
-  const [slot, setSlot] = useState<Slot>('p1');
+export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, picks, onPick, onBack, onStart, onForge, first = 'p1' }) => {
+  const [slot, setSlot] = useState<Slot>(first);
   const pickRival = mode === 'versus' || mode === 'training';
   const locked = (f: FighterMeta) => !isUnlocked(f, progress) && mode !== 'training';
   const [hint, setHint] = useState('');
@@ -105,13 +120,17 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
   // The chosen one always starts in sight
   const list = useRef<ScrollViewInstance>(null);
   const chosen = slot === 'stage' ? 0 : picks[slot];
+  // First the forged ones: those on the shelf, and one that is in use without being kept
+  const forged = [...new Set([...shelfOf(progress), chosen].filter((i): i is number => i !== null && i >= MIX_BASE))].map(fighterAt);
+  const roster: FighterMeta[] = [...forged, ...FIGHTERS];
+  const place = roster.findIndex((f) => f.index === chosen);
   useEffect(() => {
-    if (slot !== 'stage') list.current?.scrollTo({ x: Math.max(0, (chosen - 5) * (tile + 6 + GAP)), animated: true });
-  }, [slot, chosen, tile]);
+    if (slot !== 'stage') list.current?.scrollTo({ x: Math.max(0, (place - 4) * (tile + 6 + GAP)), animated: true });
+  }, [slot, place, tile]);
 
   const choose = (i: number) => {
     if (slot === 'stage') return onPick({ ...picks, stage: i }, 'stage');
-    if (slot === 'p1' && locked(FIGHTERS[i])) return setHint(BOSS_HINTS[FIGHTERS[i].id] ?? '');
+    if (slot === 'p1' && locked(fighterAt(i))) return setHint(hintOf(fighterAt(i), progress));
     setHint('');
     onPick({ ...picks, [slot]: i }, slot);
   };
@@ -122,8 +141,8 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
 
   const tabs: Array<[Slot, string, string]> = pickRival
     ? [
-        ['p1', 'YOU', FIGHTERS[picks.p1].name],
-        ['p2', 'RIVAL', FIGHTERS[picks.p2].name],
+        ['p1', 'YOU', fighterAt(picks.p1).name],
+        ['p2', 'RIVAL', fighterAt(picks.p2).name],
         ['stage', 'WORLD', tr(STAGES[picks.stage].name)],
       ]
     : [];
@@ -141,8 +160,8 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
       </View>
 
       <View style={styles.middle} pointerEvents="none">
-        <Info f={FIGHTERS[picks.p1]} wins={progress.fighterWins[FIGHTERS[picks.p1].id]} />
-        {pickRival && <Info f={FIGHTERS[picks.p2]} />}
+        <Info f={fighterAt(picks.p1)} wins={progress.fighterWins[fighterAt(picks.p1).id]} />
+        {pickRival && <Info f={fighterAt(picks.p2)} />}
       </View>
 
       <View style={[styles.strip, { height: STRIP_H + insets.bottom * 0.5, left: 0, right: 0, paddingHorizontal: side }]}>
@@ -190,7 +209,15 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
           </ScrollView>
         ) : (
           <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.tiles, { paddingTop: 4 }]}>
-            {FIGHTERS.map((f) => {
+            <Pressable accessibilityRole="button" accessibilityLabel={tr('FORGE A FIGHTER')} onPress={() => onForge(slot)} style={[styles.tile, styles.extra, { borderColor: C.gold, width: tile + 6, height: tile + 6 }]}>
+              <Txt size={18} color={C.gold}>
+                +
+              </Txt>
+              <Txt size={5.5} color={C.cream}>
+                {tr('FORGE')}
+              </Txt>
+            </Pressable>
+            {roster.map((f) => {
               const no = slot === 'p1' && locked(f);
               const mine = picks[slot] === f.index;
               return (
@@ -210,7 +237,7 @@ export const SelectScreen: React.FC<Props> = ({ mode, progress, insets, width, p
                 </Pressable>
               );
             })}
-            <Pressable accessibilityRole="button" accessibilityLabel={tr('RANDOM')} onPress={random} style={[styles.tile, { borderColor: C.ink, backgroundColor: '#2c3270', width: tile + 6, height: tile + 6, alignItems: 'center', justifyContent: 'center' }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr('RANDOM')} onPress={random} style={[styles.tile, styles.extra, { borderColor: C.ink, width: tile + 6, height: tile + 6 }]}>
               <Txt size={20} color={C.gold}>
                 ?
               </Txt>
@@ -240,6 +267,7 @@ const styles = StyleSheet.create({
   tabOn: { backgroundColor: C.gold },
   tiles: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: GAP, flexGrow: 1 },
   tile: { borderWidth: 3, borderRadius: 4, overflow: 'hidden', backgroundColor: C.ink },
+  extra: { backgroundColor: '#2c3270', alignItems: 'center', justifyContent: 'center' },
   tileOn: { transform: [{ translateY: -4 }] },
   lock: { alignItems: 'center', justifyContent: 'center' },
   world: { borderWidth: 3, borderRadius: 5, paddingHorizontal: 11, paddingVertical: 9, justifyContent: 'center', gap: 3, height: 52 },

@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { realmOf } from '../game/titans/realms';
 import { MOST } from '../game/titans/run';
 import type { RunResult } from '../game/titans/types';
-import { FIGHTERS } from '../game/types';
+import { fighterAt } from '../game/mix';
 import { tr } from '../i18n';
 import { Btn, C, Face, styles as kit, TurnedZ, Txt } from './kit';
 
@@ -131,7 +131,7 @@ const Fact: React.FC<{ name: string; value: string; color?: string }> = ({ name,
 export const TitanResult: React.FC<{ end: TitanEnd; onNext: (() => void) | null; onAgain: () => void; onMap: () => void }> = ({ end, onNext, onAgain, onMap }) => {
   const { run: r, fighter, form, before, opens } = end;
   const realm = realmOf(r.titan);
-  const f = FIGHTERS[fighter];
+  const f = fighterAt(fighter);
   const metres = Math.floor(r.metres);
   const record = (r.endless ? metres : r.stars) > before;
   const asks: Array<[string, boolean]> = [

@@ -6,7 +6,8 @@
 import { ClipOp, Skia, type SkCanvas } from '@shopify/react-native-skia';
 import { PRISM } from '../sprites/awakening';
 import { hash2 } from '../sprites/pixels';
-import { SHOTS, type FighterId, type FighterView, type MatchView, type ProjectileView } from '../types';
+import type { PureMatch as MatchView } from '../mix';
+import { SHOTS, type FighterId, type PureView as FighterView, type ProjectileView } from '../types';
 import { fx } from './awakenedMoves';
 import { tonesIn } from './awakening';
 import { BOSS_MOVES } from './bosses';

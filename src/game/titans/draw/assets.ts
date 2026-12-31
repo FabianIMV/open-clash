@@ -4,14 +4,15 @@
 // repeat on their own, and the frames of a fighter that runs for its life.
 // ============================================================================
 
+import { fighterAt } from '../../mix';
 import { getSheet, prepare, toPicture, toSheet, type Picture2D, type Sheet } from '../../render/assets';
 import { AtlasBuilder, type AtlasData } from '../../sprites/atlas';
 import { AwakenJob, awakenedColors } from '../../sprites/awakening';
-import { COLORS, FOOT, paintFighter } from '../../sprites/costumes';
+import { colorsOf, FOOT, paintFighter } from '../../sprites/costumes';
 import type { PixelCanvas } from '../../sprites/pixels';
 import { poseOf } from '../../sprites/poses';
 import type { FullPose, Pt, RigPainter } from '../../sprites/rig';
-import { AWAKE_FIRST, FIGHTERS, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, STAGES, type FighterId } from '../../types';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, isBeast, isFusion, STAGES, type AnyId } from '../../types';
 import { REALM_ART } from '../art';
 import { painted, type Drawing, type Limb, type RealmArt } from '../art/kit';
 import type { TitanId } from '../types';
@@ -125,7 +126,7 @@ export const RUN_FRAMES = 8;
 const FRAMES = [...Array.from({ length: RUN_FRAMES }, (_, i) => `run${i}`), 'slide', 'cling'] as const;
 
 /** A real run: bent forward, one leg flying behind and the arms against the legs. A beast already leans, and keeps its hands. */
-function runPose(id: FighterId, form: number, name: (typeof FRAMES)[number]): FullPose {
+function runPose(id: AnyId, form: number, name: (typeof FRAMES)[number]): FullPose {
   const stand = poseOf(id, 'walk0', form);
   const beast = isBeast(form);
   if (name === 'slide') return { ...stand, hip: [-4, 14], lean: -38, tilt: 26, footN: [13, 1], footF: [20, 3], handN: [-11, 9], handF: [8, -3], wind: [14, 4], face: 'calm' };
@@ -161,7 +162,7 @@ class RunnerJob {
   private open: RigPainter | null = null;
 
   constructor(
-    private id: FighterId,
+    private id: AnyId,
     private form: number
   ) {}
 
@@ -172,7 +173,7 @@ class RunnerJob {
   step(ms: number): AtlasData | null {
     const end = Date.now() + ms;
     const { id, form } = this;
-    const colors = form ? awakenedColors(id, 0, form) : COLORS[id][0];
+    const colors = form ? awakenedColors(id, 0, form) : colorsOf(id, 0);
     while (this.at < FRAMES.length) {
       this.open ??= paintFighter(id, 0, runPose(id, form, FRAMES[this.at]), this.at, 1, colors, form, true);
       if (!this.open.work(end)) return null;
@@ -190,7 +191,7 @@ class RunnerJob {
 const runners = new Map<string, Sheet>();
 const runnerJobs = new Map<string, RunnerJob>();
 
-function prepareRunner(id: FighterId, form: number, ms: number): number {
+function prepareRunner(id: AnyId, form: number, ms: number): number {
   const key = `${id}${form}`;
   if (runners.has(key)) return 1;
   let job = runnerJobs.get(key);
@@ -204,7 +205,7 @@ function prepareRunner(id: FighterId, form: number, ms: number): number {
 }
 
 /** Its run in a form, or in the closest one that is painted. */
-export const getRunner = (id: FighterId, form: number): Sheet | null =>
+export const getRunner = (id: AnyId, form: number): Sheet | null =>
   runners.get(`${id}${form}`) ?? (isFusion(form) ? runners.get(`${id}${isBeast(form) ? INVERSE_FORM : 1}`) : undefined) ?? runners.get(`${id}0`) ?? null;
 
 const EARLY = [0, 1, INVERSE_FORM];
@@ -212,7 +213,7 @@ const EARLY = [0, 1, INVERSE_FORM];
 /** Everything a race needs. At 1 it can start; the fusions are painted on the way. */
 export function prepareRace(titan: TitanId, fighter: number, ms: number): number {
   const end = Date.now() + ms;
-  const f = FIGHTERS[fighter];
+  const f = fighterAt(fighter);
   const land = prepareRealm(titan, ms);
   const left = () => Math.max(1, end - Date.now());
   let runs = 0;
@@ -228,7 +229,7 @@ export function prepareMap(titan: TitanId, ms: number): number {
 }
 
 /** The run of a fusion, a few milliseconds of each picture once it is in one of its two halves. */
-export function paintRunLater(id: FighterId, form: number, ms: number): void {
+export function paintRunLater(id: AnyId, form: number, ms: number): void {
   if (!form) return;
   const next = isFusion(form) ? form : form === INVERSE_FORM ? INVERSE_FIRST : AWAKE_FIRST;
   if (getSheet(id, 0)) prepareRunner(id, next, ms);

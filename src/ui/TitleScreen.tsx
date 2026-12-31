@@ -23,6 +23,7 @@ interface Props {
   height: number;
   onSelectMode: (mode: GameModeId) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onForge: () => void;
   onTitans: () => void;
 }
 
@@ -39,7 +40,7 @@ const MODES: Array<{ id: GameModeId; name: string; sub: string; color: string; e
   { id: 'training', name: 'TRAINING', sub: 'Practice every move', color: '#1f7f56', edge: '#8ff0b8' },
 ];
 
-export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets, width, height, onSelectMode, onUpdateSettings, onTitans }) => {
+export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets, width, height, onSelectMode, onUpdateSettings, onForge, onTitans }) => {
   const [help, setHelp] = useState(false);
   const [clouds, setClouds] = useState(false);
   const chapters = ARCS.reduce((n, a) => n + wonOf(a.id, progress), 0);
@@ -51,14 +52,17 @@ export const TitleScreen: React.FC<Props> = ({ progress, cloud, settings, insets
 
   return (
     <View style={[kit.cover, { paddingHorizontal: side, paddingBottom: Math.max(insets.bottom, 10), paddingTop: Math.max(insets.top, height * 0.07) }, styles.root]}>
-      <View style={styles.logo} pointerEvents="none">
+      <View style={styles.logo} pointerEvents="box-none">
         <Txt size={logo} color={C.gold} style={styles.logoText}>
           OPEN CLASH
         </Txt>
-        <View style={styles.sub}>
-          <Txt size={8} color={C.cream}>
-            {tr('18 fighters, each with a giant to call')}
-          </Txt>
+        <View style={styles.under} pointerEvents="box-none">
+          <View style={styles.sub}>
+            <Txt size={8} color={C.cream}>
+              {tr('18 fighters, and those you forge')}
+            </Txt>
+          </View>
+          <Btn label={`+ ${tr('FORGE A FIGHTER')}`} color={C.gold} dark size={8} style={styles.forge} onPress={onForge} />
         </View>
       </View>
 
@@ -135,7 +139,8 @@ const styles = StyleSheet.create({
   root: { justifyContent: 'space-between' },
   logo: { alignItems: 'center' },
   logoText: { textShadowColor: '#a11d1d', textShadowOffset: { width: 4, height: 5 }, textShadowRadius: 0.1, letterSpacing: 2 },
-  sub: { backgroundColor: C.panel, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 4, marginTop: 6 },
+  sub: { backgroundColor: C.panel, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 6 },
+  under: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 },
   modes: { flexDirection: 'row', gap: 8 },
   mode: {
     flex: 1,
@@ -147,6 +152,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 11,
   },
+  forge: { paddingVertical: 6, borderBottomWidth: 4 },
   /** Over the others, and as wide as three of them. */
   titans: { flex: 0, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8, backgroundColor: '#0f5a4c', borderTopColor: '#6ff0c8' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 11 },

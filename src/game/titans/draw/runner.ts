@@ -4,13 +4,14 @@
 // ============================================================================
 
 import type { SkCanvas } from '@shopify/react-native-skia';
+import { fighterAt, partsOf } from '../../mix';
 import { drawAura, drawAuraSparks, drawBurst } from '../../render/awakening';
 import { getFx, getPaints, getSheet, silhouette, type Sheet } from '../../render/assets';
 import { oval, poly, rect, sprite } from '../../render/draw';
 import { auraOf } from '../../sprites/awakening';
 import { frameOf } from '../../sprites/fightersArt';
 import { FX_FRAMES } from '../../sprites/fxArt';
-import { FIGHTERS, INVERSE_FORM, isBeast, isFusion, type FighterId, type FighterView } from '../../types';
+import { INVERSE_FORM, isBeast, isFusion, type FighterId, type FighterView } from '../../types';
 import type { Bolt, World } from '../types';
 import { getRunner, RUN_FRAMES } from './assets';
 import type { RunScene } from './scene';
@@ -29,7 +30,7 @@ export function viewOf(w: World, floor: number): FighterView {
   const air = !r.ground;
   const action = r.action === 'hit' ? (air ? 'air_heavy' : 'heavy') : (ACTIONS[r.action] ?? 'idle');
   return {
-    kind: FIGHTERS[w.fighter].id,
+    kind: fighterAt(w.fighter).id,
     x: r.x,
     y: FLOOR - Math.max(0, r.y - floor),
     vx: r.vx,
@@ -102,7 +103,7 @@ export function drawRunner(c: SkCanvas, w: World, scene: RunScene, still = false
     oval(c, r.x, FLOOR + 1, 34 * k, 6 * k, INK, 0.45 * k);
   }
   if (w.act !== 'duel') {
-    const tint = silhouette(r.form ? auraOf(f.kind, 0, r.form)[0] : FIGHTERS[w.fighter].accent);
+    const tint = silhouette(r.form ? auraOf(f.kind, 0, r.form)[0] : fighterAt(w.fighter).accent);
     for (const g of scene.ghosts) {
       const s = g.run ? getRunner(f.kind, g.form) : getSheet(f.kind, 0, isBeast(g.form) || isFusion(g.form) ? g.form : 0);
       if (!s) continue;
@@ -122,7 +123,7 @@ export function drawRunner(c: SkCanvas, w: World, scene: RunScene, still = false
   }
   // The blow: a mark ahead of the fist, so that its reach can be learnt
   if (r.action === 'hit' && r.at >= 3 && r.at <= 10) {
-    const [outer, inner] = r.form ? auraOf(f.kind, 0, r.form) : [FIGHTERS[w.fighter].accent, '#ffffff'];
+    const [outer, inner] = r.form ? auraOf(f.kind, 0, r.form) : [fighterAt(w.fighter).accent, '#ffffff'];
     const k = (r.at - 3) / 8;
     const d = r.facing;
     for (const [size, color] of [[1, outer], [0.68, inner]] as const) {
@@ -142,7 +143,7 @@ export function drawRunner(c: SkCanvas, w: World, scene: RunScene, still = false
 const OWN: Partial<Record<FighterId, string>> = { vesper: 'pulse', solis: 'orb', umbra: 'gear', rumbo: 'boomerang', oriel: 'shard' };
 
 export function drawBolt(c: SkCanvas, w: World, b: Bolt): void {
-  const meta = FIGHTERS[w.fighter];
+  const meta = fighterAt(w.fighter);
   const [outer, inner] = w.runner.form ? auraOf(meta.id, 0, w.runner.form) : [meta.accent, '#ffffff'];
   const big = b.kind === 'best' ? 2.6 : 1;
   const y = -b.y;
@@ -151,7 +152,7 @@ export function drawBolt(c: SkCanvas, w: World, b: Bolt): void {
   // Its tail
   for (let i = 5; i > 0; i--) oval(c, b.x - ux * i * 13 * big, y - uy * i * 13 * big, (15 - i * 2) * big, (12 - i * 1.6) * big, i % 2 ? outer : inner, 0.62 - i * 0.09);
   oval(c, b.x, y, 26 * big, 24 * big, outer, 0.35);
-  const own = OWN[meta.id];
+  const own = OWN[partsOf(meta.id).power];
   if (own) {
     const { sprite: paint } = getPaints();
     sprite(c, getFx(), `${own}${Math.floor(w.frame / 3) % FX_FRAMES[own]}`, b.x, y, PX * big, b.vx < 0, paint);

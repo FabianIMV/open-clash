@@ -61,6 +61,26 @@ fn half_a_bar_calls_a_giant_and_it_leaves_on_its_own() {
     }
 }
 
+/// The giant of a forged fighter is that of its core, whoever gives the rest.
+#[test]
+fn a_forged_fighter_calls_the_giant_of_its_core() {
+    for (i, core) in ALL.into_iter().enumerate() {
+        let (head, body) = (ALL[(i + 5) % ALL.len()], ALL[(i + 11) % ALL.len()]);
+        let strikes = |mut w: MatchWorld| {
+            w.fighters[0].meter = CALL_COST;
+            run(&mut w, 1, IN_GIANT, 0);
+            run(&mut w, 100, 0, 0);
+            let health = w.giants[0].max_hp;
+            run(&mut w, 1, IN_GIANT, 0);
+            let p = w.projectiles.iter().find(|p| p.kind == shot::BLOW).expect("a blow");
+            (health, p.w, p.h, p.delay, p.hits, p.dmg)
+        };
+        let mut forged = place(body, FighterKind::Bram, 200.0);
+        forged.forge(0, head, core);
+        assert_eq!(strikes(forged), strikes(place(core, FighterKind::Bram, 200.0)), "{head:?} {body:?} {core:?}");
+    }
+}
+
 /// A place from which each blow lands.
 fn blow_gap(f: FighterKind) -> f32 {
     if giant_of(f).0 == Blow::Grasp { 260.0 } else { 170.0 }

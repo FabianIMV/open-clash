@@ -77,7 +77,7 @@ fn fits(move_: Feral, dist: f32) -> bool {
 
 /// The buttons of a move of the inverse form that fits, if there is one.
 fn feral_buttons(my: &Fighter, dist: f32, r: u32) -> Option<u32> {
-    let [x, down] = ferals(my.kind).map(|m| fits(m, dist));
+    let [x, down] = ferals(my.core).map(|m| fits(m, dist));
     match (x, down) {
         (true, true) => Some(if r % 2 == 0 { IN_SPECIAL } else { IN_DOWN | IN_SPECIAL }),
         (true, false) => Some(IN_SPECIAL),
@@ -150,7 +150,7 @@ impl MatchWorld {
             let mut bits = 0;
             // Its air power, once in a while and from where it can reach
             if b.jump_attack && !my.air_used && my.special_cool == 0 && my.vy > -2.0 && my.y < GROUND_Y - 60.0 {
-                let fits = match air_style(my.kind) {
+                let fits = match air_style(my.core) {
                     AirStyle::Dive(..) => (60.0..210.0).contains(&dist),
                     AirStyle::Drop => dist < 120.0,
                     AirStyle::Spin(_) => dist < 110.0,
@@ -235,7 +235,7 @@ impl MatchWorld {
         if !foe.on_ground() && foe.vy > -3.0 && dist < 120.0 && b.seen_jump != foe.serial && !foe.reeling() {
             b.seen_jump = foe.serial;
             if r < ANTI_AIR[lv] {
-                let rises = !my.inverse && matches!(my.kind, FighterKind::Kairo | FighterKind::Cora);
+                let rises = !my.inverse && matches!(my.core, FighterKind::Kairo | FighterKind::Cora);
                 if rises && my.special_cool == 0 {
                     self.brains[me] = b;
                     return IN_DOWN | IN_SPECIAL;
@@ -312,7 +312,7 @@ impl MatchWorld {
             Action::Heavy if my.inverse && my.special_cool == 0 && (safe || r < 40) => feral_buttons(my, dist, r).unwrap_or(0),
             Action::Heavy if my.special_cool == 0 && (safe || r < 40) => {
                 let melee_skill = matches!(
-                    my.kind,
+                    my.core,
                     FighterKind::Kairo | FighterKind::Bram | FighterKind::Vesper | FighterKind::Cora | FighterKind::Niva | FighterKind::Tambo | FighterKind::Boldo
                 );
                 if melee_skill && r % 5 < 2 {
@@ -328,7 +328,8 @@ impl MatchWorld {
 
     #[allow(clippy::too_many_arguments)]
     fn next_plan(&mut self, b: &mut Brain, my: &Fighter, foe: &Fighter, dist: f32, toward: u32, away: u32, lv: usize) -> u32 {
-        let st = style(my.kind);
+        // It comes in and shoots as its powers ask, and jumps and grabs as its body does
+        let st = Style { jump: style(my.kind).jump, grab: style(my.kind).grab, ..style(my.core) };
         let spec = my.kind.spec();
         let pause = PAUSE[lv];
         let r = self.roll();
@@ -354,9 +355,9 @@ impl MatchWorld {
             let reaches = if my.is_fused() {
                 true
             } else if my.inverse {
-                feral_super(my.kind) != FeralSuper::Beam || (60.0..330.0).contains(&dist)
+                feral_super(my.head) != FeralSuper::Beam || (60.0..330.0).contains(&dist)
             } else {
-                spec.super_projectile || dist < 150.0 || my.power >= ULTRA_POWER
+                my.head.spec().super_projectile || dist < 150.0 || my.power >= ULTRA_POWER
             };
             if reaches {
                 return super_buttons(my, r2);
@@ -372,9 +373,9 @@ impl MatchWorld {
 
         if dist > 250.0 {
             if r < st.shoot && special_ready {
-                return if my.kind == FighterKind::Solis && r2 < 40 { IN_DOWN | IN_SPECIAL } else { IN_SPECIAL };
+                return if my.core == FighterKind::Solis && r2 < 40 { IN_DOWN | IN_SPECIAL } else { IN_SPECIAL };
             }
-            if matches!(my.kind, FighterKind::Nadir | FighterKind::Zarek) && special_ready && r < 26 {
+            if matches!(my.core, FighterKind::Nadir | FighterKind::Zarek) && special_ready && r < 26 {
                 return IN_DOWN | IN_SPECIAL;
             }
             if r2 < 18 {
@@ -392,7 +393,7 @@ impl MatchWorld {
             // Middle distance
             if r < st.rush {
                 if special_ready && r2 < sure / 3 {
-                    return match my.kind {
+                    return match my.core {
                         FighterKind::Bram | FighterKind::Vesper | FighterKind::Zarek if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Umbra | FighterKind::Niva | FighterKind::Oriel | FighterKind::Nadir if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Tambo if dist < 112.0 => IN_DOWN | IN_SPECIAL,
@@ -400,7 +401,7 @@ impl MatchWorld {
                         FighterKind::Boldo => toward,
                         FighterKind::Mirela | FighterKind::Alba | FighterKind::Reves | FighterKind::Bruma | FighterKind::Ascua if r % 2 == 0 => IN_DOWN | IN_SPECIAL,
                         FighterKind::Rumbo if r % 3 == 0 && dist < 150.0 => IN_DOWN | IN_SPECIAL,
-                        _ if !spec.special_projectile && dist > 175.0 => toward,
+                        _ if !my.core.spec().special_projectile && dist > 175.0 => toward,
                         _ => IN_SPECIAL,
                     };
                 }
@@ -413,7 +414,7 @@ impl MatchWorld {
                 b.jump_attack = true;
                 return toward | IN_UP;
             }
-            if special_ready && spec.special_projectile && r2 < 60 {
+            if special_ready && my.core.spec().special_projectile && r2 < 60 {
                 return IN_SPECIAL;
             }
             if r2 < 30 {

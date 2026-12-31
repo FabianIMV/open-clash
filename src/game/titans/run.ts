@@ -5,7 +5,8 @@
 // runner. Nothing here knows about the screen or the clock of the phone.
 // ============================================================================
 
-import { AWAKE_FIRST, FIGHTERS, INVERSE_FIRST, INVERSE_FORM } from '../types';
+import { fighterAt } from '../mix';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM } from '../types';
 import { startClimb, stepClimb } from './climb';
 import { startDuel, stepDuel } from './duel';
 import { climbOf, emptyLevel, nextPiece, sparksIn, wayOf, type Level } from './routes';
@@ -167,7 +168,7 @@ export class RunSim implements World {
   private memory: Memory;
 
   constructor(o: RunOptions) {
-    const f = FIGHTERS[o.fighter] ?? FIGHTERS[0];
+    const f = fighterAt(o.fighter);
     this.titanId = o.titan;
     this.fighter = o.fighter;
     this.endless = o.endless === true;

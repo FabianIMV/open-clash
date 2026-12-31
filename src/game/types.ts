@@ -5,6 +5,8 @@
 import type { GiantView } from './giants';
 
 export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek' | 'mirela' | 'boldo' | 'alba' | 'reves' | 'bruma' | 'ascua';
+/** A fighter of the roster, or a forged one (`mix.ts`): `head_body_power`. */
+export type AnyId = FighterId | (string & { readonly forged: true });
 export type StageId =
   | 'sky_pagoda'
   | 'molten_anvil'
@@ -178,7 +180,7 @@ export const ALL_SFX: SfxId[] = [
 
 export interface FighterMeta {
   index: number;
-  id: FighterId;
+  id: AnyId;
   name: string;
   title: string;
   style: string;
@@ -217,7 +219,7 @@ export interface FighterMeta {
   ending: string;
 }
 
-export const FIGHTERS: FighterMeta[] = [
+export const FIGHTERS: Array<FighterMeta & { id: FighterId }> = [
   {
     index: 0,
     id: 'kairo',
@@ -959,7 +961,7 @@ export function packInput(i: InputState): number {
 }
 
 export interface FighterView {
-  kind: FighterId;
+  kind: AnyId;
   x: number;
   y: number;
   vx: number;
@@ -1016,6 +1018,9 @@ export interface FighterView {
   /** Set by the renderer: the last fusion it was in. What it threw then can outlive it. */
   lastFusion?: number;
 }
+
+/** A fighter of one piece, or the part of a forged one that acts. */
+export type PureView = Omit<FighterView, 'kind'> & { kind: FighterId };
 
 /** Frame of the 'power' action when the light bursts (as in the Rust engine). */
 export const POWER_BURST = 20;
@@ -1152,6 +1157,8 @@ export interface SaveProgress {
   fighterWins: Record<string, number>;
   /** The longest combo ever landed. */
   bestCombo: number;
+  /** The shelf of the workshop, by place (`shelfOf` in `mix.ts`). */
+  forge: Record<string, number>;
   /** Stars won against each titan, from 1 to 3. */
   titans: Record<string, number>;
   /** Metres of the longest endless race in front of each titan. */

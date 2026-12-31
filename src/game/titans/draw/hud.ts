@@ -4,11 +4,12 @@
 // ============================================================================
 
 import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
-import { fusionOf } from '../../fusions';
+import { fusionsOf } from '../../fusions';
+import { fighterAt } from '../../mix';
 import { getFace, getPaints } from '../../render/assets';
 import { clipPoly, picture, poly, rect, sprite, text, textW } from '../../render/draw';
 import { auraOf } from '../../sprites/awakening';
-import { FIGHTERS, INVERSE_FORM, isFusion } from '../../types';
+import { INVERSE_FIRST, INVERSE_FORM, isFusion } from '../../types';
 import { realmOf } from '../realms';
 import type { World } from '../types';
 import { getHead, getPieces } from './assets';
@@ -42,7 +43,7 @@ export function drawHud(c: SkCanvas, w: World, scene: RunScene, font: SkFont | n
   const [left, right, top] = [12 + m.left / s, 12 + m.right / s, 12 + m.top / s];
   const r = w.runner;
   const t = w.frame;
-  const meta = FIGHTERS[w.fighter];
+  const meta = fighterAt(w.fighter);
   const realm = realmOf(w.titanId);
   const { sprite: paint } = getPaints();
   const pieces = getPieces();
@@ -179,7 +180,7 @@ const CUT = 30;
 function drawCut(c: SkCanvas, w: World, scene: RunScene, font: SkFont | null | undefined, vw: number): void {
   const r = w.runner;
   if (r.action !== 'best' || r.at >= CUT) return;
-  const meta = FIGHTERS[w.fighter];
+  const meta = fighterAt(w.fighter);
   const [outer, inner] = r.form ? auraOf(meta.id, 0, r.form) : [meta.accent, '#ffffff'];
   const inn = 1 - Math.pow(1 - clamp(r.at / 8, 0, 1), 3);
   const out = clamp((CUT - r.at) / 5, 0, 1);
@@ -193,7 +194,7 @@ function drawCut(c: SkCanvas, w: World, scene: RunScene, font: SkFont | null | u
   rect(c, 0, 0, vw, 300, outer, 0.4);
   for (let k = 0; k < 13; k++) rect(c, ((k * 137 + r.at * (34 + (k % 4) * 9)) % (vw + 260)) - 130, y - 52 + k * 8, 130, 4, k % 3 ? outer : inner, 0.75);
   picture(c, getFace(meta.id, 0, true, r.form), 30 - (1 - inn) * 260 + r.at, y - 66, 118, 118);
-  const label = isFusion(r.form) ? fusionOf(meta.id, r.form).best : r.form === INVERSE_FORM ? meta.inverseSuper : r.form ? meta.powerSuper : meta.superName;
+  const label = isFusion(r.form) ? fusionsOf(meta.id)[r.form - INVERSE_FIRST].best : r.form === INVERSE_FORM ? meta.inverseSuper : r.form ? meta.powerSuper : meta.superName;
   const scale = Math.min(1.35, (vw - 200) / textW(label, 1));
   text(c, font, label, 150 + (vw - 180) / 2 + (1 - inn) * 200, y + scale * 8, '#ffe9a8', scale, 0.5, '#a11d1d', out);
   c.restore();

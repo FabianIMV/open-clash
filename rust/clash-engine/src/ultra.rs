@@ -114,7 +114,7 @@ impl MatchWorld {
 
     pub(crate) fn start_ultra(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
-        f.set_action(Action::Ultra, ultra_total(f.kind));
+        f.set_action(Action::Ultra, ultra_total(f.head));
         f.meter = 0;
         f.buf = [0; BUTTONS];
         f.vx = 0.0;
@@ -128,7 +128,7 @@ impl MatchWorld {
     }
 
     pub(crate) fn advance_ultra(&mut self, idx: usize, af: u16) {
-        let kind = self.fighters[idx].kind;
+        let kind = self.fighters[idx].head;
         let rival_x = self.fighters[1 - idx].x;
         match ultra_style(kind) {
             UltraStyle::Rush(n, gap) => {

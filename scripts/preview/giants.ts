@@ -16,7 +16,8 @@ import { MatchScene } from '../../src/game/render/scene';
 import { GIANT_ART } from '../../src/game/sprites/giants';
 import { checkGiant } from '../giant-check';
 import { setLang } from '../../src/i18n';
-import { packInput, STAGES, type FighterId, type InputState } from '../../src/game/types';
+import { partsOf } from '../../src/game/mix';
+import { packInput, STAGES, type AnyId, type InputState } from '../../src/game/types';
 
 const args = process.argv.slice(3);
 const out = args[0] ?? 'preview-out';
@@ -91,6 +92,6 @@ for (let i = 0; i + 2 < list.length; i += 3) {
   });
   surface.flush();
   writeFileSync(join(out, `giant_${kind}.png`), surface.makeImageSnapshot().encodeToBytes());
-  const { wrong, ms, pixels } = checkGiant(GIANT_ART[kind as FighterId]);
+  const { wrong, ms, pixels } = checkGiant(GIANT_ART[partsOf(kind as AnyId).power]);
   console.log(`${kind}: ${pixels} pixels in ${ms.toFixed(0)} ms${wrong.length ? `. WRONG: ${wrong.join('; ')}` : ''}`);
 }

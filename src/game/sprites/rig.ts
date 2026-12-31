@@ -5,6 +5,7 @@
 // share the same body. `zoom` paints the same pose bigger (portraits).
 // ============================================================================
 
+import type { FighterId } from '../types';
 import { hex, mix, PixelCanvas, type RGBA } from './pixels';
 
 export type Ramp = [RGBA, RGBA, RGBA]; // dark, base, light
@@ -59,7 +60,10 @@ export interface Pose {
   arcs?: Arc[];
 }
 
-export type FullPose = Required<Pose>;
+export type FullPose = Required<Pose> & {
+  /** Forged fighters: whose pose this is, when it is not that of the body. Its prop comes with it. */
+  of?: FighterId;
+};
 
 export const STAND: FullPose = {
   hip: [0, 1],
@@ -195,6 +199,8 @@ export function solve(pose: FullPose, body: Body, ground: Pt, zoom: number): Bon
 /** Paints one body part at a time, each with an inner line over what is behind. */
 export class RigPainter {
   readonly out: PixelCanvas;
+  /** Where the head goes, for the portraits. */
+  headAt: Pt = [0, 0];
   private part: PixelCanvas;
   private x0 = 1e9;
   private y0 = 1e9;
@@ -471,6 +477,7 @@ export function tween(a: FullPose, b: FullPose, t: number): FullPose {
     wind: pt(a.wind, b.wind, t),
     prop: near.prop,
     face: near.face,
+    of: near.of,
     arcs: [],
   };
 }

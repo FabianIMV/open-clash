@@ -8,14 +8,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { Canvas, FilterMode, Group, Image, MipmapMode } from '@shopify/react-native-skia';
 import { type EdgeInsets } from 'react-native-safe-area-context';
-import { BOSS_HINTS, isUnlocked } from '../game/story';
+import { fighterAt, MIX_BASE, shelfOf } from '../game/mix';
+import { isUnlocked } from '../game/story';
 import { getHead } from '../game/titans/draw';
 import { fallen, isOpen, REALMS, starsOf } from '../game/titans/realms';
 import type { TitanId } from '../game/titans/types';
 import { FIGHTERS, type SaveProgress } from '../game/types';
 import { tr } from '../i18n';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
-import { STRIP_H } from './SelectScreen';
+import { hintOf, STRIP_H } from './SelectScreen';
 
 interface Props {
   titan: TitanId;
@@ -75,10 +76,14 @@ export const TitanMap: React.FC<Props> = ({ titan, fighter, progress, insets, wi
   const tile = Math.max(104, Math.min(150, (width - side * 2) / REALMS.length - GAP));
   const list = useRef<ScrollViewInstance>(null);
   const face = Math.max(46, Math.min(56, (width - side * 2 - FIGHTERS.length * GAP) / FIGHTERS.length - 6));
+  // The forged ones go first, as when choosing for a match
+  const forged = [...new Set([...shelfOf(progress), fighter].filter((i): i is number => i !== null && i >= MIX_BASE))].map(fighterAt);
+  const roster = [...forged, ...FIGHTERS];
+  const place = roster.findIndex((f) => f.index === fighter);
   // The chosen one always starts in sight
   useEffect(() => {
-    list.current?.scrollTo({ x: Math.max(0, who ? (fighter - 5) * (face + 6 + GAP) : (at - 2) * (tile + GAP)), animated: false });
-  }, [who, fighter, face, at, tile]);
+    list.current?.scrollTo({ x: Math.max(0, who ? (place - 5) * (face + 6 + GAP) : (at - 2) * (tile + GAP)), animated: false });
+  }, [who, place, face, at, tile]);
 
   const tab = (runner: boolean, name: string, value: string) => (
     <Pressable
@@ -156,13 +161,13 @@ export const TitanMap: React.FC<Props> = ({ titan, fighter, progress, insets, wi
           ) : (
             <>
               {tab(false, tr('TITAN'), realm.name)}
-              {tab(true, tr('RUNNER'), FIGHTERS[fighter].name)}
+              {tab(true, tr('RUNNER'), fighterAt(fighter).name)}
             </>
           )}
         </View>
         <ScrollView key={who ? 'who' : 'titans'} ref={list} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tiles}>
           {who
-            ? FIGHTERS.map((f) => {
+            ? roster.map((f) => {
                 const no = !isUnlocked(f, progress);
                 return (
                   <Pressable
@@ -170,7 +175,7 @@ export const TitanMap: React.FC<Props> = ({ titan, fighter, progress, insets, wi
                     accessibilityRole="button"
                     accessibilityLabel={no ? `${f.name}, ${tr('LOCKED')}` : f.name}
                     onPress={() => {
-                      setHint(no ? (BOSS_HINTS[f.id] ?? '') : '');
+                      setHint(no ? hintOf(f, progress) : '');
                       if (!no) onFighter(f.index);
                     }}
                     style={[styles.face, { borderColor: f.index === fighter ? C.gold : C.ink }, f.index === fighter && styles.on]}

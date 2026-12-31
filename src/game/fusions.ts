@@ -5,7 +5,8 @@
 // the inverse form in command, and then awakened; the second one, the other way.
 // ============================================================================
 
-import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, type FighterId, type TOUCHES } from './types';
+import { giftIsAMove, isMix, metaOf, partsOf } from './mix';
+import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, type AnyId, type FighterId, type TOUCHES } from './types';
 
 /** What the form that joins adds to a power. */
 export type EchoStyle = 'rise' | 'twin' | 'fly' | 'surge' | 'drop' | 'halo' | 'mine' | 'return';
@@ -158,6 +159,23 @@ export const GIFTS: Record<FighterId, string> = {
   bruma: 'Every blow hurts it less',
   ascua: 'Its heavy blows burn through blocks',
 };
+
+/** Both fusions of any fighter. Those of a forged one are its head's, with the echoes of its power. */
+export function fusionsOf(id: AnyId): [inverseFirst: FusionMeta, awakeFirst: FusionMeta] {
+  const { head, power } = partsOf(id);
+  const mixed = (n: 0 | 1): FusionMeta => {
+    const [own, echo] = [FUSIONS[head][n], FUSIONS[power][n]];
+    return { ...own, special: echo.special, skill: echo.skill, styles: [echo.styles[0], echo.styles[1], own.styles[2]] };
+  };
+  return head === power ? FUSIONS[head] : [mixed(0), mixed(1)];
+}
+
+/** What a fighter gains when it awakens. When the gift is one of its powers, it goes with the power (`mix.rs`). */
+export function awakenedPerks(id: AnyId): string[] {
+  const { head, power } = partsOf(id);
+  if (!isMix(id) || head === power) return [metaOf(head).powerPerk];
+  return [giftIsAMove(head) ? GIFTS[head] : metaOf(head).powerPerk, ...(giftIsAMove(power) ? [metaOf(power).powerPerk] : [])];
+}
 
 /** The ordinary blows of a form: light and heavy ones. None in the usual form. */
 export function blowsOf(id: FighterId, form: number): [light: Touch, heavy: Touch] | null {

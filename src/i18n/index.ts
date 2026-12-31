@@ -5,6 +5,7 @@
 import { ES_ASCUA } from './ascua';
 import { ES_BRUMA } from './bruma';
 import { ES_DAY } from './day';
+import { ES_FORGE } from './forge';
 import { ES_FUSIONS } from './fusions';
 import { ES_GIANTS } from './giants';
 import { ES_INVERSE } from './inverse';
@@ -34,6 +35,7 @@ export function langFromLocales(sources: Array<() => unknown>): Lang {
 export const ES: Record<string, string> = {
   ...ES_DAY,
   ...ES_FUSIONS,
+  ...ES_FORGE,
   ...ES_GIANTS,
   ...ES_INVERSE,
   ...ES_BRUMA,

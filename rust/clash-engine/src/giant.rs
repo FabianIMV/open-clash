@@ -6,7 +6,7 @@
 // and leaves. Throws go under it.
 // With both giants out, the first one that strikes is stopped by the other: they
 // lock hands and whoever pushes more buttons breaks the other one (`step_duel`).
-// Each fighter has one row in `giant_of`. The client repeats the styles in
+// Each fighter has one row in `giant_of`; a forged one, that of its core. The client repeats the styles in
 // `src/game/giants.ts`: change both, `npm run verify` compares them.
 // ============================================================================
 
@@ -193,7 +193,7 @@ impl MatchWorld {
         f.set_action(Action::Call, CALL_FRAMES);
         f.invuln = CALL_FRAMES;
         let (x, y) = (f.x, f.y - 42.0);
-        let health = giant_of(f.kind).2.health();
+        let health = giant_of(f.core).2.health();
         self.giants[idx] = Giant {
             hp: health,
             max_hp: health,
@@ -323,7 +323,7 @@ impl MatchWorld {
         if !self.giants[idx].stands() {
             return dmg;
         }
-        let part = dmg * giant_of(self.fighters[idx].kind).2.takes() / 100;
+        let part = dmg * giant_of(self.fighters[idx].core).2.takes() / 100;
         let g = &mut self.giants[idx];
         g.hp -= part;
         g.flash = 8;
@@ -338,7 +338,7 @@ impl MatchWorld {
 
     fn start_blow(&mut self, idx: usize) {
         let (me, rival_x) = (&self.fighters[idx], self.fighters[1 - idx].x);
-        let (blow, _, guard) = giant_of(me.kind);
+        let (blow, _, guard) = giant_of(me.core);
         let x = me.x;
         let side = if rival_x >= x { 1.0 } else { -1.0 };
         let away = (rival_x - x).abs();
@@ -377,7 +377,7 @@ impl MatchWorld {
     }
 
     fn advance_wrath(&mut self, idx: usize, af: u16) {
-        let (kind, x) = (self.fighters[idx].kind, self.fighters[idx].x);
+        let (kind, x) = (self.fighters[idx].core, self.fighters[idx].x);
         let (_, wrath, guard) = giant_of(kind);
         let rival_x = self.fighters[1 - idx].x.clamp(ARENA_LEFT, ARENA_RIGHT);
         let side = self.giants[idx].side as f32;
@@ -423,7 +423,7 @@ impl MatchWorld {
 
     /// The hand that took the rival brings it.
     pub(crate) fn giant_pulls(&mut self, owner: usize) {
-        if giant_of(self.fighters[owner].kind).0 != Blow::Grasp {
+        if giant_of(self.fighters[owner].core).0 != Blow::Grasp {
             return;
         }
         let to = self.fighters[owner].x;
@@ -555,7 +555,7 @@ impl MatchWorld {
             if !(ends || g.cool == 0) || !foe.hittable() || my.reeling() {
                 return 0;
             }
-            let reaches = match giant_of(my.kind).0 {
+            let reaches = match giant_of(my.core).0 {
                 Blow::Slam => dist < 300.0,
                 Blow::Grasp => (90.0..370.0).contains(&dist),
                 Blow::Sweep => dist < 270.0 && foe.on_ground(),

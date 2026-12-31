@@ -5,6 +5,7 @@
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Both ways of the awakening: the phases, and the inverse form of each fighter
 //   - The 36 fusions of both: how they come, their powers, their bodies and drawings
+//   - Forged fighters: their three parts, their drawings and the shelf (`verify-forge.ts`)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
@@ -63,6 +64,8 @@ import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
 import { ES, langFromLocales, setLang, tr } from '../src/i18n';
+import { indexOfParts } from '../src/game/mix';
+import { verifyForge } from './verify-forge';
 import { fallen, isOpen, REALMS } from '../src/game/titans/realms';
 import { afterRun } from '../src/game/titans/record';
 import { RunSim } from '../src/game/titans/run';
@@ -1063,6 +1066,10 @@ for (const r of REALMS) {
   check(`${r.name} has all its drawings`, empty.length === 0, empty.join(', '));
 }
 {
+  const forged = new RunSim({ titan: 'musgar', fighter: indexOfParts({ head: 'zarek', body: 'nadir', power: 'solis' }), difficulty: 1, seed: 21 });
+  check('A forged fighter runs from a titan, and brings it down', playBot(forged, 0.94, 7, 15).won && forged.result().won);
+}
+{
   const w = new RunSim({ titan: 'musgar', fighter: 0, difficulty: 1, seed: 8 });
   playBot(w, 0.94, 5, 15);
   const won = afterRun(DEFAULT_PROGRESS, w.result());
@@ -1143,6 +1150,8 @@ check(
   check(`The pad has 8 directions of a similar size (${Object.entries(size).map(([n, s]) => `${n} ${s}°`).join(', ')})`, Object.keys(size).length === 8 && Object.values(size).every((s) => s >= 40 && s <= 52));
   check('A shaking thumb keeps its diagonal, and the center is quiet', name(at(-22, at(-45))) === 'upright' && name(at(-22)) === 'right' && name(at(-72, at(-45))) === 'upright' && name(at(-72)) === 'up' && name(at(-45, none, 8)) === '');
 }
+
+verifyForge(check);
 
 // 6. The save, on the phone and in the cloud
 async function saves(): Promise<void> {
