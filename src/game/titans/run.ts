@@ -134,6 +134,8 @@ export class RunSim implements World {
   shotAt = -1;
   bestAt = -1;
   dashAt = -1;
+  /** Which way it goes: in the last battle nobody turns around for it. */
+  dashDir: 1 | -1 = 1;
   powerAt = -1;
   /** Frames without control, and whether it hurt. */
   stumble = 0;
@@ -487,6 +489,7 @@ export class RunSim implements World {
       this.dashAt = 0;
       r.dashCool = DASH.cool;
       if (i.left !== i.right) r.facing = i.left ? -1 : 1;
+      this.dashDir = r.facing;
       this.burst('dust', r.x - r.facing * 20, r.y, 1.2);
       this.tell('dash');
     }
@@ -551,11 +554,11 @@ export class RunSim implements World {
     const r = this.runner;
     const dir = Number(i.right) - Number(i.left);
     if (this.dashAt >= 0) {
-      r.vx = DASH.speed * r.facing;
+      r.vx = DASH.speed * this.dashDir;
       r.vy = 0;
       if (++this.dashAt >= DASH.frames) {
         this.dashAt = -1;
-        r.vx = this.top * r.facing;
+        r.vx = this.top * this.dashDir;
       }
     } else {
       const back = this.act === 'run' && dir < 0 ? 4 : this.top;

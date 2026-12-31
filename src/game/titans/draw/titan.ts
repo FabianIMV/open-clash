@@ -102,7 +102,7 @@ export interface Rig {
 }
 
 /** How high the middle of its face is over the ground: it has to be seen under the hearts. */
-const FACE = 214;
+const FACE = 186;
 
 export function rigOf(r: Realm, w: World): Rig {
   const { titan: T } = r.art;
@@ -115,7 +115,7 @@ export function rigOf(r: Realm, w: World): Rig {
   const neckX = t.x + 84 - ahead;
   const [nx, ny] = [(T.body.tip[0] - T.body.pivot[0]) * P, (T.body.tip[1] - T.body.pivot[1]) * P];
   const sx = neckX - nx;
-  const tall = clamp(FACE + ny + (T.head.h / 2 - T.head.pivot[1]) * P, 224, 300);
+  const tall = clamp(FACE + ny + (T.head.h / 2 - T.head.pivot[1]) * P, 206, 290);
   const sy = -(tall + t.y) + bob;
   const turn = pitch / DEG;
   const neck: [number, number] = [sx + nx * Math.cos(turn) - ny * Math.sin(turn), sy + ny * Math.cos(turn) + nx * Math.sin(turn)];

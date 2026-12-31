@@ -137,7 +137,7 @@ export const RunControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, po
     return [
       { key: 'jump', letter: 'A', name: 'JUMP', color: '#1f86d6', x, y, r: big },
       { key: 'hit', letter: 'B', name: 'HIT', color: '#e0641f', x: x - 79 * k, y: y + 7 * k, r },
-      { key: 'shot', letter: 'X', name: 'POWER', color: '#8443d6', x: x - 71 * k, y: y - 66 * k, r },
+      { key: 'shot', letter: 'X', name: 'SHOT', color: '#8443d6', x: x - 71 * k, y: y - 66 * k, r },
       { key: 'dash', letter: 'Y', name: 'DASH', color: '#1f9d63', x: x + 5 * k, y: y - 79 * k, r },
       { key: 'best', letter: '★', name: 'SUPER', color: '#e0a012', x: x - 147 * k, y: y - 26 * k, r: r * 0.9 },
       { key: 'power', letter: 'Z', name: 'AWAKEN', color: '#d6336c', x: x - 141 * k, y: y - 98 * k, r: r * 0.9 },

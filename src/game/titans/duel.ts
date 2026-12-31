@@ -52,6 +52,8 @@ export function stepDuel(w: RunSim): void {
     }
     return;
   }
+  // Whoever fights a giant never turns its back on it
+  w.runner.facing = 1;
   if (w.phase !== 'go') return;
   blows(w, d);
   if (d.hp <= 0) {
@@ -80,7 +82,7 @@ export function stepDuel(w: RunSim): void {
 /** What the runner does to it. */
 function blows(w: RunSim, d: Duel): void {
   const r = w.runner;
-  if (w.hitAt !== 6 || r.facing < 0 || r.x + 90 < PLACE - 80 - d.lean) return;
+  if (w.hitAt !== 6 || r.x + 90 < PLACE - 80 - d.lean) return;
   w.hitTitan(17 + 3.2 * w.power);
   w.hitstop = d.move === 'tired' ? 4 : 1;
   w.burst('hit', PLACE - 70 - d.lean, r.y + 60, 1.8);

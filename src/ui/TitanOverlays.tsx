@@ -18,7 +18,7 @@ const MOVES: Array<{ key: string; color: string; name: string; text: string }> =
   { key: '▼', color: '#4a5290', name: 'SLIDE', text: 'Under the beams and the claws' },
   { key: 'B', color: '#e0641f', name: 'HIT', text: 'Breaks rocks and walls, and hurts its hands' },
   { key: 'Y', color: '#1f9d63', name: 'DASH', text: 'Nothing touches you while it lasts' },
-  { key: 'X', color: '#8443d6', name: 'POWER', text: 'Thrown at the titan: it slows down' },
+  { key: 'X', color: '#8443d6', name: 'SHOT', text: 'Thrown at the titan: it slows down' },
   { key: '★', color: '#e0a012', name: 'SUPER', text: 'With the blue bar full, from hitting and dodging' },
   { key: 'Z', color: '#d6336c', name: 'FORMS', text: 'With the thin bar full, from the sparks' },
 ];

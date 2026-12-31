@@ -73,6 +73,8 @@ export function viewOf(w: World, floor: number): FighterView {
 function shownBy(w: World, f: FighterView, scene: RunScene): { frame: string; run: boolean } {
   const r = w.runner;
   if (r.low && (r.action === 'slide' || r.action === 'idle' || r.action === 'run')) return Math.abs(r.vx) > 1.4 ? { frame: 'slide', run: true } : { frame: w.act === 'climb' ? 'cling' : 'crouch', run: w.act === 'climb' };
+  // A giant in a fight walks, also backwards
+  if (r.action === 'run' && r.ground && w.act === 'duel') return { frame: frameOf({ ...f, action: 'walk' }, w.frame), run: false };
   if (r.action === 'run' && r.ground) return { frame: `run${Math.floor(scene.stride) % RUN_FRAMES}`, run: true };
   return { frame: frameOf(f, w.frame), run: false };
 }
