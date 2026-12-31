@@ -61,7 +61,7 @@ export const KAIRO: GiantArt = {
       // Clouds behind
       for (const [x, y, r] of [[17, 80, 12], [101, 80, 13], [32, 74, 12]]) lump(pc, x, y, r, r * 0.9, CLOUD, { grain: 0 });
       // The whole of it, upright, with its back to the left
-      chain(pc, [[56, 92], [54, 58], [58, 26]], [37, 36, 25], JADE, { grain: 0.04 });
+      chain(pc, [[56, 92], [54, 58], [58, 27]], [37, 36, 25], JADE, { grain: 0.04 });
       // The throat, pale and folded
       const front: Pt[] = [[58, 2], [84, 6], [92, 40], [96, 92], [52, 92], [46, 60], [50, 30]];
       for (let y = 0; y < 92; y++) for (let x = 44; x < 96; x++) {

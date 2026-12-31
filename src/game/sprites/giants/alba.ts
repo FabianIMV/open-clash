@@ -84,7 +84,7 @@ export const ALBA: GiantArt = {
   neck: [66, 30],
   head: {
     w: 80,
-    h: 76,
+    h: 78,
     frames: 2,
     pivot: [30, 66],
     paint: (pc, n) => {
@@ -145,23 +145,23 @@ export const ALBA: GiantArt = {
   // Long arcs of light, from gold to violet
   back: {
     w: 126,
-    h: 118,
+    h: 124,
     frames: 1,
-    pivot: [100, 104],
+    pivot: [100, 110],
     at: [30, 56],
     sway: 2.5,
     paint: (pc) => {
       const list: Array<[Pt, Pt, number, Clay]> = [
-        [[10, 60], [14, 104], 7, VIOLET],
-        [[6, 34], [8, 82], 7.5, PLUM],
-        [[116, -6], [92, 14], 7, VIOLET],
-        [[14, 6], [12, 58], 8, ROSE],
-        [[104, -20], [66, 10], 8, PLUM],
-        [[34, -14], [22, 36], 8.5, CORAL],
-        [[78, -26], [40, 18], 9, GOLD],
+        [[10, 66], [14, 110], 7, VIOLET],
+        [[6, 40], [8, 88], 7.5, PLUM],
+        [[116, 0], [92, 20], 7, VIOLET],
+        [[14, 12], [12, 64], 8, ROSE],
+        [[104, -14], [66, 16], 8, PLUM],
+        [[34, -8], [22, 42], 8.5, CORAL],
+        [[78, -20], [40, 24], 9, GOLD],
       ];
-      for (const [c, b, w, tones] of list) plume(pc, [100, 104], c, b, w, tones, tones === GOLD ? WHITE : tones[0], 0.72);
-      lump(pc, 100, 104, 9, 9, PLUM, { grain: 0 });
+      for (const [c, b, w, tones] of list) plume(pc, [100, 110], c, b, w, tones, tones === GOLD ? WHITE : tones[0], 0.72);
+      lump(pc, 100, 110, 9, 9, PLUM, { grain: 0 });
       pc.outline(INK);
     },
   },

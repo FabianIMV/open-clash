@@ -15,7 +15,7 @@ const LAMP: RGBA[] = ['#fffbd0', '#ffdc62', '#ff9f2a'].map((c) => hex(c));
 const DARK = hex('#2a1418');
 
 /** The shell: its middle and its radius. */
-const [SX, SY, SR] = [52, 47, 41];
+const [SX, SY, SR] = [52, 51, 41];
 
 /** A lit window with an arch, a cross and a sill. */
 const windowAt = (pc: PixelCanvas, x: number, y: number, w: number, h: number) => {
@@ -59,17 +59,17 @@ export const RUMBO: GiantArt = {
   tones: ['#fffbd0', '#ffdc62', '#f0d9a2', '#5fa044', '#38191c'],
   body: {
     w: 124,
-    h: 96,
+    h: 100,
     frames: 1,
-    pivot: [58, 93],
+    pivot: [58, 97],
     paint: (pc) => {
       // Its foot, that goes along the floor, and the neck that comes out of the shell
-      chain(pc, [[6, 92], [30, 84], [80, 82], [108, 88]], [3, 9, 12, 7], MOSS, { grain: 0.06 });
-      chain(pc, [[76, 80], [92, 68], [94, 50]], [14, 15, 12], MOSS, { grain: 0.06 });
-      stain(pc, 76, 44, 40, 48, (x, y) => (x + (y - 60) * 0.12 > 98 && y < 84 ? CREAM[y % 7 === 0 ? 3 : x > 103 ? 1 : 2] : null));
+      chain(pc, [[6, 96], [30, 88], [80, 86], [108, 92]], [3, 9, 12, 7], MOSS, { grain: 0.06 });
+      chain(pc, [[76, 84], [92, 72], [94, 54]], [14, 15, 12], MOSS, { grain: 0.06 });
+      stain(pc, 76, 48, 40, 48, (x, y) => (x + (y - 64) * 0.12 > 98 && y < 88 ? CREAM[y % 7 === 4 ? 3 : x > 103 ? 1 : 2] : null));
       for (let x = 5; x < 114; x++) {
-        const y = 90 + Math.round(Math.sin(x * 0.45) * 1.2) + (x > 109 ? x - 109 : 0);
-        for (let j = y; j < 95; j++) pc.set(x, j, CREAM[j === y ? 0 : j > 93 ? 3 : 2]);
+        const y = 94 + Math.round(Math.sin(x * 0.45) * 1.2) + (x > 109 ? x - 109 : 0);
+        for (let j = y; j < 99; j++) pc.set(x, j, CREAM[j === y ? 0 : j > 97 ? 3 : 2]);
       }
       shell(pc);
       // The roof goes round with the wall
@@ -79,23 +79,23 @@ export const RUMBO: GiantArt = {
           lump(pc, SX + Math.cos(a) * (SR + off), SY + Math.sin(a) * (SR + off), 4.6, 4, TILE, { grain: 0, deg: (a * 180) / Math.PI + 90 });
         }
       }
-      windowAt(pc, 17, 36, 11, 13);
-      windowAt(pc, 31, 15, 11, 13);
-      windowAt(pc, 54, 12, 11, 13);
-      windowAt(pc, 73, 27, 10, 12);
+      windowAt(pc, 17, 40, 11, 13);
+      windowAt(pc, 31, 19, 11, 13);
+      windowAt(pc, 54, 16, 11, 13);
+      windowAt(pc, 73, 31, 10, 12);
       // Moss on the roof, and a flower pot
-      for (const [x, y, r] of [[20, 17, 5], [26, 12, 4], [84, 24, 4]]) lump(pc, x, y, r, r * 0.6, LEAF, { bumps: 1.4, size: 3, seed: x, grain: 0 });
-      for (const [x, y] of [[17, 50], [21, 49], [25, 50], [55, 26], [59, 25], [63, 26]]) {
+      for (const [x, y, r] of [[20, 21, 5], [26, 16, 4], [84, 28, 4]]) lump(pc, x, y, r, r * 0.6, LEAF, { bumps: 1.4, size: 3, seed: x, grain: 0 });
+      for (const [x, y] of [[17, 54], [21, 53], [25, 54], [55, 30], [59, 29], [63, 30]]) {
         pc.disc(x, y, 1.4, LEAF[2]);
         pc.set(x, y - 1, hex('#ff6a8a'));
       }
       pc.outline(INK);
     },
   },
-  neck: [94, 54],
+  neck: [94, 58],
   head: {
     w: 74,
-    h: 66,
+    h: 67,
     frames: 2,
     pivot: [22, 56],
     paint: (pc, n) => {
@@ -138,6 +138,8 @@ export const RUMBO: GiantArt = {
         }
       });
       pc.outline(INK);
+      // No line where it goes into the body
+      for (let x = 0; x < 74; x++) pc.clear(x, 66);
     },
   },
   mouth: [58, 50],
@@ -146,7 +148,7 @@ export const RUMBO: GiantArt = {
     h: 92,
     frames: 2,
     pivot: [62, 88],
-    at: [52, 47],
+    at: [52, 51],
     sway: 0.4,
     paint: (pc, n) => {
       const d = n * 2;
@@ -179,7 +181,7 @@ export const RUMBO: GiantArt = {
     },
   },
   whip: {
-    from: ['body', [94, 54]],
+    from: ['body', [94, 58]],
     links: 7,
     link: {
       w: 26,
