@@ -48,7 +48,10 @@ export type BgmTrackId =
   | 'fog_moor'
   | 'dragons_cradle'
   | 'story'
-  | 'victory';
+  | 'victory'
+  | 'titan_chase'
+  | 'titan_climb'
+  | 'titan_duel';
 
 export const ALL_BGM: BgmTrackId[] = [
   'title',
@@ -73,6 +76,9 @@ export const ALL_BGM: BgmTrackId[] = [
   'dragons_cradle',
   'story',
   'victory',
+  'titan_chase',
+  'titan_climb',
+  'titan_duel',
 ];
 
 export type SfxId =
@@ -107,7 +113,15 @@ export type SfxId =
   | 'thud'
   | 'counter'
   | 'power_up'
-  | 'power_down';
+  | 'power_down'
+  | 'titan_step'
+  | 'titan_roar'
+  | 'titan_slam'
+  | 'titan_warn'
+  | 'spark'
+  | 'smash'
+  | 'core_break'
+  | 'grow';
 
 export const ALL_SFX: SfxId[] = [
   'menu_move',
@@ -142,6 +156,14 @@ export const ALL_SFX: SfxId[] = [
   'counter',
   'power_up',
   'power_down',
+  'titan_step',
+  'titan_roar',
+  'titan_slam',
+  'titan_warn',
+  'spark',
+  'smash',
+  'core_break',
+  'grow',
 ];
 
 export interface FighterMeta {
@@ -1112,6 +1134,10 @@ export interface SaveProgress {
   fighterWins: Record<string, number>;
   /** The longest combo ever landed. */
   bestCombo: number;
+  /** Stars won against each titan, from 1 to 3. */
+  titans: Record<string, number>;
+  /** Metres of the longest endless race in front of each titan. */
+  titanRuns: Record<string, number>;
 }
 
 export interface GameSettings {
