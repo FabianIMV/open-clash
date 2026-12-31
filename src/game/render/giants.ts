@@ -14,6 +14,7 @@ import { SHOTS, type FighterId, type MatchView, type ProjectileView } from '../t
 import { getGiant, getPaints, NEAREST, silhouette, type Sheet } from './assets';
 import { oval, poly, rect, text, textW } from './draw';
 import { ring, rubble } from './fusionMoves';
+import { MINE, THEIRS } from './twins';
 
 const GROUND_Y = 296;
 const PX = 2;
@@ -25,7 +26,7 @@ const out = (k: number) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
 const into = (k: number) => clamp(k, 0, 1) ** 2;
 
 /** The player on the left and the one on the right: the rim of a giant says whose it is. */
-export const SIDES = ['#5fc8ff', '#ff6a7a'] as const;
+export const SIDES = [MINE, THEIRS] as const;
 
 const standOf = (g: GiantView) => STANDS[g.stand] ?? 'gone';
 export const isOut = (g: GiantView) => g.stand > 0;
