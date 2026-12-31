@@ -5,6 +5,7 @@
 //     super move, survival HP carry, training auto-heal, AI match stability)
 //   - Both ways of the awakening: the phases, and the inverse form of each fighter
 //   - The 36 fusions of both: how they come, their powers, their bodies and drawings
+//   - Forged fighters: their three parts, their drawings and the shelf (`verify-forge.ts`)
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
@@ -60,6 +61,7 @@ import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
 import { ES, langFromLocales, setLang, tr } from '../src/i18n';
+import { verifyForge } from './verify-forge';
 
 let passed = 0;
 let failed = 0;
@@ -1029,6 +1031,8 @@ check(
   check(`The pad has 8 directions of a similar size (${Object.entries(size).map(([n, s]) => `${n} ${s}°`).join(', ')})`, Object.keys(size).length === 8 && Object.values(size).every((s) => s >= 40 && s <= 52));
   check('A shaking thumb keeps its diagonal, and the center is quiet', name(at(-22, at(-45))) === 'upright' && name(at(-22)) === 'right' && name(at(-72, at(-45))) === 'upright' && name(at(-72)) === 'up' && name(at(-45, none, 8)) === '');
 }
+
+verifyForge(check);
 
 // 6. The save, on the phone and in the cloud
 async function saves(): Promise<void> {
