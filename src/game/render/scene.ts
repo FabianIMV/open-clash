@@ -3,8 +3,9 @@
 // bars that drain. Runs once per simulation step; drawing only reads it.
 // ============================================================================
 
-import { lookAlike } from '../mix';
+import { lookAlike, summoners } from '../mix';
 import { isGone, type Look } from '../sprites/fightersArt';
+import { GiantScene, isOut } from './giants';
 import { formOf, isFusion, type FighterView, type MatchView } from '../types';
 
 export const WORLD_W = 1080;
@@ -36,6 +37,7 @@ export class MatchScene {
     { hits: 0, dmg: 0, age: 999 },
   ];
   looks: [Look, Look];
+  giants = new GiantScene();
   /** The rival came in its inverse form, and never leaves it: it has no fusions. */
   readonly wild: boolean;
   /** Both are the same fighter, or two forged with the same head and body: `twins.ts` tells them apart. */
@@ -66,9 +68,10 @@ export class MatchScene {
     this.camX += (mid - this.camX) * 0.16;
 
     const owner = m.fighters[m.superOwner] ?? a;
-    // The closer they fight, the closer the camera
-    const near = 1 + 0.17 * Math.max(0, Math.min(1, (430 - Math.abs(a.x - b.x)) / 230));
-    const wanted = m.superFreeze > 0 ? 1.24 : m.slowmo > 0 ? 1.34 : near;
+    // The closer they fight, the closer the camera; a giant needs all of it
+    const near = m.duel || m.giants.some(isOut) ? 1 : 1 + 0.17 * Math.max(0, Math.min(1, (430 - Math.abs(a.x - b.x)) / 230));
+    this.giants.update(summoners(m));
+    const wanted = m.superFreeze > 0 ? (m.giants.some(isOut) ? 1.08 : 1.24) : m.slowmo > 0 ? 1.34 : near;
     this.zoom += (wanted - this.zoom) * (wanted > near ? 0.2 : 0.045);
     this.zoomX += ((m.superFreeze > 0 ? owner.x : mid) - this.zoomX) * 0.2;
 

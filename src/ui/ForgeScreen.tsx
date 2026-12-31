@@ -9,7 +9,9 @@ import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
 import { fusionsOf } from '../game/fusions';
-import { fighterAt, indexOfParts, isMix, PARTS, partsAt, SHELF, shelfOf, type Part } from '../game/mix';
+import { GIANTS } from '../game/giants';
+import { WITH_GIANT } from '../game/render/showcase';
+import { fighterAt, indexOfParts, isMix, PARTS, partsAt, partsOf, SHELF, shelfOf, type Part } from '../game/mix';
 import { isUnlocked } from '../game/story';
 import { AWAKE_FIRST, FIGHTERS, INVERSE_FIRST, INVERSE_FORM, type FighterMeta, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, Txt } from './kit';
@@ -37,16 +39,17 @@ interface Props {
 
 const GAP = 5;
 const MIN_TILE = 46;
-const FORMS = [0, 1, 2, 3, INVERSE_FORM, INVERSE_FIRST, AWAKE_FIRST];
+const FORMS = [0, WITH_GIANT, 1, 2, 3, INVERSE_FORM, INVERSE_FIRST, AWAKE_FIRST];
 
 const SAYS: Record<Part, [name: string, what: string, color: string]> = {
   head: ['HEAD', 'The Super, the Ultra, and what each form gives', C.gold],
   body: ['BODY', 'Health, speed, throws, and A and B in every form', C.green],
-  power: ['ELEMENT', 'X, down + X, the power in the air, and the aura', '#c79bff'],
+  power: ['ELEMENT', 'X, down + X, the power in the air, the giant and the aura', '#c79bff'],
 };
 
 /** The name of a form, for the button that goes through them. */
 function formName(f: FighterMeta, form: number): string {
+  if (form === WITH_GIANT) return GIANTS[partsOf(f.id).power].name;
   const [beast, awake] = fusionsOf(f.id);
   if (form === INVERSE_FIRST) return beast.name;
   if (form === AWAKE_FIRST) return awake.name;
@@ -115,7 +118,7 @@ export const ForgeScreen: React.FC<Props> = ({ progress, insets, width, height, 
       <View style={styles.middle} pointerEvents="box-none">
         <Info f={f} />
         <View style={styles.right}>
-          <Btn label={`${tr(formName(f, form))} ▶`} color="#4a2a7c" size={6.5} style={styles.form} onPress={() => onForm(FORMS[(FORMS.indexOf(form) + 1) % FORMS.length])} />
+          <Btn label={`${tr(formName(f, form))} ▶`} color="#4a2a7c" size={Math.min(6.5, 172 / (tr(formName(f, form)).length + 2))} style={styles.form} onPress={() => onForm(FORMS[(FORMS.indexOf(form) + 1) % FORMS.length])} />
           <View style={[kit.panel, styles.shelf]}>
             <View style={styles.between}>
               <Txt size={7} color={C.cream}>

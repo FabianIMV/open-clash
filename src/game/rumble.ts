@@ -10,6 +10,7 @@
  * soft tap is not felt at all.
  */
 
+import { DUEL_LOCK } from './giants';
 import { NOTES, POWER_BURST, type FighterView, type MatchView } from './types';
 
 /** From the faintest to the strongest. A buzz is a heavy tap that goes on for a moment. */
@@ -28,7 +29,7 @@ const GAP = 3;
 
 const POWERS = ['special', 'skill', 'super', 'ultra', 'air_power', 'feral', 'feral_skill', 'feral_super', 'fused'];
 /** Those that stop time to announce themselves. */
-const BIG = ['super', 'ultra', 'feral_super', 'fused', 'power'];
+const BIG = ['super', 'ultra', 'feral_super', 'fused', 'power', 'call'];
 
 // How much each pattern matters: a weaker one never cuts a stronger one
 const STEP = 0;
@@ -143,6 +144,10 @@ export class Rumble {
     } else if (foe.action !== foe0.action && BIG.includes(foe.action)) {
       this.play(CAST, [[0, 'heavy']]); // A warning
     }
+
+    // Two giants with their hands locked: it shakes all along, and more when the player gives way
+    if (m.duel > DUEL_LOCK) this.play(GUARD, [[0, m.duelPush < 40 ? 'heavy' : 'medium']]);
+    if (m.events.includes('giant_break')) this.play(TAKEN, [[0, 'buzz'], [3, 'heavy'], [6, 'heavy'], [10, 'heavy'], [15, 'rigid']]);
 
     // What the player does
     if (dealt > 0) this.play(LANDED, landed(dealt / r.maxHp, POWERS.includes(p.action) || foe0.shot));

@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { type EdgeInsets } from 'react-native-safe-area-context';
+import { type GiantCall } from '../game/giants';
 import { INVERSE_FORM, isFusion, LAST_PHASE, type InputState } from '../game/types';
 import { tr } from '../i18n';
 import { C, Txt } from '../ui/kit';
@@ -24,6 +25,8 @@ interface Props {
   /** The form it is in, as `formOf` says, and its phase: what the two Z do depends on them. */
   form: number;
   level: number;
+  /** What the button of the giant does now. */
+  giant: GiantCall;
   width: number;
   height: number;
   insets: EdgeInsets;
@@ -32,7 +35,7 @@ interface Props {
   onTouch: (what: 'pad' | 'button') => void;
 }
 
-type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power' | 'invert';
+type Key = 'light' | 'heavy' | 'special' | 'dash' | 'superMove' | 'power' | 'invert' | 'giant';
 
 interface Button {
   key: Key;
@@ -51,7 +54,7 @@ export function turnName(key: 'power' | 'invert', form: number, level: number): 
   return isFusion(form) || key === own ? `PHASE ${Math.min(level + 1, LAST_PHASE)}` : 'FUSION';
 }
 
-export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, form, level, width, height, insets, onPause, onTouch }) => {
+export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superReady, powerReady, ultra, form, level, giant, width, height, insets, onPause, onTouch }) => {
   const k = Math.max(0.85, Math.min(1.35, height / 390));
   const padR = 62 * k;
   const home = useMemo(() => ({ x: Math.max(insets.left, 10) + padR + 12 * k, y: height - Math.max(insets.bottom, 8) - padR - 10 * k }), [insets.left, insets.bottom, padR, height, k]);
@@ -137,6 +140,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
       { key: 'power', letter: 'Z', name: 'AWAKEN', color: '#d6336c', x: x - g * 2.02, y: y - g * 1.42, r: r * 0.92 },
       // The same letter, turned around
       { key: 'invert', letter: 'Z', name: 'INVERSE', color: '#14101f', x: x - g * 2.96, y: y - g * 0.94, r: r * 0.92 },
+      { key: 'giant', letter: 'G', name: 'GIANT', color: '#0f8f8a', x: x - g * 2.98, y: y + g * 0.06, r: r * 0.92 },
     ];
   }, [width, height, insets.right, insets.bottom, k]);
 
@@ -226,12 +230,13 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
 
       {buttons.map((b) => {
         const on = down.includes(b.key);
-        const ready = (b.key === 'superMove' && superReady) || ((b.key === 'power' || b.key === 'invert') && powerReady);
+        const ready = (b.key === 'superMove' && superReady) || ((b.key === 'power' || b.key === 'invert') && powerReady) || (b.key === 'giant' && giant !== '' && giant !== 'busy');
         const two = b.key === 'superMove' && ultra;
         // What it does right now, only when it can be pressed
         const turn = (b.key === 'power' || b.key === 'invert') && ready ? turnName(b.key, form, level) : '';
         const fuses = turn === 'FUSION';
-        const off = (b.key === 'superMove' || b.key === 'power' || b.key === 'invert') && !ready;
+        const off = (b.key === 'superMove' || b.key === 'power' || b.key === 'invert' || b.key === 'giant') && !ready;
+        const called = b.key === 'giant' && ready ? giant : '';
         return (
           <View
             key={b.key}
@@ -247,7 +252,7 @@ export const FightTouchControls: React.FC<Props> = ({ inputRef, tapsRef, superRe
               {two ? '▼★' : b.letter}
             </Txt>
             <Txt size={5.5 * k} lines={1}>
-              {tr(two ? 'ULTRA' : turn || b.name)}
+              {tr(two ? 'ULTRA' : turn || called || b.name)}
             </Txt>
           </View>
         );

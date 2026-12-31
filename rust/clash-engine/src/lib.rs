@@ -5,6 +5,7 @@
 pub mod ai;
 pub mod air;
 pub mod fusion;
+pub mod giant;
 pub mod inverse;
 pub mod json;
 pub mod mix;
@@ -16,11 +17,13 @@ pub mod ultra;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod giant_tests;
 
 use std::cell::RefCell;
 use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 7.0.0";
+pub const VERSION: &str = "open-clash-rust 9.0.0";
 
 struct Slot {
     world: Option<MatchWorld>,

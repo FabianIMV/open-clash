@@ -470,9 +470,13 @@ fn is_echo(kind: u8) -> bool {
 }
 
 impl Projectile {
-    /// It came out of another power: it does not count as one.
+    pub fn is_giant(&self) -> bool {
+        matches!(self.kind, shot::BLOW | shot::WRATH)
+    }
+
+    /// It came out of another power, or of a giant: it does not count as one.
     pub fn is_echo(&self) -> bool {
-        is_echo(self.kind)
+        is_echo(self.kind) || self.is_giant()
     }
 }
 
@@ -490,7 +494,7 @@ impl MatchWorld {
             _ => return,
         };
         // One echo at a time
-        if af != at || self.projectiles.iter().any(|p| p.owner as usize == idx && p.is_echo()) {
+        if af != at || self.projectiles.iter().any(|p| p.owner as usize == idx && is_echo(p.kind)) {
             return;
         }
         self.cast_echo(idx, fusion.echoes[second as usize], second);

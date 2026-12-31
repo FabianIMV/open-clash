@@ -7,6 +7,7 @@ import { ES_BRUMA } from './bruma';
 import { ES_DAY } from './day';
 import { ES_FORGE } from './forge';
 import { ES_FUSIONS } from './fusions';
+import { ES_GIANTS } from './giants';
 import { ES_INVERSE } from './inverse';
 import { ES_REVES } from './reves';
 import { ES_SCREENS } from './screens';
@@ -34,6 +35,7 @@ export const ES: Record<string, string> = {
   ...ES_DAY,
   ...ES_FUSIONS,
   ...ES_FORGE,
+  ...ES_GIANTS,
   ...ES_INVERSE,
   ...ES_BRUMA,
   ...ES_ASCUA,

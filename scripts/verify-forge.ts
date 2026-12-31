@@ -116,7 +116,7 @@ export function verifyForge(check: Check): void {
     for (const s of [...awakenedPerks(f.id), ...fusionsOf(f.id).flatMap((m) => [m.name, m.special, m.skill, m.best]), f.specialName, f.superName, f.quote]) says.add(s);
   }
   // The names of the parts and of the forms are in tables, out of reach of the search in the menus
-  for (const s of ['HEAD', 'BODY', 'ELEMENT', 'The Super, the Ultra, and what each form gives', 'Health, speed, throws, and A and B in every form', 'X, down + X, the power in the air, and the aura', 'Usual form', 'FIGHT', 'USE']) says.add(s);
+  for (const s of ['HEAD', 'BODY', 'ELEMENT', 'The Super, the Ultra, and what each form gives', 'Health, speed, throws, and A and B in every form', 'X, down + X, the power in the air, the giant and the aura', 'Usual form', 'FIGHT', 'USE']) says.add(s);
   const silent = [...says].filter((s) => ES[s] === undefined);
   check('What the menus say about them is translated', silent.length === 0, silent.join(' | '));
 

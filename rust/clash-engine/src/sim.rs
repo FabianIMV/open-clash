@@ -70,6 +70,9 @@ impl MatchWorld {
                 Fighter::new(p1, START_P1, 1),
                 Fighter::new(p2, START_P2, -1),
             ],
+            giants: Default::default(),
+            duel: 0,
+            duel_push: 0,
             projectiles: Vec::with_capacity(8),
             sparks: Vec::with_capacity(24),
             phase: if training { MatchPhase::Fight } else { MatchPhase::Intro },
@@ -176,6 +179,8 @@ impl MatchWorld {
             self.brains[i] = Brain { wait: 14, ..Brain::default() };
         }
         self.boss_up();
+        self.giants = Default::default();
+        self.duel = 0;
         self.projectiles.clear();
         self.sparks.clear();
         self.first_hit = false;
@@ -219,6 +224,9 @@ impl MatchWorld {
         if self.hitstop > 0 {
             self.hitstop -= 1;
             return;
+        }
+        if self.duel > 0 {
+            return self.step_duel(human.map(|h| h.is_some()));
         }
 
         match self.phase {
@@ -310,8 +318,9 @@ impl MatchWorld {
                 }
             }
         }
-        for f in &mut self.fighters {
-            f.action_frame = f.action_frame.saturating_add(1);
+        for i in 0..2 {
+            self.fighters[i].action_frame = self.fighters[i].action_frame.saturating_add(1);
+            self.step_giant(i, 0);
         }
         self.phase_timer = self.phase_timer.saturating_sub(1);
         if self.phase_timer > 0 {
@@ -348,8 +357,9 @@ impl MatchWorld {
         self.phase = MatchPhase::RoundEnd;
         self.phase_timer = 130;
         self.projectiles.clear();
-        for f in &mut self.fighters {
-            f.invuln = 0;
+        for i in 0..2 {
+            self.fighters[i].invuln = 0;
+            self.dismiss(i);
         }
         if ko0 || ko1 {
             self.hitstop = 14;
@@ -417,6 +427,7 @@ impl MatchWorld {
         let f = &mut self.fighters[idx];
         let pressed = input & !f.prev_input;
         f.prev_input = input;
+        f.mash = f.mash.saturating_add((pressed & IN_BUTTONS).count_ones() as u8);
         f.tap_timer = f.tap_timer.saturating_sub(1);
         for (slot, bit) in [
             (B_LIGHT, IN_LIGHT),
@@ -426,6 +437,7 @@ impl MatchWorld {
             (B_SUPER, IN_SUPER),
             (B_POWER, IN_POWER),
             (B_INVERT, IN_INVERT),
+            (B_GIANT, IN_GIANT),
             (B_UP, IN_UP),
         ] {
             if pressed & bit != 0 {
@@ -448,6 +460,10 @@ impl MatchWorld {
     }
 
     fn step_fighter(&mut self, idx: usize, input: u32) {
+        self.step_giant(idx, input);
+        if self.duel > 0 {
+            return;
+        }
         self.tick_state(idx, input);
         // The buffer only runs down on live frames
         let f = &mut self.fighters[idx];
@@ -523,6 +539,7 @@ impl MatchWorld {
             | Action::FeralSuper
             | Action::Fused
             | Action::Throw
+            | Action::Call
             | Action::Power => {
                 self.advance_move(idx, input);
                 return;
@@ -531,7 +548,7 @@ impl MatchWorld {
             Action::Idle | Action::Walk | Action::Crouch | Action::Jump => {}
         }
 
-        if self.start_power(idx) || self.start_attack(idx, input) || self.start_dash_or_parry(idx, input) {
+        if self.start_power(idx) || self.start_call(idx) || self.start_attack(idx, input) || self.start_dash_or_parry(idx, input) {
             return;
         }
         self.walk(idx, input);
@@ -1433,7 +1450,7 @@ impl MatchWorld {
             delay,
             hits: 1,
             cool: 0,
-            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER | shot::BEAM | shot::FANG | shot::VORTEX | shot::WALL | shot::FIST),
+            is_super: matches!(kind, shot::LAVA_PILLAR | shot::RAIN | shot::RIFT | shot::THUNDER | shot::BEAM | shot::FANG | shot::VORTEX | shot::WALL | shot::FIST | shot::WRATH),
             second: false,
         });
         self.emit("projectile");
@@ -1536,7 +1553,7 @@ impl MatchWorld {
                 }
                 // The great breath is longer than the arena: only its middle can be out.
                 // And the walls of a fusion come from outside
-                if !matches!(p.kind, shot::BEAM | shot::WALL) && (p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0) {
+                if !matches!(p.kind, shot::BEAM | shot::WALL | shot::BLOW | shot::WRATH) && (p.x < ARENA_LEFT - 60.0 || p.x > ARENA_RIGHT + 60.0) {
                     p.life = 0;
                     continue;
                 }
@@ -1617,6 +1634,8 @@ impl MatchWorld {
             shot::RAIN | shot::FANG => p.w < crate::ultra::LAST_FALL,
             shot::BREATH | shot::BEAM | shot::VORTEX | shot::HALO => p.hits > 1,
             shot::WALL => true,
+            shot::BLOW => p.hits > 1,
+            shot::WRATH => p.w < crate::ultra::LAST_FALL || p.hits > 1,
             shot::FIST | shot::MISSILE => p.w < crate::ultra::LAST_FALL,
             _ => false,
         };
@@ -1654,6 +1673,8 @@ impl MatchWorld {
         let from = if ground { None } else { Some(p.vx) };
         if self.apply_hit(p.owner as usize, def_idx, &hit, input[def_idx], Some((p.x, from))) {
             self.projectiles[i].life = 0; // Parried
+        } else if p.kind == shot::BLOW {
+            self.giant_pulls(p.owner as usize);
         }
     }
 
@@ -1942,7 +1963,7 @@ impl MatchWorld {
         if counter {
             dmg = dmg * 120 / 100;
         }
-        let dmg = dmg.max(6);
+        let dmg = self.giant_guard(def_idx, dmg).max(6);
 
         let mixed = self.fighters[atk_idx].is_mixed();
         let def = &mut self.fighters[def_idx];

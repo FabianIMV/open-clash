@@ -189,6 +189,44 @@ export function synthesizeSfxWav(id: SfxId): Uint8Array {
         ],
         0.3
       );
+    // The giants: a horn that comes from below, a limb as big as a house, its weight, and stone that breaks
+    case 'giant_call':
+      return renderToneEvents(
+        [
+          { wave: 'pulse50', startSec: 0, durSec: 0.75, freqStart: 58, freqEnd: 87, gain: 0.2, decay: false },
+          { wave: 'triangle', startSec: 0, durSec: 0.85, freqStart: 44, freqEnd: 66, gain: 0.34 },
+          { wave: 'pulse25', startSec: 0.16, durSec: 0.62, freqStart: 116, freqEnd: 174, gain: 0.14 },
+          { wave: 'noise', startSec: 0, durSec: 0.8, freqStart: 260, freqEnd: 900, gain: 0.1 },
+        ],
+        0.9
+      );
+    case 'giant_swing':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.42, freqStart: 500, freqEnd: 2600, gain: 0.14 },
+          { wave: 'triangle', startSec: 0, durSec: 0.4, freqStart: 70, freqEnd: 150, gain: 0.24 },
+        ],
+        0.44
+      );
+    case 'giant_blow':
+      return renderToneEvents(
+        [
+          { wave: 'triangle', startSec: 0, durSec: 0.5, freqStart: 110, freqEnd: 28, gain: 0.42 },
+          { wave: 'noise', startSec: 0, durSec: 0.34, freqStart: 1600, freqEnd: 200, gain: 0.26 },
+          { wave: 'pulse50', startSec: 0, durSec: 0.12, freqStart: 90, freqEnd: 40, gain: 0.2 },
+        ],
+        0.52
+      );
+    case 'giant_break':
+      return renderToneEvents(
+        [
+          { wave: 'noise', startSec: 0, durSec: 0.6, freqStart: 4200, freqEnd: 300, gain: 0.24 },
+          { wave: 'pulse25', startSec: 0, durSec: 0.4, freqStart: 700, freqEnd: 90, gain: 0.16 },
+          { wave: 'pulse12', startSec: 0.08, durSec: 0.4, freqStart: 1200, freqEnd: 160, gain: 0.12 },
+          { wave: 'triangle', startSec: 0.05, durSec: 0.5, freqStart: 90, freqEnd: 34, gain: 0.3 },
+        ],
+        0.66
+      );
     case 'super_flash':
       return renderToneEvents(
         [

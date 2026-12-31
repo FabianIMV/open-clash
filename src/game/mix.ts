@@ -91,6 +91,9 @@ export function acting(m: MatchView): PureMatch {
 const MOVE_GIFTS: readonly FighterId[] = ['vesper', 'solis', 'rumbo', 'niva', 'tambo', 'oriel', 'mirela'];
 export const giftIsAMove = (id: FighterId): boolean => MOVE_GIFTS.includes(id);
 
+/** A match where each one is all of the fighter that brings its giant: the element. */
+export const summoners = (m: MatchView): PureMatch => ({ ...m, fighters: [pieceOf(m.fighters[0], 'power'), pieceOf(m.fighters[1], 'power')] });
+
 // ------------------------------------------------------------------ its name
 
 /** Syllables of each fighter, as a head, as a body and as a power. */

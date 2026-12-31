@@ -5,7 +5,7 @@
 //   - the head: the Super, the Ultra, the Super of the inverse form and of the
 //     fusions, and what each form gives (`awakened_as`, `perk_of`, `gift_of`).
 //   - the core: X, down + X, the power in the air, the two moves of the
-//     inverse form, the echoes of the fusions and the shots.
+//     inverse form, the echoes of the fusions, the shots and the giant.
 // Whoever is of one piece has the same fighter in the three, and nothing here
 // changes it. `part` says which one a move belongs to: ask it, and not `kind`,
 // for anything that a move needs. The client has the same split in

@@ -5,6 +5,7 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { awakenedPerks, blowsOf, fusionsOf, GIFTS, TOUCH_SAYS } from '../game/fusions';
+import { BLOW_SAYS, GIANTS, GUARD_SAYS } from '../game/giants';
 import { fighterAt, partsOf } from '../game/mix';
 import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, type AnyId, type FighterMeta } from '../game/types';
 import { tr } from '../i18n';
@@ -81,6 +82,31 @@ const Fuse: React.FC<{ beast: boolean; what: string; size?: number }> = ({ beast
   );
 };
 
+/** The giant: the one of a fighter, or what any of them does. */
+const Called: React.FC<{ id?: AnyId }> = ({ id }) => {
+  const g = id && GIANTS[partsOf(id).power];
+  return (
+    <>
+      <Txt size={9} color={C.gold} style={{ textAlign: 'center' }}>
+        {tr('GIANTS')}
+      </Txt>
+      <Txt size={7} color={C.soft} style={{ textAlign: 'center', marginBottom: 4 }}>
+        {tr('It stays 10 seconds and takes part of the blows meant for you. Two giants face to face fight a duel: press any button faster than the rival')}
+      </Txt>
+      <View style={{ flexDirection: 'row', gap: 16 }}>
+        <View style={{ flex: 1 }}>
+          <Row keys="G" what={`${g ? `${tr(g.name)}. ` : ''}${tr('Call your giant: half of the Super bar')}`} color={C.giant} />
+          <Row keys="G +" what={`${g ? `${tr(GUARD_SAYS[g.guard])}. ` : ''}${tr('If the rival has one out, yours costs half as much')}`} color={C.giant} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Row keys="G G" what={g ? tr(BLOW_SAYS[g.blow]) : tr('With it by your side: it strikes')} color={C.giant} />
+          <Row keys="▼ G" what={`${g ? `${tr(g.wrathName)}. ` : ''}${tr('Its last blow, the strongest one, and it leaves')}`} color={C.giant} />
+        </View>
+      </View>
+    </>
+  );
+};
+
 /** With a fighter, their own moves come with their names. */
 export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fighter, height }) => {
   const f = fighter === undefined ? null : fighterAt(fighter);
@@ -126,6 +152,7 @@ export const MoveList: React.FC<{ fighter?: number; height: number }> = ({ fight
           <Row keys="Z Z Z" what={`${f ? `${tr(f.phaseThreeName)}. ` : ''}${tr('Phase 3: fill it once more. The star fills by itself')}`} color={C.pink} />
         </View>
       </View>
+      <Called id={f?.id} />
       <Txt size={9} color={C.gold} style={{ textAlign: 'center' }}>
         {tr('FUSIONS')}
       </Txt>

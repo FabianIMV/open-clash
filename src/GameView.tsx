@@ -16,14 +16,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { soundManager } from './audio/soundManager';
 import { FightTouchControls } from './controls/FightTouchControls';
 import { clashEngine, CPU_INPUT } from './engine/jsEngine';
-import { prepare } from './game/render/assets';
+import { paintGiant, prepare } from './game/render/assets';
 import { drawMatch, drawVersus, type HudInfo } from './game/render/renderer';
 import { MatchScene } from './game/render/scene';
-import { showcase } from './game/render/showcase';
-import { fighterAt, isMix, putOnShelf, shelfOf, winsKey } from './game/mix';
+import { showcase, WITH_GIANT } from './game/render/showcase';
+import { fighterAt, isMix, partsOf, putOnShelf, shelfOf, winsKey } from './game/mix';
 import { DEFAULT_PROGRESS, mergeProgress, sameProgress } from './game/progress';
 import { afterChapter, arcOf, arcToGoOn, chapterWon, fighterIndex, isUnlocked, stageIndex, rungOf, wonOf, type ArcId } from './game/story';
 import { landscape, type Screen as Landscape } from './game/screen';
+import { callOf, type GiantCall } from './game/giants';
 import { Rumble, TAPS, type Tap } from './game/rumble';
 import {
   FIGHTERS,
@@ -60,7 +61,7 @@ const UMBRA = fighterIndex('umbra');
 const BOSSES = FIGHTERS.filter((f) => f.boss).map((f) => f.index);
 const LADDER = 5;
 
-const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false });
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false, giant: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
 
 function shuffled(list: number[]): number[] {
@@ -140,6 +141,7 @@ export const GameView: React.FC = () => {
   /** The form and the phase of the player, for the names of the buttons. */
   const [form, setForm] = useState(0);
   const [level, setLevel] = useState(0);
+  const [giant, setGiant] = useState<GiantCall>('');
   const [result, setResult] = useState<MatchResult | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(DEFAULT_PROGRESS);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -251,6 +253,7 @@ export const GameView: React.FC = () => {
       setUltra(false);
       setForm(0);
       setLevel(0);
+      setGiant('');
       setDummy(0);
       setScreen('versus');
       soundManager.setPaused(false);
@@ -504,6 +507,7 @@ export const GameView: React.FC = () => {
       setUltra((prev) => (prev === top ? prev : top));
       setForm(now);
       setLevel(s.view.fighters[0].power);
+      setGiant(callOf(s.view.giants[0], s.view.giants[1]));
       if (s.view.phase === 'match_end' && !s.recorded) finish(s);
       return s.rumble.step(s.view);
     };
@@ -557,13 +561,17 @@ export const GameView: React.FC = () => {
         if (forging) forging.age += steps;
         const rival = pickRivalRef.current && !forging ? p.p2 : null;
         const view = forging ? showcase(forging.at, null, p.stage, frame, forging.age, 999, false, forging.form) : showcase(p.p1, rival, p.stage, frame, p.a, p.b, wildRef.current);
-        const key = `${forging?.at ?? p.p1}/${rival}`;
-        if (!select || select.key !== key) select = { key, scene: new MatchScene(view) };
+        const giant = forging?.form === WITH_GIANT;
+        const key = `${forging?.at ?? p.p1}/${rival}/${giant}`;
+        if (!select || select.key !== key) {
+          select = { key, scene: new MatchScene(view) };
+          select.scene.giants.x[0] = view.fighters[0].x - 36;
+        }
         const { scene } = select;
         scene.camX = 540;
-        scene.zoom = 1.3;
+        scene.zoom = giant ? 1 : 1.3;
         scene.zoomX = 540;
-        prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
+        if (!giant || paintGiant(partsOf(view.fighters[0].kind).power, 6) >= 1) prepare(6, STAGES[p.stage].id, view.fighters.slice(0, rival === null ? 1 : 2).map((f, i) => [f.kind, scene.looks[i]] as [typeof f.kind, 0 | 1]));
         picture.value = createPicture((c) => drawMatch(c, view, scene, width, height - STRIP_H, pixelFont, null), size);
         return;
       }
@@ -713,7 +721,7 @@ export const GameView: React.FC = () => {
       )}
 
       {screen === 'fight' && !paused && !result && (
-        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} form={form} level={level} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
+        <FightTouchControls inputRef={inputRef} tapsRef={tapsRef} superReady={superReady} powerReady={powerReady} ultra={ultra} form={form} level={level} giant={giant} width={width} height={height} insets={insets} onPause={() => pause(true)} onTouch={touched} />
       )}
 
       {screen === 'fight' && paused && !result && s && (

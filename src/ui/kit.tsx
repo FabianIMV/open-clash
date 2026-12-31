@@ -25,6 +25,8 @@ export const C = {
   pink: '#ff8fb8',
   /** Everything about the inverse forms. */
   inverse: '#d06bff',
+  /** Everything about the giants. */
+  giant: '#5fe8dc',
 };
 
 export const Txt: React.FC<{ size?: number; color?: string; style?: StyleProp<TextStyle>; lines?: number; children: React.ReactNode }> = ({

@@ -8,7 +8,6 @@ export const ES_SCREENS: Record<string, string> = {
   'INVERSE': 'INVERSA',
   'INVERSE FORM': 'FORMA INVERSA',
   'Seven stories': 'Siete historias',
-  '18 fighters, each with two fusions': '18 luchadores, con dos fusiones cada uno',
   'Inverse form: with the thin bar full': 'Forma inversa: con la barra fina llena',
   'Stronger from phase 2 on': 'Más fuerte desde la fase 2',
   'Another body, with other specials and another Super': 'Otro cuerpo, con otros especiales y otro súper',

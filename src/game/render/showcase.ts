@@ -3,10 +3,13 @@
 // screen, and strike a pose when they are chosen.
 // ============================================================================
 
+import { NO_GIANT, STANDS } from '../giants';
 import { fighterAt } from '../mix';
 import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM, STAGES, type FighterView, type MatchView } from '../types';
 
 const POSE_FRAMES = 70;
+/** After the forms, the fighter as always with its giant behind. */
+export const WITH_GIANT = AWAKE_FIRST + 1;
 
 function standing(kind: number, x: number, facing: number, since: number, form = 0): FighterView {
   const beast = form === INVERSE_FORM || form === INVERSE_FIRST;
@@ -53,7 +56,7 @@ function standing(kind: number, x: number, facing: number, since: number, form =
   };
 }
 
-/** `form`: the one that the first of them is in. `sinceA` and `sinceB` are frames since each fighter was picked. `wild`: the rival is in its inverse form. */
+/** `form`: the one that the first of them is in, or `WITH_GIANT`. `sinceA` and `sinceB` are frames since each fighter was picked. `wild`: the rival is in its inverse form. */
 export function showcase(a: number, b: number | null, stage: number, frame: number, sinceA: number, sinceB: number, wild = false, form = 0): MatchView {
   return {
     frame,
@@ -71,7 +74,10 @@ export function showcase(a: number, b: number | null, stage: number, frame: numb
     banner: '',
     winner: -1,
     score: 0,
-    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA, form), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild ? INVERSE_FORM : 0)],
+    fighters: [standing(a, b === null ? 540 : 474, 1, sinceA, form === WITH_GIANT ? 0 : form), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild ? INVERSE_FORM : 0)],
+    giants: [form === WITH_GIANT ? { ...NO_GIANT, stand: STANDS.indexOf('standing'), hp: 1, maxHp: 1, timer: 600 } : NO_GIANT, NO_GIANT],
+    duel: 0,
+    duelPush: 0,
     projectiles: [],
     sparks: [],
     events: [],
