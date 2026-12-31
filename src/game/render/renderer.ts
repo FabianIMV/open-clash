@@ -17,6 +17,7 @@ import { aimed, drawAirTrail, drawAwakenedShot, drawMoveBack, drawMoveFront, dra
 import { cometLift, drawFusedShotBack } from './fusionMoves';
 import { drawCutInCrest, drawUltra, drawUltraShot, drawUltraShotBack } from './ultraMoves';
 import { AMBIENCE } from './bosses';
+import { drawDuel, drawGiantBars, drawGiantFace, drawGiants, drawGiantsFront, drawGiantShot, giantLabel, isOut } from './giants';
 import { getFace, getFx, getPaints, getPortrait, getPose, getSheet, getStage, paintLater, silhouette } from './assets';
 import { clipPoly, drawWarning, oval, picture, poly, rect, sprite, text, textW } from './draw';
 import { WORLD_W, type MatchScene } from './scene';
@@ -216,10 +217,16 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
 
   // Vesper melts into the air halfway through her step
   const melting = f.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
-  const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'fused' && f.action !== 'skill' && !f.action.startsWith('feral') && f.action !== 'dash' && f.action !== 'power' && m.frame % 4 < 2;
+  const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'fused' && f.action !== 'skill' && !f.action.startsWith('feral') && f.action !== 'dash' && f.action !== 'power' && f.action !== 'call' && m.frame % 4 < 2;
   drawMoveBack(c, m, f);
   const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], formOf(f)) : [metaOf(f).accent, '#ffffff'];
   drawAirTrail(c, f, glow, light);
+  // Before a giant, a light around says where each one is
+  if (m.giants.some(isOut) && !isAwake(f) && !melting) {
+    const rim = silhouette('#fff6d8');
+    rim.setAlphaf(0.85);
+    for (const [dx, dy] of [[-PX, 0], [PX, 0], [0, -PX]]) sprite(c, sheet, name, x + dx, f.y + dy, PX, flip, rim);
+  }
   if (!melting) drawAura(c, sheet, name, f, scene.looks[i], x, m.frame);
   paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
   sprite(c, sheet, name, x, f.y, PX, flip, paint);
@@ -263,7 +270,7 @@ function drawGhosts(c: SkCanvas, scene: MatchScene): void {
 function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   const t = m.frame;
   const by = m.fighters[p.owner === 1 ? 1 : 0];
-  if (drawUltraShot(c, p, by, t)) return;
+  if (drawGiantShot(c, m, p) || drawUltraShot(c, p, by, t)) return;
   let own = false;
   aimed(c, p, () => (own = drawAwakenedShot(c, p, by, t)));
   if (own) return;
@@ -488,6 +495,8 @@ function drawBanner(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont |
   text(c, font, m.banner, vw / 2, y + size * pop * 8, hot ? '#ffe9a8' : '#ffffff', size * pop, 0.5, hot ? '#a11d1d' : '#c4431f');
 }
 
+const slideOf = (inn: number) => (1 - inn) * 260;
+
 /** The band with the portrait that crosses the screen before a super. */
 function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number): void {
   const i = m.superOwner === 1 ? 1 : 0;
@@ -506,27 +515,29 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   clipPoly(c, band);
   rect(c, 0, 0, vw, 300, '#0d0a24');
   if (awake) rect(c, 0, 0, vw, 300, outer, 0.45);
+  const giant = giantLabel(m);
   if (f.action === 'ultra' || f.action === 'feral_super' || f.action === 'fused') drawCutInCrest(c, f, i === 0 ? 109 : vw - 109, y, t);
   for (let k = 0; k < 16; k++) {
     const x = ((k * 137 + t * (34 + (k % 4) * 9)) % (vw + 260)) - 130;
     rect(c, i === 0 ? x : vw - x - 130, y - 62 + k * 8, 130, awake ? 5 : 3, k % 3 ? outer : inner, awake ? 0.9 : 0.6);
   }
+  if (giant) drawGiantFace(c, f.kind, i === 0 ? vw - 120 + slideOf(inn) : 120 - slideOf(inn), y, i === 0, t);
   const size = 150;
   const slide = (1 - inn) * 260 - t * 0.8;
   const px = i === 0 ? 34 - slide : vw - 34 - size + slide;
   picture(c, getFace(f.kind, scene.looks[i], true, formOf(f)), px, y - 84, size, size, 1, i === 1);
   const ultra = f.action === 'ultra';
-  const label = tr(f.action === 'fused' ? fusionOf(f.kind, formOf(f)).best : f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
-  const room = vw - size - (ultra || f.action === 'fused' ? 118 : 70);
+  const label = tr(giant ?? (f.action === 'fused' ? fusionOf(f.kind, formOf(f)).best : f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName)).toUpperCase();
+  const room = vw - size - (giant ? 290 : ultra || f.action === 'fused' ? 118 : 70);
   const scale = Math.min(1.5, room / textW(label, 1));
-  const tx = i === 0 ? size + (f.action === 'fused' ? 72 : 48) + room / 2 : 22 + room / 2;
+  const tx = i === 0 ? size + (f.action === 'fused' && !giant ? 72 : 48) + room / 2 : (giant ? 242 : 22) + room / 2;
   text(c, font, label, tx + (i === 0 ? 1 : -1) * (1 - inn) * 200, y + scale * 8, '#ffe9a8', scale, 0.5, awake ? '#0d0a24' : '#a11d1d', out);
   c.restore();
   poly(c, [band[0], band[1], band[2], band[3], band[2], band[3] + 4, band[0], band[1] + 4], '#ffffff');
   poly(c, [band[6], band[7], band[4], band[5], band[4], band[5] - 4, band[6], band[7] - 4], '#ffffff');
 }
 
-function drawHud(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number, info: HudInfo, s: number): void {
+function drawHud(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | null | undefined, vw: number, vh: number, info: HudInfo, s: number): void {
   const left = 12 + info.insetLeft / s;
   const right = 12 + info.insetRight / s;
   const top = 12 + info.insetTop / s;
@@ -542,6 +553,7 @@ function drawHud(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | nu
   if (info.label) text(c, font, info.label, mid, top + 41, '#ffffff', 0.5, 0.5);
 
   drawCombo(c, scene, font, vw, left, right, top);
+  drawDuel(c, m, font, vw, vh, top, true);
 }
 
 // ------------------------------------------------------------------- match
@@ -578,6 +590,7 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
   c.translate(half - cam, 0);
   drawSuperSky(c, m, scene.looks, cam - half - 60, cam + half + 60, -up - 60);
   m.fighters.forEach((f, i) => drawColumn(c, f, scene.looks[i], m.frame, -up - 60));
+  drawGiants(c, m, scene.giants);
   for (const f of m.fighters) drawShadow(c, f);
   drawGhosts(c, scene);
   const wells = m.projectiles.filter((p) => SHOTS[p.kind] === 'well');
@@ -600,12 +613,14 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
     drawAuraSparks(c, f, scene.looks[i], m.frame);
     drawBurst(c, f, scene.looks[i], m.frame);
   });
+  drawGiantsFront(c, m, scene.giants);
   for (const p of m.projectiles) if (!wells.includes(p)) drawProjectile(c, m, p);
   for (const sp of m.sparks) drawSpark(c, m, sp, scene.looks);
   // What the zoom leaves on screen
   const at = clamp(scene.zoomX - cam + half, 0, vw);
   const seenL = cam - half + at - at / scene.zoom;
   const seenR = cam - half + at + (vw - at) / scene.zoom;
+  if (info) drawGiantBars(c, m);
   for (const f of m.fighters) drawNote(c, font, f, seenL, seenR);
   m.fighters.forEach((f, i) => drawFormName(c, font, f, scene.looks[i], m.frame, seenL, seenR));
   c.restore();
@@ -619,7 +634,7 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
     if (m.superFreeze > 0) drawCutIn(c, m, scene, font, vw);
     drawBanner(c, m, scene, font, vw);
     c.restore();
-    drawHud(c, m, scene, font, vw, info, s);
+    drawHud(c, m, scene, font, vw, vh, info, s);
   }
   c.restore();
 }

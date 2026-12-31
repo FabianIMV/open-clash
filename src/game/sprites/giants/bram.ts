@@ -134,7 +134,7 @@ export const BRAM: GiantArt = {
         pc.outline(INK);
       },
     },
-    rest: [[12, 58], [-4, 56]],
+    rest: [[14, 26], [-8, 24]],
   },
   strikes: 'arm',
   shot: {

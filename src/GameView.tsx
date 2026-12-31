@@ -58,7 +58,7 @@ const UMBRA = fighterIndex('umbra');
 const BOSSES = FIGHTERS.filter((f) => f.boss).map((f) => f.index);
 const LADDER = 5;
 
-const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false });
+const emptyInput = (): InputState => ({ left: false, right: false, up: false, down: false, light: false, heavy: false, special: false, dash: false, superMove: false, power: false, invert: false, giant: false });
 const anySeed = () => Math.floor(Math.random() * 0x10000);
 
 function shuffled(list: number[]): number[] {

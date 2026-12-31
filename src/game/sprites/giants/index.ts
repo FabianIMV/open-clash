@@ -6,12 +6,45 @@
 import type { FighterId } from '../../types';
 import { AtlasBuilder, type AtlasData } from '../atlas';
 import { PixelCanvas } from '../pixels';
+import { ALBA } from './alba';
+import { ASCUA } from './ascua';
+import { BOLDO } from './boldo';
 import { BRAM } from './bram';
+import { BRUMA } from './bruma';
+import { CORA } from './cora';
+import { KAIRO } from './kairo';
 import type { GiantArt, Piece } from './kit';
+import { MIRELA } from './mirela';
+import { NADIR } from './nadir';
+import { NIVA } from './niva';
+import { ORIEL } from './oriel';
+import { REVES } from './reves';
+import { RUMBO } from './rumbo';
+import { SOLIS } from './solis';
+import { TAMBO } from './tambo';
+import { UMBRA } from './umbra';
+import { VESPER } from './vesper';
+import { ZAREK } from './zarek';
 
 export const GIANT_ART: Record<FighterId, GiantArt> = {
-  kairo: BRAM, bram: BRAM, vesper: BRAM, cora: BRAM, solis: BRAM, umbra: BRAM, rumbo: BRAM, niva: BRAM, tambo: BRAM,
-  oriel: BRAM, nadir: BRAM, zarek: BRAM, mirela: BRAM, boldo: BRAM, alba: BRAM, reves: BRAM, bruma: BRAM, ascua: BRAM,
+  kairo: KAIRO,
+  bram: BRAM,
+  vesper: VESPER,
+  cora: CORA,
+  solis: SOLIS,
+  umbra: UMBRA,
+  rumbo: RUMBO,
+  niva: NIVA,
+  tambo: TAMBO,
+  oriel: ORIEL,
+  nadir: NADIR,
+  zarek: ZAREK,
+  mirela: MIRELA,
+  boldo: BOLDO,
+  alba: ALBA,
+  reves: REVES,
+  bruma: BRUMA,
+  ascua: ASCUA,
 };
 
 /** Its pieces by name, as they are in its sheet: `body0`, `head1`... */
