@@ -49,8 +49,11 @@ import { PauseMenu, ResultPanel, type MatchResult } from './ui/Overlays';
 import { SelectScreen, STRIP_H, type Picks } from './ui/SelectScreen';
 import { SceneScreen, StoryScreen } from './ui/StoryScreen';
 import { TitleScreen, TITLE_STRIP_H } from './ui/TitleScreen';
+import { afterRun } from './game/titans/record';
+import type { RunResult } from './game/titans/types';
+import { TitanView } from './TitanView';
 
-type Screen = 'title' | 'select' | 'forge' | 'story' | 'scene' | 'versus' | 'fight';
+type Screen = 'title' | 'select' | 'forge' | 'story' | 'scene' | 'versus' | 'fight' | 'titans';
 /** Screens where two fighters pose over a strip of buttons. */
 const POSING: Screen[] = ['select', 'forge', 'story', 'scene'];
 
@@ -420,7 +423,8 @@ export const GameView: React.FC = () => {
   // Android's back button
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'title') return false;
+      // The world of the titans answers on its own
+      if (screen === 'title' || screen === 'titans') return false;
       if (screen === 'scene') goTo('story');
       else if (screen === 'forge') leaveBench();
       else if (screen === 'select' || screen === 'story' || result) goTo('title');
@@ -470,6 +474,14 @@ export const GameView: React.FC = () => {
       unlocked: FIGHTERS.filter((f) => isUnlocked(f, after) && !isUnlocked(f, before)).map((f) => f.index),
     });
     void saveProgress(after).then((saved) => setResult((r) => r && { ...r, saved }));
+    void syncCloud();
+  }, [syncCloud]);
+
+  const recordRun = useCallback((r: RunResult) => {
+    const after = afterRun(progressRef.current, r);
+    progressRef.current = after;
+    setProgress(after);
+    void saveProgress(after);
     void syncCloud();
   }, [syncCloud]);
 
@@ -548,7 +560,7 @@ export const GameView: React.FC = () => {
         steps++;
       }
       const scr = screenRef.current;
-      if (steps === 0 && scr === shown) return;
+      if (scr === 'titans' || (steps === 0 && scr === shown)) return;
       shown = scr;
       const s = session.current;
       frame += steps;
@@ -651,7 +663,11 @@ export const GameView: React.FC = () => {
       </Canvas>
 
       {screen === 'title' && (
-        <TitleScreen progress={progress} cloud={cloud} settings={settings} insets={insets} width={width} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} onForge={() => openBench('title', 'p1')} />
+        <TitleScreen progress={progress} cloud={cloud} settings={settings} insets={insets} width={width} height={height} onSelectMode={chooseMode} onUpdateSettings={updateSettings} onForge={() => openBench('title', 'p1')} onTitans={() => setScreen('titans')} />
+      )}
+
+      {screen === 'titans' && (
+        <TitanView progress={progress} settings={settings} width={width} height={height} insets={insets} font={pixelFont} fighter={picks.p1} vibrate={vibrate} record={recordRun} onExit={() => goTo('title')} />
       )}
 
       {screen === 'select' && (

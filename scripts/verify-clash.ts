@@ -9,7 +9,7 @@
 //   - Every frame a real match asks for exists; portraits, effects and arenas
 //   - The stories: their chapters, their bosses and what they unlock
 //   - The save: damaged copies, old versions, and the copy in the cloud
-//   - 22 chiptune tracks & 32 SFX WAV synthesis
+//   - 25 chiptune tracks & 40 SFX WAV synthesis
 //   - App icon assets & EN/ES coverage of every text in the menus, HUD and engine
 // ============================================================================
 
@@ -64,7 +64,14 @@ import { getSong } from '../src/audio/songs';
 import { renderSong } from '../src/audio/chiptune';
 import { synthesizeSfxWav } from '../src/audio/wavSynth';
 import { ES, langFromLocales, setLang, tr } from '../src/i18n';
+import { indexOfParts } from '../src/game/mix';
 import { verifyForge } from './verify-forge';
+import { fallen, isOpen, REALMS } from '../src/game/titans/realms';
+import { afterRun } from '../src/game/titans/record';
+import { RunSim } from '../src/game/titans/run';
+import { REALM_ART } from '../src/game/titans/art';
+import { painted, type Drawing } from '../src/game/titans/art/kit';
+import { flaws, playBot, playNaive } from './titan-bot';
 
 let passed = 0;
 let failed = 0;
@@ -134,7 +141,7 @@ check(`Engine version present (${ver})`, /^open-clash-rust \d+\.\d+\.\d+$/.test(
 
 check(
   `${FIGHTERS.length} fighters, ${STAGES.length} worlds, ${ALL_BGM.length} songs and ${ARCS.length} stories`,
-  FIGHTERS.length === 18 && STAGES.length === 18 && ALL_BGM.length === 22 && ARCS.length === 7 && FIGHTERS.every((f, i) => f.index === i) && STAGES.every((st, i) => st.index === i && st.code === `W-${i + 1}`)
+  FIGHTERS.length === 18 && STAGES.length === 18 && ALL_BGM.length === 25 && ARCS.length === 7 && FIGHTERS.every((f, i) => f.index === i) && STAGES.every((st, i) => st.index === i && st.code === `W-${i + 1}`)
 );
 
 for (let i = 0; i < FIGHTERS.length; i++) {
@@ -1034,6 +1041,46 @@ for (const id of ALL_SFX) {
 }
 check(`All ${ALL_SFX.length} fighting SFX synthesize valid PCM WAV`, sfxOk);
 
+// The world of the titans: every way can be finished, but not by walking
+console.log('\n   World of the Titans');
+for (const r of REALMS) {
+  const wrong = flaws(r.id);
+  check(`${r.name}: no hole too wide, and room to avoid each attack`, wrong.length === 0, wrong.join(' | '));
+  const runs = ([0, 1, 2] as const).map((difficulty) => {
+    const w = new RunSim({ titan: r.id, fighter: difficulty * 5, difficulty, seed: 21 });
+    return { p: playBot(w, 0.94, 7, 15), s: w.result() };
+  });
+  const lazy = (['right', 'mash'] as const).some((k) => playNaive(new RunSim({ titan: r.id, fighter: 0, difficulty: 0, seed: 4 }), k, 9).won);
+  check(
+    `${r.name} falls at the three difficulties (${runs.map((x) => `${Math.round(x.s.time)}s`).join(', ')}), and not to who only runs`,
+    runs.every((x) => x.p.won && x.s.won && x.s.stars >= 1 && x.s.stars <= 3) && !lazy,
+    runs.map((x) => `${x.p.won} ${x.s.stars}`).join(' | ')
+  );
+  const art = REALM_ART[r.id];
+  const empty = [art.titan, art.land, art.giant ?? {}].flatMap((g) =>
+    Object.entries(g as object)
+      .filter((e): e is [string, Drawing] => typeof e[1] === 'object' && 'paint' in e[1])
+      .filter(([, d]) => Array.from({ length: d.frames ?? 1 }, (_, n) => painted(d, n)).some((pc) => !pc.data.some((v, i) => i % 4 === 3 && v > 0)))
+      .map(([n]) => n)
+  );
+  check(`${r.name} has all its drawings`, empty.length === 0, empty.join(', '));
+}
+{
+  const forged = new RunSim({ titan: 'musgar', fighter: indexOfParts({ head: 'zarek', body: 'nadir', power: 'solis' }), difficulty: 1, seed: 21 });
+  check('A forged fighter runs from a titan, and brings it down', playBot(forged, 0.94, 7, 15).won && forged.result().won);
+}
+{
+  const w = new RunSim({ titan: 'musgar', fighter: 0, difficulty: 1, seed: 8 });
+  playBot(w, 0.94, 5, 15);
+  const won = afterRun(DEFAULT_PROGRESS, w.result());
+  const worse = afterRun(won, { ...w.result(), stars: 1 });
+  const far = afterRun(won, { ...w.result(), endless: true, metres: 812.6 });
+  check(
+    'A fallen titan opens the next one, and the best of each race is kept',
+    !isOpen(1, DEFAULT_PROGRESS) && isOpen(1, won) && !isOpen(2, won) && fallen(won) === 1 && worse.titans.musgar === won.titans.musgar && far.titanRuns.musgar === 812 && sameProgress(readProgress(JSON.parse(JSON.stringify(far))), far) && sameProgress(mergeProgress(won, far), far) && !sameProgress(won, far)
+  );
+}
+
 // 5. App Icons & Bilingual EN/ES Coverage
 console.log('\n5. Assets & Bilingual i18n');
 const requiredAssets = [
@@ -1059,7 +1106,11 @@ for (const s of [...Object.values(TOUCH_SAYS).flat(), ...Object.values(GIFTS), '
 for (const f of FIGHTERS) for (const s of [GIANTS[f.id].name, GIANTS[f.id].wrathName]) texts.add(s);
 for (const s of [...Object.values(BLOW_SAYS), ...Object.values(GUARD_SAYS), 'GIANT', 'ANSWER', 'STRIKE']) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
-const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', 'src/game/render/giants.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
+for (const r of REALMS) for (const s of [r.title, r.land, r.story, r.end]) texts.add(s);
+for (const f of ['run.ts', 'climb.ts', 'duel.ts', ...readdirSync('src/game/titans/draw').map((d) => `draw/${d}`)])
+  for (const m of readFileSync(`src/game/titans/${f}`, 'utf8').matchAll(/(?:say|text)\(([^;]*)\);/g)) for (const lit of m[1].matchAll(/'([A-Z][A-Z !]{2,})'/g)) texts.add(lit[1]);
+for (const m of readFileSync('src/ui/TitanOverlays.tsx', 'utf8').matchAll(/\btext: '([^']+)'|^\s+\['([^']+)', /gm)) texts.add(m[1] ?? m[2]);
+const files = ['src/GameView.tsx', 'src/TitanView.tsx', 'src/controls/FightTouchControls.tsx', 'src/controls/RunControls.tsx', 'src/game/render/renderer.ts', 'src/game/render/giants.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
   const code = readFileSync(file, 'utf8');
   for (const call of code.matchAll(/\btr\(([^()]*)\)/g)) for (const lit of call[1].matchAll(/'([^']+)'/g)) texts.add(lit[1]);
@@ -1071,7 +1122,7 @@ for (const a of ARCS) texts.add(a.title);
 for (const m of readFileSync('src/ui/CloudPanel.tsx', 'utf8').matchAll(/(?:text|incomplete|unknown|offline|busy): '([^']+)'/g)) texts.add(m[1]);
 for (const c of ARCS.flatMap((a) => a.chapters)) for (const s of [c.title, c.synopsis, ...[...c.before, ...c.after].map((l) => l[1])]) texts.add(s);
 for (const s of Object.values(BOSS_HINTS)) texts.add(s);
-for (const notText of ['story', 'survival', 'versus', 'arcade', 'training', 'feral_super']) texts.delete(notText); // Compared, not shown
+for (const notText of ['story', 'survival', 'versus', 'arcade', 'training', 'feral_super', 'climb', 'duel']) texts.delete(notText); // Compared, not shown
 
 setLang('es');
 const missingEs = [...texts].filter((s) => ES[s] === undefined && tr(s) === s);

@@ -59,6 +59,10 @@ How to work on `open-clash` smoothly with GitHub Actions building, testing, and 
 | `src/game/render/twins.ts` | Two of the same fighter in a match: the arrow over the player's head and the red edge of the rival. Look at them with `npm run preview -- twins out 6 6 1` (fighter, arena, and 1 if the rival comes in its inverse form) |
 | `src/game/render/scene.ts` | Camera, zoom, trails and combo counters, updated once per engine step |
 | `src/game/render/renderer.ts` | Skia match renderer, HUD & versus screen |
+| `src/game/titans/` | The World of the Titans: a mode of its own that never touches the Rust engine. `run.ts` is the simulation (race, titan, attacks, hearts), with `climb.ts` and `duel.ts`; `routes.ts` has the ways, written with letters piece by piece; `realms.ts` the five titans; `record.ts` what is kept. After touching any of them run `npx tsx scripts/titan-bot.ts`: every titan has to fall at the three levels, and never to who only runs |
+| `src/game/titans/art/` | The titans and their lands, a file for each one; its `README.md` has the shape that each drawing needs |
+| `src/game/titans/draw/`, `src/TitanView.tsx` | How it is drawn (`drawRace`, `drawIntro`), and the screen with its own canvas and loop. Look at it with `npm run preview -- titans out musgar 0 run` (or `climb`, `duel`, `intro`) |
+| `src/ui/TitanMap.tsx`, `TitanOverlays.tsx`, `src/controls/RunControls.tsx`, `src/i18n/titans.ts` | The map, the panels, the buttons and the Spanish of that world |
 | `src/audio/` | 4-channel chiptune tracker (`songs.ts`, `chiptune.ts`), the tools to write songs with (`compose.ts`), the songs that have a file of their own (`beyond/`), and WAV SFX (`wavSynth.ts`) |
 | `src/i18n/` | Spanish of every text (`index.ts`), split in files: `day.ts`, one for each story (`bruma.ts`, `ascua.ts`, `reves.ts`), the names of 5.0.0 (`inverse.ts`), of the fusions (`fusions.ts`) and of the giants (`giants.ts`) and the menus (`screens.ts`) |
 | `src/controls/FightTouchControls.tsx`, `stick.ts` | Landscape multi-touch arcade controls, and which of the 8 directions the thumb asks for |
