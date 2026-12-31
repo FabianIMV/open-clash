@@ -224,10 +224,10 @@ pub fn feral_total(kind: FighterKind, action: Action) -> u16 {
 pub fn burrowed(f: &Fighter) -> bool {
     match f.action {
         Action::Feral | Action::FeralSkill => {
-            feral_of(f.kind, f.action) == Feral::Burrow && (UNDER..OUT).contains(&f.action_frame)
+            feral_of(f.core, f.action) == Feral::Burrow && (UNDER..OUT).contains(&f.action_frame)
         }
         Action::FeralSuper => {
-            let FeralSuper::Hunt(n) = feral_super(f.kind) else {
+            let FeralSuper::Hunt(n) = feral_super(f.head) else {
                 return false;
             };
             // Between two bites
@@ -390,7 +390,7 @@ impl MatchWorld {
         }
         // One cloud and one swarm at a time
         let own = |kind: u8| self.projectiles.iter().any(|p| p.owner as usize == idx && p.kind == kind);
-        match ferals(f.kind)[down as usize] {
+        match ferals(f.core)[down as usize] {
             Feral::Breath => !own(shot::BREATH),
             Feral::Swarm(_) => !own(shot::SWARM),
             _ => true,
@@ -400,7 +400,7 @@ impl MatchWorld {
     pub(crate) fn start_feral(&mut self, idx: usize, down: bool) {
         let f = &mut self.fighters[idx];
         let action = if down { Action::FeralSkill } else { Action::Feral };
-        f.set_action(action, feral_total(f.kind, action));
+        f.set_action(action, feral_total(f.core, action));
         f.buf[B_SPECIAL] = 0;
         f.special_cool = 34;
         f.add_meter(3);
@@ -410,7 +410,7 @@ impl MatchWorld {
 
     pub(crate) fn start_feral_super(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
-        f.set_action(Action::FeralSuper, feral_total(f.kind, Action::FeralSuper));
+        f.set_action(Action::FeralSuper, feral_total(f.head, Action::FeralSuper));
         f.meter = 0;
         f.buf = [0; BUTTONS];
         f.vx = 0.0;
@@ -436,7 +436,7 @@ impl MatchWorld {
         if action == Action::FeralSuper {
             return self.advance_feral_super(idx, af);
         }
-        match feral_of(f.kind, action) {
+        match feral_of(f.core, action) {
             Feral::Pounce => {
                 if af == LEAP {
                     f.facing = side as i8;
@@ -564,7 +564,7 @@ impl MatchWorld {
         let side = if rival_x >= f.x { 1.0f32 } else { -1.0 };
         let (x, y, face) = (f.x, f.y, f.facing as f32);
         let dmg = f.feral_super_dmg(SUPER_DMG);
-        match feral_super(f.kind) {
+        match feral_super(f.head) {
             FeralSuper::Frenzy(n, gap) => {
                 if (4..FIRST + n * gap).contains(&af) {
                     let away = (rival_x - x).abs();
@@ -621,7 +621,7 @@ impl MatchWorld {
         for i in 0..2 {
             let f = &self.fighters[i];
             let roars = matches!(f.action, Action::Feral | Action::FeralSkill)
-                && feral_of(f.kind, f.action) == Feral::Roar
+                && feral_of(f.core, f.action) == Feral::Roar
                 && (ROAR - 2..ROAR + 8).contains(&f.action_frame);
             let blows = matches!(f.action, Action::Feral | Action::FeralSkill | Action::FeralSuper);
             let (fx, fy) = (f.x, f.y - 46.0);

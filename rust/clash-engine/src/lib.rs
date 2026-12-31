@@ -7,6 +7,7 @@ pub mod air;
 pub mod fusion;
 pub mod inverse;
 pub mod json;
+pub mod mix;
 pub mod moves;
 pub mod power;
 pub mod sim;
@@ -19,7 +20,7 @@ mod tests;
 use std::cell::RefCell;
 use types::{FighterKind, GameMode, MatchWorld, StageKind, IN_CPU};
 
-pub const VERSION: &str = "open-clash-rust 6.0.0";
+pub const VERSION: &str = "open-clash-rust 7.0.0";
 
 struct Slot {
     world: Option<MatchWorld>,
@@ -156,6 +157,21 @@ pub extern "C" fn ce_set_dummy(handle: u32, dummy: u32) {
         let mut st = st.borrow_mut();
         if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
             w.dummy = dummy.min(4) as u8;
+        }
+    });
+}
+
+/// A forged fighter: `parts` is its side (bits 16..), its head (bits 0..7) and its
+/// core (bits 8..15). The body is the one it was created with. Call it right after `ce_create`.
+#[no_mangle]
+pub extern "C" fn ce_forge(handle: u32, parts: u32) {
+    if handle == 0 {
+        return;
+    }
+    STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if let Some(Some(w)) = st.slots.get_mut((handle - 1) as usize).map(|s| &mut s.world) {
+            w.forge((parts >> 16) as usize, FighterKind::from_u8((parts & 0xff) as u8), FighterKind::from_u8(((parts >> 8) & 0xff) as u8));
         }
     });
 }

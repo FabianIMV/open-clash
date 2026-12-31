@@ -128,8 +128,8 @@ impl MatchWorld {
             && f.special_cool == 0
             && !f.air_used
             && f.y < GROUND_Y - LEAST_HEIGHT
-            && (down || f.inverse || !f.kind.spec().special_projectile)
-            && (!matches!(air_style(f.kind), AirStyle::Cast(_)) || self.shot_ready(idx))
+            && (down || f.inverse || !f.core.spec().special_projectile)
+            && (!matches!(air_style(f.core), AirStyle::Cast(_)) || self.shot_ready(idx))
     }
 
     pub(crate) fn start_air(&mut self, idx: usize) {
@@ -152,7 +152,7 @@ impl MatchWorld {
             return;
         }
         let face = f.facing as f32;
-        match air_style(f.kind) {
+        match air_style(f.core) {
             AirStyle::Dive(vx, vy) => {
                 if af == START {
                     f.vx = face * vx;
@@ -190,13 +190,13 @@ impl MatchWorld {
     /// The feet touch the ground: the blow is over.
     pub(crate) fn land_air(&mut self, idx: usize) {
         let f = &mut self.fighters[idx];
-        f.action_frame = TOTAL - if air_style(f.kind) == AirStyle::Drop { RECOVER_DROP } else { RECOVER };
+        f.action_frame = TOTAL - if air_style(f.core) == AirStyle::Drop { RECOVER_DROP } else { RECOVER };
         f.hit_mask = 0xff;
         f.vx *= 0.2;
-        if air_style(f.kind) != AirStyle::Drop || self.phase != MatchPhase::Fight {
+        if air_style(f.core) != AirStyle::Drop || self.phase != MatchPhase::Fight {
             return;
         }
-        let (kind, x) = (f.kind, f.x);
+        let (kind, x) = (f.core, f.x);
         self.shake = self.shake.max(9);
         self.emit("thud");
         for side in [-1.0f32, 1.0] {

@@ -1519,3 +1519,183 @@ fn fusions_side() {
     }
     println!("all {} {}", all[0] / ALL.len() as u32, all[1] / ALL.len() as u32);
 }
+
+// ------------------------------------------------------------ forged fighters
+
+/// Wins out of `n` of a mix (head, body, core) against everybody, from both sides.
+fn forged_wins([head, body, core]: [FighterKind; 3], n: u32, level: u8) -> u32 {
+    (0..n)
+        .filter(|&seed| {
+            let rival = ALL[seed as usize % ALL.len()];
+            let me = (seed / ALL.len() as u32 % 2) as usize;
+            let (a, b) = if me == 0 { (body, rival) } else { (rival, body) };
+            let mut w = MatchWorld::with_options(a, b, StageKind::SkyPagoda, GameMode::Versus, 1, level, seed * 7 + 1);
+            w.forge(me, head, core);
+            while w.phase != MatchPhase::MatchEnd {
+                w.step(None, None);
+            }
+            w.winner as usize == me
+        })
+        .count() as u32
+}
+
+/// Every mix there is, in as many threads as the computer has. `f` answers a number for each one.
+fn every_mix(f: impl Fn([FighterKind; 3]) -> u32 + Sync) -> Vec<([FighterKind; 3], u32)> {
+    let mixes: Vec<_> = ALL.into_iter().flat_map(|h| ALL.into_iter().flat_map(move |b| ALL.into_iter().map(move |c| [h, b, c]))).collect();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    std::thread::scope(|s| {
+        let (mixes, f) = (&mixes, &f);
+        let jobs: Vec<_> = (0..threads).map(|t| s.spawn(move || mixes.iter().skip(t).step_by(threads).map(|&m| (m, f(m))).collect::<Vec<_>>())).collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+    })
+}
+
+/// `cargo test --release forged_balance -- --ignored --nocapture`: every mix against the
+/// fighters of one piece. With `FORGED_CSV=file` it leaves the wins there, to tune `WEIGHT`.
+#[test]
+#[ignore]
+fn forged_balance() {
+    let n: u32 = std::env::var("FORGED_N").ok().and_then(|v| v.parse().ok()).unwrap_or(36);
+    let mut all = every_mix(|m| forged_wins(m, n, 4));
+    if let Ok(path) = std::env::var("FORGED_CSV") {
+        let lines: Vec<_> = all.iter().map(|([h, b, c], won)| format!("{},{},{},{won},{n}", *h as u8, *b as u8, *c as u8)).collect();
+        std::fs::write(path, lines.join("\n")).unwrap();
+    }
+    all.sort_by_key(|m| m.1);
+    let rate = |k: usize| all[k].1 * 100 / n;
+    println!("worst {}%, 1 in 20 below {}%, half {}%, 1 in 20 above {}%, best {}%", rate(0), rate(all.len() / 20), rate(all.len() / 2), rate(all.len() * 19 / 20), rate(all.len() - 1));
+    for (m, won) in all.iter().take(12).chain(all.iter().rev().take(12)) {
+        println!("{:3}% {}", won * 100 / n, m.map(|k| k.id_str()).join(" "));
+    }
+}
+
+/// The longest string of hits that a forged fighter gets by mashing, against somebody that
+/// only wants to block, and what did it.
+fn longest_mash([head, body, core]: [FighterKind; 3], thorough: bool) -> (u16, String) {
+    let mut worst = (0, String::new());
+    // Not awakened, awakened, inverse and the two fusions
+    for (form, (power, inverse, both)) in [(0, false, false), (1, false, false), (3, false, false), (1, true, false), (3, true, false), (2, true, true), (2, false, true)].into_iter().enumerate() {
+        let single = [IN_SPECIAL, IN_DOWN | IN_SPECIAL, IN_HEAVY, IN_LIGHT, IN_DOWN | IN_LIGHT, IN_RIGHT | IN_SPECIAL].map(|b| [b, b]);
+        for turns in single.into_iter().chain([[IN_LIGHT, IN_HEAVY], [IN_DOWN | IN_LIGHT, IN_HEAVY], [IN_LIGHT, IN_DOWN | IN_HEAVY], [IN_HEAVY, IN_SPECIAL], [IN_HEAVY, IN_DOWN | IN_SPECIAL]]) {
+            for gap in if thorough { vec![50.0, 120.0, 220.0] } else { vec![50.0] } {
+                for beat in if thorough { vec![2, 5, 9, 14] } else { vec![5, 9] } {
+                    let mut w = awakened(body, FighterKind::Bram, gap);
+                    w.forge(0, head, core);
+                    let f = &mut w.fighters[0];
+                    (f.power, f.inverse, f.fused) = (power, inverse, both);
+                    f.power_timer = f.power_total();
+                    for k in 0..600u32 {
+                        let input = turns[(k / beat % 2) as usize];
+                        w.step(Some(if k % beat == 0 { input } else { input & !IN_BUTTONS }), Some(IN_RIGHT));
+                        let hits = w.fighters[1].combo_hits;
+                        if hits > worst.0 {
+                            worst = (hits, format!("form {form} {turns:?} gap {gap} beat {beat}"));
+                        }
+                        if w.phase != MatchPhase::Fight {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    worst
+}
+
+/// `cargo test --release forged_combos -- --ignored --nocapture`: the same for every mix there is.
+#[test]
+#[ignore]
+fn forged_combos() {
+    let mut all = every_mix(|m| longest_mash(m, true).0 as u32);
+    all.sort_by_key(|m| std::cmp::Reverse(m.1));
+    for (m, hits) in all.iter().take(20) {
+        println!("{hits} hits: {} {}", m.map(|k| k.id_str()).join(" "), longest_mash(*m, true).1);
+    }
+    assert!(all[0].1 <= 9, "{} hits", all[0].1);
+}
+
+/// A few mixes, always the same ones, with every fighter in every part.
+fn some_mixes() -> impl Iterator<Item = [FighterKind; 3]> {
+    (0..ALL.len()).flat_map(|i| [(5, 11), (7, 1), (13, 4)].map(|(b, c)| [ALL[i], ALL[(i + b) % ALL.len()], ALL[(i * 5 + c) % ALL.len()]]))
+}
+
+#[test]
+fn forging_a_fighter_with_its_own_parts_changes_nothing() {
+    for f in ALL {
+        let play = |forged: bool| {
+            let mut w = MatchWorld::with_options(f, FighterKind::Bram, StageKind::SkyPagoda, GameMode::Versus, 1, 4, 5);
+            if forged {
+                w.forge(0, f, f);
+            }
+            for _ in 0..4000 {
+                w.step(None, None);
+            }
+            w.to_json()
+        };
+        assert_eq!(play(false), play(true), "{f:?}");
+    }
+}
+
+/// Each part brings what it says, in the usual form and in the others, and round after round.
+#[test]
+fn each_part_of_a_forged_fighter_brings_its_own() {
+    for mix in some_mixes() {
+        let [head, body, core] = mix;
+        for (power, inverse, both) in [(0, false, false), (2, false, false), (2, true, false), (2, true, true), (2, false, true)] {
+            let world = |forged: bool, who: FighterKind| {
+                let mut w = awakened(who, FighterKind::Bram, 120.0);
+                if forged {
+                    w.forge(0, head, core);
+                }
+                let f = &mut w.fighters[0];
+                (f.power, f.inverse, f.fused) = (power, inverse, both);
+                f.power_timer = f.power_total().max(1);
+                f.meter = 100;
+                w
+            };
+            for (input, owner) in [(IN_LIGHT, body), (IN_HEAVY, body), (IN_DOWN | IN_HEAVY, body), (IN_SPECIAL, core), (IN_DOWN | IN_SPECIAL, core), (IN_SUPER, head), (IN_DOWN | IN_SUPER, head)] {
+                let does = |mut w: MatchWorld| {
+                    // A dash and X would be a Super too, but nobody presses both here
+                    w.step(Some(input), Some(0));
+                    let f = &w.fighters[0];
+                    (f.action, f.action_total, crate::inverse::style_of(f.part(f.action), f.action))
+                };
+                assert_eq!(does(world(true, body)), does(world(false, owner)), "{mix:?} power {power} inverse {inverse} fused {both} {input}");
+            }
+        }
+        let mut w = MatchWorld::with_options(FighterKind::Bram, body, StageKind::SkyPagoda, GameMode::Versus, 1, 4, 3);
+        w.forge(1, head, core);
+        assert_eq!(w.fighters[1].max_hp, body.spec().max_hp);
+        while w.phase != MatchPhase::MatchEnd {
+            w.step(None, None);
+            let f = &w.fighters[1];
+            assert_eq!([f.head, f.kind, f.core], mix);
+        }
+        assert!(w.to_json().contains(&format!("\"kind\":\"{}_{}_{}\"", head.id_str(), body.id_str(), core.id_str())) || (head == body && body == core));
+    }
+}
+
+/// The awakening of any head does something, whatever the powers are.
+#[test]
+fn every_head_gives_something_when_it_awakens() {
+    for mix in some_mixes() {
+        let [head, body, core] = mix;
+        let mut w = awakened(body, FighterKind::Bram, 120.0);
+        w.forge(0, head, core);
+        let f = &w.fighters[0];
+        assert!(f.awakened_as(head) || f.lent_gift().is_some_and(|p| f.has_perk(p)), "{mix:?}");
+    }
+}
+
+/// A sample of what `forged_combos` and `forged_balance` measure for all of them.
+#[test]
+fn no_forged_fighter_is_endless_or_hopeless() {
+    let mut rates = Vec::new();
+    for mix in some_mixes() {
+        let (hits, how) = longest_mash(mix, false);
+        assert!(hits <= 9, "{mix:?}: {hits} hits, {how}");
+        rates.push((forged_wins(mix, 72, 4) * 100 / 72, mix));
+    }
+    rates.sort_by_key(|r| r.0);
+    assert!(rates[0].0 >= 25 && rates[rates.len() - 1].0 <= 75, "{:?} {:?}", rates[0], rates[rates.len() - 1]);
+}

@@ -636,7 +636,10 @@ pub mod note {
 
 #[derive(Clone, Debug)]
 pub struct Fighter {
+    /// Its body. The next two are the same one, unless it is forged (see `mix.rs`).
     pub kind: FighterKind,
+    pub head: FighterKind,
+    pub core: FighterKind,
     pub x: f32,
     pub y: f32,
     pub vx: f32,
@@ -710,6 +713,8 @@ impl Fighter {
         let spec = kind.spec();
         Self {
             kind,
+            head: kind,
+            core: kind,
             x,
             y: GROUND_Y,
             vx: 0.0,

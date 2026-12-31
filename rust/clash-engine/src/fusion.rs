@@ -340,8 +340,11 @@ impl Fighter {
     }
 
     pub fn fusion(&self) -> Option<Fusion> {
-        let [a, b] = fusions(self.kind);
-        self.is_fused().then_some(if self.inverse { a } else { b })
+        let way = |kind: FighterKind| {
+            let [a, b] = fusions(kind);
+            if self.inverse { a } else { b }
+        };
+        self.is_fused().then(|| Fusion { best: way(self.head).best, ..way(self.core) })
     }
 
     /// How an ordinary blow is right now. In a fusion, the light ones are of the form that joined.
@@ -365,7 +368,7 @@ impl Fighter {
             return self.fusion().map_or(0, |f| fused_total(f.best));
         }
         let more = self.touch(action).map_or(0, |t| t.extra(action));
-        (total(self.kind, action) as i32 + more) as u16
+        (total(self.part(action), action) as i32 + more) as u16
     }
 
     /// What it would hit on a frame of the move it is doing.
@@ -377,8 +380,8 @@ impl Fighter {
             };
         }
         match self.touch(self.action) {
-            Some(t) => t.hit(self.kind, self.action, af),
-            None => hit_at(self.kind, self.action, af),
+            Some(t) => t.hit(self.part(self.action), self.action, af),
+            None => hit_at(self.part(self.action), self.action, af),
         }
     }
 
@@ -388,7 +391,10 @@ impl Fighter {
     }
 
     pub fn fused_dmg(&self) -> i32 {
-        if self.is_fused() { weight_of(self.kind)[!self.inverse as usize] } else { 100 }
+        if !self.is_fused() {
+            return 100;
+        }
+        [self.head, self.kind, self.core].map(|k| weight_of(k)[!self.inverse as usize]).iter().sum::<i32>() / 3
     }
 
     pub fn fused_skin(&self) -> i32 {
