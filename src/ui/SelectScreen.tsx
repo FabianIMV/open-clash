@@ -8,6 +8,7 @@ import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from
 import { type EdgeInsets } from 'react-native-safe-area-context';
 import { tr } from '../i18n';
 import { FUSIONS } from '../game/fusions';
+import { GIANTS } from '../game/giants';
 import { BOSS_HINTS, isUnlocked } from '../game/story';
 import { FIGHTERS, STAGES, type FighterMeta, type GameModeId, type SaveProgress } from '../game/types';
 import { Btn, C, Face, styles as kit, TurnedZ, Txt } from './kit';
@@ -34,6 +35,8 @@ export const STRIP_H = 104;
 const GAP = 5;
 /** Smaller faces are hard to tell apart, and to touch. */
 const MIN_TILE = 46;
+/** Room for the name of a giant, that has to fit in a line. */
+const GIANT_W = 148;
 
 type Slot = 'p1' | 'p2' | 'stage';
 
@@ -56,7 +59,7 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
       </Txt>
       {wins > 0 && <Txt size={6.5} color={C.gold}>{`${tr('WINS')}: ${wins}`}</Txt>}
     </View>
-    <Txt size={7} style={{ marginBottom: 7 }}>
+    <Txt size={7} style={{ marginBottom: 4 }}>
       {tr(f.title)}
     </Txt>
     <Stat name="POWER" value={f.power} color="#ff7a5c" />
@@ -72,6 +75,12 @@ const Info: React.FC<{ f: FighterMeta; wins?: number }> = ({ f, wins = 0 }) => (
       <TurnedZ size={6.5} />
       <Txt size={6.5} color={C.inverse} style={{ flex: 1 }}>
         {tr(f.inverseName)}
+      </Txt>
+    </View>
+    <View style={styles.fusion}>
+      <Txt size={6.5} color={C.giant}>G</Txt>
+      <Txt size={Math.min(5.8, GIANT_W / tr(GIANTS[f.id].name).length)} lines={1} color={C.giant} style={{ flex: 1, marginLeft: 6.5 * 3 }}>
+        {tr(GIANTS[f.id].name)}
       </Txt>
     </View>
     {FUSIONS[f.id].map((m, i) => (

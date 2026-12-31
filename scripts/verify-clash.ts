@@ -39,6 +39,9 @@ import {
   type MatchView,
 } from '../src/game/types';
 import { blowsOf, FUSIONS, GIFTS, TOUCH_SAYS } from '../src/game/fusions';
+import { BLOW_SAYS, BLOWS, callOf, GIANTS, GUARD_SAYS, GUARDS, STANDS, WRATHS } from '../src/game/giants';
+import { GIANT_ART } from '../src/game/sprites/giants';
+import { checkGiant } from './giant-check';
 import type { FusionPiece, FxArt } from '../src/game/sprites/art';
 import type { PixelCanvas } from '../src/game/sprites/pixels';
 import { INVERSE_ART } from '../src/game/sprites/inverse';
@@ -86,6 +89,7 @@ const EMPTY_INPUT: InputState = {
   superMove: false,
   power: false,
   invert: false,
+  giant: false,
 };
 
 function inp(overrides: Partial<InputState> = {}): number {
@@ -623,6 +627,68 @@ console.log('\n2. Core Fighting Mechanics');
 }
 
 {
+  // The giants: called with half a bar, each one with its blow and its wrath, and the duel of two
+  const table = [...readFileSync('rust/clash-engine/src/giant.rs', 'utf8').matchAll(/FighterKind::(\w+) => \((?:Blow::)?(\w+), (?:Wrath::)?(\w+), (?:Guard::)?(\w+)\)/g)];
+  const said = new Map(table.map((m) => [m[1].toLowerCase(), m.slice(2, 5).map((x) => x.toLowerCase()).join()]));
+  const styles = FIGHTERS.filter((f) => said.get(f.id) !== [GIANTS[f.id].blow, GIANTS[f.id].wrath, GIANTS[f.id].guard].join());
+  check('Each giant strikes, leaves and stands as GIANTS says', table.length === FIGHTERS.length && styles.length === 0, styles.map((f) => f.name).join(', '));
+  check('There is a giant of each kind', BLOWS.every((b) => FIGHTERS.some((f) => GIANTS[f.id].blow === b)) && WRATHS.every((w) => FIGHTERS.some((f) => GIANTS[f.id].wrath === w)) && GUARDS.every((g) => FIGHTERS.some((f) => GIANTS[f.id].guard === g)));
+
+  const wrong: string[] = [];
+  const G = inp({ giant: true });
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, (f.index + 1) % FIGHTERS.length, 0, 3, 1);
+    let v = skipIntro(h);
+    const until = (done: () => boolean, keys = 0, most = 400) => {
+      for (let k = 0; k < most && !done(); k++) v = clashEngine.step(h, keys, 0);
+      return done();
+    };
+    const near = () => until(() => Math.abs(v.fighters[1].x - v.fighters[0].x) < 170, inp({ right: true }));
+    const stands = () => STANDS[v.giants[0].stand] === 'standing';
+    if (callOf(v.giants[0], v.giants[1]) !== 'GIANT') wrong.push(`${f.name} cannot call it`);
+    v = clashEngine.step(h, G, 0);
+    if (v.fighters[0].action !== 'call' || !until(stands)) wrong.push(`${f.name} calls nobody`);
+    until(() => callOf(v.giants[0], v.giants[1]) === 'STRIKE');
+    for (const [name, keys] of [['blow', G], ['wrath', inp({ giant: true, down: true })]] as const) {
+      near();
+      until(() => v.giants[0].cool === 0 && v.fighters[1].action === 'idle');
+      const hp = v.fighters[1].hp;
+      v = clashEngine.step(h, keys, 0);
+      if (!until(() => v.fighters[1].hp < hp, 0, 150)) wrong.push(`the ${name} of ${GIANTS[f.id].name} hits nobody`);
+    }
+    if (!until(() => STANDS[v.giants[0].stand] === 'gone')) wrong.push(`${GIANTS[f.id].name} does not leave`);
+    clashEngine.destroy(h);
+  }
+  check(`The ${FIGHTERS.length} giants come, strike and leave with their wrath`, wrong.length === 0, wrong.join(', '));
+
+  // The CPU against itself calls them, and two of them end up in a duel
+  let [calls, duels] = [0, 0];
+  for (const f of FIGHTERS) {
+    const h = clashEngine.create(f.index, (f.index + 5) % FIGHTERS.length, 0, 2, 2, 0, 31 + f.index);
+    let v = clashEngine.snapshot(h);
+    let [was, duel] = [[0, 0], 0];
+    for (let k = 0; k < 9000 && v.phase !== 'match_end'; k++) {
+      v = clashEngine.step(h, 0xffffffff, 0xffffffff);
+      v.giants.forEach((g, i) => (calls += Number(!was[i] && g.stand > 0)));
+      duels += Number(!duel && v.duel > 0);
+      [was, duel] = [v.giants.map((g) => g.stand), v.duel];
+    }
+    clashEngine.destroy(h);
+  }
+  check(`The CPU calls giants too (${calls} in ${FIGHTERS.length} matches, ${duels} duels)`, calls >= FIGHTERS.length && duels > 0);
+
+  let slow = 0;
+  const bad = FIGHTERS.flatMap((f) => {
+    const got = checkGiant(GIANT_ART[f.id]);
+    slow = Math.max(slow, got.ms);
+    return got.wrong.map((w) => `${f.name}: ${w}`);
+  });
+  check(`The pieces of the ${FIGHTERS.length} giants are whole, and move (slowest ${slow.toFixed(0)} ms)`, bad.length === 0, bad.join(', '));
+  const names = FIGHTERS.flatMap((f) => [GIANTS[f.id].name, GIANTS[f.id].wrathName]);
+  check(`The ${names.length} names of the giants are all different`, new Set(names).size === names.length);
+}
+
+{
   // The stories: every chapter can be played, and in front of a boss the hero can awaken first
   const wrong: string[] = [];
   for (const arc of ARCS) {
@@ -988,8 +1054,10 @@ const texts = new Set<string>([...NOTES.filter(Boolean), ...DUMMIES, 'READY']);
 for (const f of FIGHTERS) for (const s of [f.title, f.style, f.specialName, f.skillName, f.superName, f.powerName, f.powerPerk, f.powerSuper, f.phaseTwoName, f.phaseThreeName, f.airName, f.ultraName, f.inverseName, f.inverseSpecial, f.inverseSkill, f.inverseSuper, f.inversePerk, f.quote, f.ending]) texts.add(s);
 for (const f of FIGHTERS) for (const m of FUSIONS[f.id]) for (const s of [m.name, m.special, m.skill, m.best]) texts.add(s);
 for (const s of [...Object.values(TOUCH_SAYS).flat(), ...Object.values(GIFTS), 'FUSION']) texts.add(s);
+for (const f of FIGHTERS) for (const s of [GIANTS[f.id].name, GIANTS[f.id].wrathName]) texts.add(s);
+for (const s of [...Object.values(BLOW_SAYS), ...Object.values(GUARD_SAYS), 'GIANT', 'ANSWER', 'STRIKE']) texts.add(s);
 for (const st of STAGES) for (const s of [st.name, st.subtitle]) texts.add(s);
-const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
+const files = ['src/GameView.tsx', 'src/controls/FightTouchControls.tsx', 'src/game/render/renderer.ts', 'src/game/render/giants.ts', ...readdirSync('src/ui').map((f) => `src/ui/${f}`)];
 for (const file of files) {
   const code = readFileSync(file, 'utf8');
   for (const call of code.matchAll(/\btr\(([^()]*)\)/g)) for (const lit of call[1].matchAll(/'([^']+)'/g)) texts.add(lit[1]);

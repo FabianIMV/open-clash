@@ -3,6 +3,7 @@
 // screen, and strike a pose when they are chosen.
 // ============================================================================
 
+import { NO_GIANT } from '../giants';
 import { FIGHTERS, STAGES, type FighterView, type MatchView } from '../types';
 
 const POSE_FRAMES = 70;
@@ -69,6 +70,9 @@ export function showcase(a: number, b: number | null, stage: number, frame: numb
     winner: -1,
     score: 0,
     fighters: [standing(a, b === null ? 540 : 474, 1, sinceA), standing(b ?? a, b === null ? 5000 : 606, -1, sinceB, wild)],
+    giants: [NO_GIANT, NO_GIANT],
+    duel: 0,
+    duelPush: 0,
     projectiles: [],
     sparks: [],
     events: [],

@@ -2,6 +2,8 @@
 // Core TypeScript types, fighter roster, stage worlds, audio IDs & save types.
 // ============================================================================
 
+import type { GiantView } from './giants';
+
 export type FighterId = 'kairo' | 'bram' | 'vesper' | 'cora' | 'solis' | 'umbra' | 'rumbo' | 'niva' | 'tambo' | 'oriel' | 'nadir' | 'zarek' | 'mirela' | 'boldo' | 'alba' | 'reves' | 'bruma' | 'ascua';
 export type StageId =
   | 'sky_pagoda'
@@ -107,7 +109,11 @@ export type SfxId =
   | 'thud'
   | 'counter'
   | 'power_up'
-  | 'power_down';
+  | 'power_down'
+  | 'giant_call'
+  | 'giant_swing'
+  | 'giant_blow'
+  | 'giant_break';
 
 export const ALL_SFX: SfxId[] = [
   'menu_move',
@@ -142,6 +148,10 @@ export const ALL_SFX: SfxId[] = [
   'counter',
   'power_up',
   'power_down',
+  'giant_call',
+  'giant_swing',
+  'giant_blow',
+  'giant_break',
 ];
 
 export interface FighterMeta {
@@ -905,6 +915,8 @@ export interface InputState {
   power: boolean;
   /** The other way to spend the spirit gauge: the inverse form. */
   invert: boolean;
+  /** Calls the giant, and tells it to strike. */
+  giant: boolean;
 }
 
 export function packInput(i: InputState): number {
@@ -919,7 +931,8 @@ export function packInput(i: InputState): number {
     (i.dash ? 1 << 7 : 0) |
     (i.superMove ? 1 << 8 : 0) |
     (i.power ? 1 << 9 : 0) |
-    (i.invert ? 1 << 10 : 0)
+    (i.invert ? 1 << 10 : 0) |
+    (i.giant ? 1 << 11 : 0)
   );
 }
 
@@ -1043,7 +1056,7 @@ export const TOUCHES = ['', 'edge', 'double', 'quake', 'rising', 'swift', 'hook'
 export const NOTES = ['', 'COUNTER', 'PARRY!', 'TECH', 'PUNISH', 'ARMOR', 'FIRST HIT'] as const;
 
 /** Projectile kinds, in the order of the Rust engine. */
-export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora', 'shade', 'ripple', 'wisp', 'flock', 'stampede', 'ember', 'breath', 'swarm', 'beam', 'fang', 'rise', 'fly', 'surge', 'drop', 'halo', 'mine', 'return', 'vortex', 'missile', 'wall', 'fist'] as const;
+export const SHOTS = ['pulse', 'orb', 'gear', 'tide', 'eclipse', 'pillar', 'well', 'boomerang', 'lava', 'rain', 'rift', 'ice', 'wave', 'thunder', 'shard', 'mirror', 'meteor', 'prism', 'shock', 'ink', 'blot', 'thorn', 'ray', 'dawn', 'aurora', 'shade', 'ripple', 'wisp', 'flock', 'stampede', 'ember', 'breath', 'swarm', 'beam', 'fang', 'rise', 'fly', 'surge', 'drop', 'halo', 'mine', 'return', 'vortex', 'missile', 'wall', 'fist', 'blow', 'wrath'] as const;
 
 /** What the training dummy does, in the order of the Rust engine. */
 export const DUMMIES = ['STAND', 'CROUCH', 'JUMP', 'GUARD', 'CPU'] as const;
@@ -1093,6 +1106,11 @@ export interface MatchView {
   winner: number; // -1 none, 0 p1, 1 p2
   score: number;
   fighters: [FighterView, FighterView];
+  giants: [GiantView, GiantView];
+  /** Frames of the duel of the giants, 0 when there is none. */
+  duel: number;
+  /** Who is winning it: from -100, the second one, to 100. */
+  duelPush: number;
   projectiles: ProjectileView[];
   sparks: SparkView[];
   events: SfxId[];
