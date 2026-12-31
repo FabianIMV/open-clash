@@ -5,6 +5,7 @@
 // the rest in `stories/`.
 // ============================================================================
 
+import { isMix, metaOf, partsOf } from './mix';
 import { ASCUA_CHAPTERS } from './stories/ascua';
 import { BRUMA_CHAPTERS } from './stories/bruma';
 import { REVES_CHAPTERS } from './stories/reves';
@@ -292,10 +293,12 @@ export const BOSS_HINTS: Partial<Record<FighterId, string>> = {
 };
 
 export function isUnlocked(f: FighterMeta, p: SaveProgress): boolean {
+  // A forged fighter, when the three that it is made of are
+  if (isMix(f.id)) return Object.values(partsOf(f.id)).every((id) => isUnlocked(metaOf(id), p));
   if (f.id === 'umbra') return p.umbraUnlocked;
   if (f.id === 'oriel') return p.storyChapter >= ORIEL_CHAPTER;
   if (f.id === 'nadir') return p.storyChapter >= CHAPTERS.length;
   if (f.id === 'alba') return wonOf('day', p) >= DAY_CHAPTERS.length;
-  if (f.id === 'bruma' || f.id === 'ascua' || f.id === 'reves') return wonOf(f.id, p) >= arcOf(f.id).chapters.length;
+  if (f.id === 'bruma' || f.id === 'ascua' || f.id === 'reves') return wonOf(f.id as ArcId, p) >= arcOf(f.id as ArcId).chapters.length;
   return true;
 }

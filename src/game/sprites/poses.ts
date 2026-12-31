@@ -3,7 +3,8 @@
 // its own: how it stands, swings, casts and celebrates.
 // ============================================================================
 
-import { isBeast, isFusion, INVERSE_FIRST, type FighterId } from '../types';
+import { isMix, partsOf, type Parts } from '../mix';
+import { isBeast, isFusion, INVERSE_FIRST, type AnyId, type FighterId } from '../types';
 import type { Book } from './art';
 import { BOSS_ART } from './bosses';
 import { FUSION_ART } from './fusion';
@@ -531,8 +532,26 @@ function key(id: FighterId, name: string, form: number): FullPose {
   return { ...STAND, weapon: stand.weapon, ...(isMove ? {} : crouchHands), ...pose, arcs: pose?.arcs ?? [] };
 }
 
+/** Whose pose a frame of a forged fighter is: that of the part that brings the move. */
+const frameOwner = (parts: Parts, name: string): FighterId => (/^(super|win)_/.test(name) ? parts.head : /^(special|skill|sky)_/.test(name) ? parts.power : parts.body);
+
 /** The pose of any frame of a fighter, in any of its forms. */
-export function poseOf(id: FighterId, frame: FrameName, form = 0): FullPose {
+export function poseOf(any: AnyId, frame: FrameName, form = 0): FullPose {
+  if (isMix(any)) {
+    const parts = partsOf(any);
+    const lent = (name: string): FullPose => {
+      const of = frameOwner(parts, name);
+      const pose = key(of, name, form);
+      if (of === parts.body) return { ...pose, of };
+      // The neck of a swan is as long whoever teaches it to spit
+      const [mine, its] = [key(parts.body, 'stand', form).head, key(of, 'stand', form).head];
+      return { ...pose, of, head: [pose.head[0] + mine[0] - its[0], pose.head[1] + mine[1] - its[1]] };
+    };
+    const from = BETWEEN.find((b) => b[0] === frame);
+    if (from) return tween(lent(from[1]), lent(from[2]), from[3]);
+    return /^(idle|walk)/.test(frame) ? poseOf(parts.body, frame, form) : lent(frame);
+  }
+  const id = any as FighterId;
   const between = BETWEEN.find((b) => b[0] === frame);
   if (between) return tween(key(id, between[1], form), key(id, between[2], form), between[3]);
   const stand: FullPose = { ...STAND, ...bookOf(id, form).stand, arcs: [] };

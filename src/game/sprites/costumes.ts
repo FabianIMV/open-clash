@@ -2,7 +2,8 @@
 // What each fighter wears and carries, painted over the rig.
 // ============================================================================
 
-import type { FighterId } from '../types';
+import { isMix, partsOf, type Parts } from '../mix';
+import type { AnyId, FighterId } from '../types';
 import { AWAKE_FIRST, INVERSE_FIRST, INVERSE_FORM } from '../types';
 import type { BodyArt } from './art';
 import { BOSS_ART } from './bosses';
@@ -83,6 +84,22 @@ export const COLORS: Record<FighterId, [Colors, Colors]> = {
   bruma: BOSS_ART.bruma.colors,
   ascua: BOSS_ART.ascua.colors,
 };
+
+/** The colors of a forged fighter: skin and hair of the head, clothes of the body, and the light of the power. */
+export const blend = (head: Colors, body: Colors, power: Colors): Colors => ({ ...body, skin: head.skin, hair: head.hair, accent: power.accent, glow: power.glow });
+
+const blended = new Map<string, Colors>();
+
+/** The usual colors of a fighter, forged or not. */
+export function colorsOf(id: AnyId, look: 0 | 1): Colors {
+  if (!isMix(id)) return COLORS[id as FighterId][look];
+  let c = blended.get(`${id}${look}`);
+  if (!c) {
+    const { head, body, power } = partsOf(id);
+    blended.set(`${id}${look}`, (c = blend(COLORS[head][look], COLORS[body][look], COLORS[power][look])));
+  }
+  return c;
+}
 
 /** The body of Zarek from phase 2 on: a lion on two legs, wearing what is left of his armor. */
 function lionKit(c: Colors): Kit {
@@ -698,9 +715,61 @@ export const FOOT: Pt = [52, 80];
 
 /** Who does not only change color from phase 2 on: these have another body. */
 export const TRANSFORMS: readonly FighterId[] = ['zarek'];
+/** Whether it does: a forged one, by its head or by its body. */
+export const transforms = (id: AnyId): boolean => TRANSFORMS.includes(partsOf(id).head) || TRANSFORMS.includes(partsOf(id).body);
+
+type Whole = Required<Omit<BodyArt, 'kit' | 'face'>> & { kit: Kit };
+
+/** What two fighters have in front of the body when they use a power: it goes with the power. */
+const HELD: Partial<Record<FighterId, string>> = { rumbo: 'drill', reves: 'disc' };
+
+/**
+ * Where a head goes on the body of another. The usual bodies end in a plain neck, so
+ * each head keeps its own place. Those of the beasts, and Ascua's, bring a neck of
+ * their own that ends where their head was.
+ */
+function seat({ head, body }: Parts, form: number, own: Pt, neck: Pt): Pt {
+  if (head === body) return own;
+  if (form >= INVERSE_FORM || body === 'ascua') return neck;
+  return head === 'ascua' ? [3, 4] : own;
+}
+
+const forged = new WeakMap<Colors, Map<string, Whole>>();
+
+/** The same for a forged fighter: a body with another head, and with the arms and the props of its power. */
+function forgedBody(id: AnyId, form: number, c: Colors): Whole {
+  let own = forged.get(c);
+  if (!own) forged.set(c, (own = new Map()));
+  let whole = own.get(`${id}${form}`);
+  if (whole) return whole;
+  const parts = partsOf(id);
+  const [head, body, power] = [parts.head, parts.body, parts.power].map((k) => bodyOf(k, form, c));
+  const { kit } = body;
+  // Whose hands these are in this pose, and that pose without the prop that this body would not understand
+  const other = (pose: FullPose): Kit | null => (pose.of === parts.head && pose.of !== parts.body ? head.kit : pose.of === parts.power && pose.of !== parts.body ? power.kit : null);
+  const mine = (pose: FullPose): FullPose => (other(pose) ? { ...pose, prop: '' } : pose);
+  whole = {
+    ...head,
+    headAt: seat(parts, form, head.headAt, body.headAt),
+    kit: {
+      ...kit,
+      fore: power.kit.fore,
+      hand: power.kit.hand,
+      behind: kit.behind && ((p, b, pose, ph) => kit.behind!(p, b, mine(pose), ph)),
+      over: kit.over && ((p, b, pose, ph) => kit.over!(p, b, mine(pose), ph)),
+      front: (p, b, pose) => {
+        kit.front?.(p, b, mine(pose));
+        if (pose.of && HELD[pose.of] === pose.prop) other(pose)?.front?.(p, b, pose);
+      },
+      weapon: (p, b, pose) => (other(pose)?.weapon ?? kit.weapon)?.(p, b, pose),
+    },
+  };
+  own.set(`${id}${form}`, whole);
+  return whole;
+}
 
 /** Which body a form has: 0 the usual one, 2 that of phase 2 for those in `TRANSFORMS`, `INVERSE_FORM` the inverse one, and those of the fusions. */
-function bodyOf(id: FighterId, form: number, c: Colors): Required<Omit<BodyArt, 'kit' | 'face'>> & { kit: Kit } {
+function bodyOf(id: FighterId, form: number, c: Colors): Whole {
   if (form === INVERSE_FIRST || form === AWAKE_FIRST) {
     // The body of the form that commands, and what the other one does to it
     const lead = bodyOf(id, form === INVERSE_FIRST ? INVERSE_FORM : 2, c);
@@ -725,8 +794,8 @@ function bodyOf(id: FighterId, form: number, c: Colors): Required<Omit<BodyArt, 
  * Paints a fighter in a pose. With `zoom` 2 or 4, the frame is that much bigger.
  * `form` chooses the body (`bodyOf`). `later`: nothing is painted until `work` is called.
  */
-export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = COLORS[id][look], form = 0, later = false): RigPainter {
-  const body = bodyOf(id, form, c);
+export function paintFighter(id: AnyId, look: 0 | 1, pose: FullPose, phase = 0, zoom = 1, c: Colors = colorsOf(id, look), form = 0, later = false): RigPainter {
+  const body = isMix(id) ? forgedBody(id, form, c) : bodyOf(id as FighterId, form, c);
   const { kit } = body;
   const p = new RigPainter(FRAME_W * zoom, FRAME_H * zoom, later);
   const ground: Pt = [FOOT[0] * zoom, FOOT[1] * zoom];
@@ -765,7 +834,7 @@ export function paintFighter(id: FighterId, look: 0 | 1, pose: FullPose, phase =
   const art = body.head;
   const swap = pose.face === 'calm' ? {} : art[pose.face];
   const rows = art.calm.map((r, i) => (swap as Record<number, string>)[i] ?? r);
-  p.head(rows, { ...headPalette(c, id), ...body.palette(c) }, [b.neck[0] + body.headAt[0] * z, b.neck[1] + body.headAt[1] * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
+  p.head(rows, { ...headPalette(c, partsOf(id).head), ...body.palette(c) }, [b.neck[0] + body.headAt[0] * z, b.neck[1] + body.headAt[1] * z], pose.spin + pose.tilt + pose.lean * 0.35, z);
   p.end();
   kit.weapon?.(p, b, pose);
   arm(b.shoulderN, b.elbowN, b.handN, false);

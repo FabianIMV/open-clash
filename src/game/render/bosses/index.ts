@@ -4,7 +4,8 @@
 // ============================================================================
 
 import type { SkCanvas } from '@shopify/react-native-skia';
-import type { FighterId, FighterView, MatchView, ProjectileView, StageId } from '../../types';
+import type { FighterId, ProjectileView, PureView as FighterView, StageId } from '../../types';
+import type { PureMatch as MatchView } from '../../mix';
 import { ascua } from './ascua';
 import { bruma } from './bruma';
 import { reves } from './reves';

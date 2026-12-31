@@ -15,6 +15,7 @@ export const DEFAULT_PROGRESS: SaveProgress = {
   arcs: {},
   fighterWins: {},
   bestCombo: 0,
+  forge: {},
 };
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -37,6 +38,7 @@ export function readProgress(v: unknown): SaveProgress {
     arcs: group(p.arcs, count),
     fighterWins: group(p.fighterWins, count),
     bestCombo: count(p.bestCombo),
+    forge: group(p.forge, count),
   };
 }
 
@@ -60,6 +62,7 @@ export function mergeProgress(a: SaveProgress, b: SaveProgress): SaveProgress {
     arcs: bestOf(a.arcs, b.arcs),
     fighterWins: bestOf(a.fighterWins, b.fighterWins),
     bestCombo: Math.max(a.bestCombo, b.bestCombo),
+    forge: bestOf(a.forge, b.forge),
   };
 }
 
@@ -67,6 +70,6 @@ const sorted = (g: Record<string, unknown>) => Object.entries(g).filter(([, v]) 
 
 /** Whether both hold the same, in any order. */
 export function sameProgress(a: SaveProgress, b: SaveProgress): boolean {
-  const flat = (p: SaveProgress) => JSON.stringify([p.bestArcadeScore, p.bestSurvivalStreak, p.totalWins, p.umbraUnlocked, p.storyChapter, p.bestCombo, sorted(p.arcadeClears), sorted(p.arcs), sorted(p.fighterWins)]);
+  const flat = (p: SaveProgress) => JSON.stringify([p.bestArcadeScore, p.bestSurvivalStreak, p.totalWins, p.umbraUnlocked, p.storyChapter, p.bestCombo, sorted(p.arcadeClears), sorted(p.arcs), sorted(p.fighterWins), sorted(p.forge)]);
   return flat(a) === flat(b);
 }

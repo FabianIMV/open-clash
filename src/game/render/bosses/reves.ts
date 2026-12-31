@@ -5,7 +5,8 @@
 
 import type { SkCanvas } from '@shopify/react-native-skia';
 import { hash2 } from '../../sprites/pixels';
-import { SHOTS, type FighterView, type MatchView, type ProjectileView } from '../../types';
+import type { PureMatch as MatchView } from '../../mix';
+import { SHOTS, type PureView as FighterView, type ProjectileView } from '../../types';
 import { getFx, getPaints, silhouette } from '../assets';
 import { fx } from '../awakenedMoves';
 import { tonesIn } from '../awakening';

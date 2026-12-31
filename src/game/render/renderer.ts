@@ -7,11 +7,12 @@
 import type { SkCanvas, SkFont } from '@shopify/react-native-skia';
 import { tr } from '../../i18n';
 import { fusionOf } from '../fusions';
+import { acting, fighterAt, metaOf as metaById, partsOf, pieceOf, type PureMatch } from '../mix';
 import { auraOf } from '../sprites/awakening';
 import { FOOT, frameOf, isGone } from '../sprites/fightersArt';
 import { FX_FRAMES } from '../sprites/fxArt';
 import { FLOOR_H, FLOOR_W, SKY_W, STAGE_H, STAGE_W } from '../sprites/stageArt';
-import { FIGHTERS, formOf, INVERSE_FORM, isBeast, isFusion, LAST_PHASE, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type SparkView, type StageId } from '../types';
+import { formOf, INVERSE_FORM, isBeast, isFusion, LAST_PHASE, NOTES, SHOTS, STAGES, type FighterView, type MatchView, type ProjectileView, type PureView, type SparkView, type StageId } from '../types';
 import { drawAura, drawAuraSparks, drawBurst, drawColumn, drawFormName, gloom, isAwake, isFused, isInverse, isLastPhase } from './awakening';
 import { aimed, drawAirTrail, drawAwakenedShot, drawMoveBack, drawMoveFront, drawSuperSky, drawFall } from './awakenedMoves';
 import { cometLift, drawFusedShotBack } from './fusionMoves';
@@ -36,7 +37,7 @@ export interface HudInfo {
   training: boolean;
 }
 
-const metaOf = (f: FighterView) => FIGHTERS.find((x) => x.id === f.kind) ?? FIGHTERS[0];
+const metaOf = (f: FighterView) => metaById(f.kind);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Scale and visible size of the arena for a screen. */
@@ -193,12 +194,17 @@ function drawStage(c: SkCanvas, m: MatchView, vw: number, up: number, down: numb
 
 // ---------------------------------------------------------------- fighters
 
-function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): void {
+/** `am`: the same match, with each fighter as the part of it that is acting. */
+function drawFighter(c: SkCanvas, m: MatchView, am: PureMatch, scene: MatchScene, i: number): void {
   let f = m.fighters[i];
+  let actor = am.fighters[i];
   if (isGone(f)) return;
   // The engine has it on the floor; here it still has a bit to fall
-  const lift = cometLift(f);
-  if (lift > 0) f = { ...f, y: f.y - lift };
+  const lift = cometLift(actor);
+  if (lift > 0) {
+    f = { ...f, y: f.y - lift };
+    actor = { ...actor, y: f.y };
+  }
   const sheet = getSheet(f.kind, scene.looks[i], formOf(f));
   if (!sheet) {
     // Still being painted: standing still will do
@@ -215,11 +221,11 @@ function drawFighter(c: SkCanvas, m: MatchView, scene: MatchScene, i: number): v
   if (m.hitstop > 0 && (f.action === 'hitstun' || f.action === 'knockdown' || f.action === 'block')) x += m.hitstop % 2 ? 3 : -3;
 
   // Vesper melts into the air halfway through her step
-  const melting = f.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
+  const melting = actor.kind === 'vesper' && f.action === 'skill' && f.actionFrame > 5 && f.actionFrame < 16;
   const blink = f.invuln > 0 && f.action !== 'super' && f.action !== 'ultra' && f.action !== 'fused' && f.action !== 'skill' && !f.action.startsWith('feral') && f.action !== 'dash' && f.action !== 'power' && m.frame % 4 < 2;
-  drawMoveBack(c, m, f);
+  drawMoveBack(c, am, actor);
   const [glow, light] = isAwake(f) ? auraOf(f.kind, scene.looks[i], formOf(f)) : [metaOf(f).accent, '#ffffff'];
-  drawAirTrail(c, f, glow, light);
+  drawAirTrail(c, actor, glow, light);
   if (!melting) drawAura(c, sheet, name, f, scene.looks[i], x, m.frame);
   paint.setAlphaf(melting ? 0.35 : blink ? 0.55 : 1);
   sprite(c, sheet, name, x, f.y, PX, flip, paint);
@@ -260,9 +266,12 @@ function drawGhosts(c: SkCanvas, scene: MatchScene): void {
 
 // ----------------------------------------------------------------- effects
 
+/** Who threw something: the head, in a Super; if not, the power. */
+const thrower = (m: MatchView, p: ProjectileView): PureView => pieceOf(m.fighters[p.owner === 1 ? 1 : 0], p.super ? 'head' : 'power');
+
 function drawProjectile(c: SkCanvas, m: MatchView, p: ProjectileView): void {
   const t = m.frame;
-  const by = m.fighters[p.owner === 1 ? 1 : 0];
+  const by = thrower(m, p);
   if (drawUltraShot(c, p, by, t)) return;
   let own = false;
   aimed(c, p, () => (own = drawAwakenedShot(c, p, by, t)));
@@ -506,7 +515,7 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   clipPoly(c, band);
   rect(c, 0, 0, vw, 300, '#0d0a24');
   if (awake) rect(c, 0, 0, vw, 300, outer, 0.45);
-  if (f.action === 'ultra' || f.action === 'feral_super' || f.action === 'fused') drawCutInCrest(c, f, i === 0 ? 109 : vw - 109, y, t);
+  if (f.action === 'ultra' || f.action === 'feral_super' || f.action === 'fused') drawCutInCrest(c, pieceOf(f, 'head'), i === 0 ? 109 : vw - 109, y, t);
   for (let k = 0; k < 16; k++) {
     const x = ((k * 137 + t * (34 + (k % 4) * 9)) % (vw + 260)) - 130;
     rect(c, i === 0 ? x : vw - x - 130, y - 62 + k * 8, 130, awake ? 5 : 3, k % 3 ? outer : inner, awake ? 0.9 : 0.6);
@@ -516,7 +525,7 @@ function drawCutIn(c: SkCanvas, m: MatchView, scene: MatchScene, font: SkFont | 
   const px = i === 0 ? 34 - slide : vw - 34 - size + slide;
   picture(c, getFace(f.kind, scene.looks[i], true, formOf(f)), px, y - 84, size, size, 1, i === 1);
   const ultra = f.action === 'ultra';
-  const label = tr(f.action === 'fused' ? fusionOf(f.kind, formOf(f)).best : f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
+  const label = tr(f.action === 'fused' ? fusionOf(partsOf(f.kind).head, formOf(f)).best : f.action === 'feral_super' ? meta.inverseSuper : ultra ? meta.ultraName : awake ? meta.powerSuper : meta.superName).toUpperCase();
   const room = vw - size - (ultra || f.action === 'fused' ? 118 : 70);
   const scale = Math.min(1.5, room / textW(label, 1));
   const tx = i === 0 ? size + (f.action === 'fused' ? 72 : 48) + room / 2 : 22 + room / 2;
@@ -576,13 +585,14 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
 
   c.save();
   c.translate(half - cam, 0);
-  drawSuperSky(c, m, scene.looks, cam - half - 60, cam + half + 60, -up - 60);
+  const am = acting(m);
+  drawSuperSky(c, am, scene.looks, cam - half - 60, cam + half + 60, -up - 60);
   m.fighters.forEach((f, i) => drawColumn(c, f, scene.looks[i], m.frame, -up - 60));
   for (const f of m.fighters) drawShadow(c, f);
   drawGhosts(c, scene);
   const wells = m.projectiles.filter((p) => SHOTS[p.kind] === 'well');
   m.projectiles.forEach((p) => {
-    const by = m.fighters[p.owner === 1 ? 1 : 0];
+    const by = thrower(m, p);
     drawUltraShotBack(c, p, by, m.frame);
     drawFusedShotBack(c, p, by, m.frame);
   });
@@ -590,11 +600,11 @@ export function drawMatch(c: SkCanvas, m: MatchView, scene: MatchScene, viewW: n
   // Whoever attacks goes in front
   const passive = ['hitstun', 'knockdown', 'thrown', 'block', 'defeat', 'idle', 'crouch', 'stagger'];
   const first = passive.includes(m.fighters[0].action) && !passive.includes(m.fighters[1].action) ? 0 : 1;
-  drawFighter(c, m, scene, first);
-  drawFighter(c, m, scene, 1 - first);
-  for (const f of m.fighters) {
-    drawMoveFront(c, m, f);
-    drawUltra(c, m, f);
+  drawFighter(c, m, am, scene, first);
+  drawFighter(c, m, am, scene, 1 - first);
+  for (const f of am.fighters) {
+    drawMoveFront(c, am, f);
+    drawUltra(c, am, f);
   }
   m.fighters.forEach((f, i) => {
     drawAuraSparks(c, f, scene.looks[i], m.frame);
@@ -642,7 +652,7 @@ export function drawVersus(
   wild = false
 ): void {
   const { s, vw, vh } = viewport(viewW, viewH);
-  const [fa, fb, st] = [FIGHTERS[a], FIGHTERS[b], STAGES[stage]];
+  const [fa, fb, st] = [fighterAt(a), fighterAt(b), STAGES[stage]];
   const inn = 1 - Math.pow(1 - clamp(t / 16, 0, 1), 3);
   const lean = 46;
   const mid = vw / 2;

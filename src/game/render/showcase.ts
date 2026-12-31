@@ -3,14 +3,15 @@
 // screen, and strike a pose when they are chosen.
 // ============================================================================
 
-import { FIGHTERS, STAGES, type FighterView, type MatchView } from '../types';
+import { fighterAt } from '../mix';
+import { STAGES, type FighterView, type MatchView } from '../types';
 
 const POSE_FRAMES = 70;
 
 function standing(kind: number, x: number, facing: number, since: number, wild = false): FighterView {
   const posing = since < POSE_FRAMES;
   return {
-    kind: FIGHTERS[kind].id,
+    kind: fighterAt(kind).id,
     x,
     y: 296,
     vx: 0,
